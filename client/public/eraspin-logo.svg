@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 500" width="100%" height="100%">
+  <defs>
+    <!-- Background Gradient -->
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#1e1035"/>
+      <stop offset="60%" stop-color="#0b0816"/>
+      <stop offset="100%" stop-color="#030206"/>
+    </radialGradient>
+
+    <!-- Neon Rim Gradients -->
+    <linearGradient id="neonPinkCyan" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ec4899"/>
+      <stop offset="50%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+
+    <linearGradient id="vinylShine" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="rgba(255, 255, 255, 0.15)"/>
+      <stop offset="45%" stop-color="rgba(255, 255, 255, 0.0)"/>
+      <stop offset="55%" stop-color="rgba(255, 255, 255, 0.0)"/>
+      <stop offset="100%" stop-color="rgba(255, 255, 255, 0.15)"/>
+    </linearGradient>
+
+    <!-- Glow Filter -->
+    <filter id="neonGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Dark Background Plate -->
+  <rect width="500" height="500" rx="36" fill="url(#bgGlow)"/>
+
+  <!-- Outer Neon Pulse Ring -->
+  <circle cx="250" cy="250" r="215" fill="none" stroke="url(#neonPinkCyan)" stroke-width="4" stroke-opacity="0.8" filter="url(#neonGlow)"/>
+  
+  <!-- Outer Vinyl Body -->
+  <circle cx="250" cy="250" r="200" fill="#090a0f" stroke="#1f2438" stroke-width="3"/>
+
+  <!-- Vinyl Grooves -->
+  <circle cx="250" cy="250" r="185" fill="none" stroke="#151928" stroke-width="2"/>
+  <circle cx="250" cy="250" r="170" fill="none" stroke="#1a2033" stroke-width="1.5" stroke-dasharray="8 4"/>
+  <circle cx="250" cy="250" r="155" fill="none" stroke="#151928" stroke-width="2"/>
+  <circle cx="250" cy="250" r="140" fill="none" stroke="#1a2033" stroke-width="1.5"/>
+  <circle cx="250" cy="250" r="125" fill="none" stroke="#151928" stroke-width="2" stroke-dasharray="12 6"/>
+  <circle cx="250" cy="250" r="110" fill="none" stroke="#1a2033" stroke-width="1.5"/>
+
+  <!-- Vinyl Light Reflection Cones -->
+  <path d="M 250 250 L 105 105 A 200 200 0 0 1 395 105 Z" fill="url(#vinylShine)" opacity="0.6"/>
+  <path d="M 250 250 L 395 395 A 200 200 0 0 1 105 395 Z" fill="url(#vinylShine)" opacity="0.6"/>
+
+  <!-- Turntable Center Label -->
+  <circle cx="250" cy="250" r="88" fill="url(#neonPinkCyan)" filter="url(#neonGlow)"/>
+  <circle cx="250" cy="250" r="82" fill="#080914" stroke="#ec4899" stroke-width="2"/>
+
+  <!-- Center Musical Equalizer Waves -->
+  <path d="M 195 242 Q 220 220 250 242 T 305 242" fill="none" stroke="#06b6d4" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M 195 258 Q 220 280 250 258 T 305 258" fill="none" stroke="#ec4899" stroke-width="3.5" stroke-linecap="round"/>
+
+  <!-- Spindle Hole -->
+  <circle cx="250" cy="250" r="14" fill="#020308" stroke="#ffffff" stroke-width="2.5"/>
+
+  <!-- Curved Decorative Top Text: ERA -->
+  <text x="250" y="200" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="900" font-size="28" fill="#ffffff" letter-spacing="8" filter="url(#neonGlow)">ERA</text>
+
+  <!-- Bottom Text: SPIN -->
+  <text x="250" y="315" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-weight="900" font-size="28" fill="#06b6d4" letter-spacing="8" filter="url(#neonGlow)">SPIN</text>
+
+  <!-- Floating Sparkles / Musical Notes -->
+  <g fill="#f59e0b" filter="url(#neonGlow)">
+    <circle cx="100" cy="180" r="4"/>
+    <circle cx="400" cy="320" r="4"/>
+    <polygon points="120,360 124,372 136,376 124,380 120,392 116,380 104,376 116,372" fill="#ec4899"/>
+    <polygon points="380,130 383,140 393,143 383,146 380,156 377,146 367,143 377,140" fill="#06b6d4"/>
+  </g>
+</svg>
