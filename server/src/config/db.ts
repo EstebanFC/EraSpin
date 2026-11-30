@@ -7,50 +7,53 @@ dotenv.config();
 
 const connectionUri = process.env.MYSQL_URL || process.env.DATABASE_URL;
 
-export const pool = connectionUri
-  ? mysql.createPool({
+const poolOptions: any = connectionUri
+  ? {
       uri: connectionUri,
+      allowPublicKeyRetrieval: true,
+      multipleStatements: true,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
-    })
-  : mysql.createPool({
+    }
+  : {
       host: process.env.MYSQLHOST || process.env.DB_HOST || 'localhost',
       port: Number(process.env.MYSQLPORT || process.env.DB_PORT) || 3306,
       user: process.env.MYSQLUSER || process.env.DB_USERNAME || 'root',
       password: process.env.MYSQLPASSWORD || process.env.DB_PASSWORD || 'root',
       database: process.env.MYSQLDATABASE || process.env.DB_DATABASE || 'eraspin',
+      allowPublicKeyRetrieval: true,
+      multipleStatements: true,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
-    });
+    };
+
+export const pool = mysql.createPool(poolOptions);
 
 async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
   try {
-    const [rows]: any = await conn.query("SHOW TABLES LIKE 'songs'");
+    const [rows]: any = await conn.query("SHOW TABLES LIKE 'genres'");
     if (rows.length === 0) {
       console.log('🔄 Fresh database detected. Auto-migrating tables and songs from schema.sql...');
-      // Look for schema.sql in current directory or parent directory
       const candidates = [
         path.join(process.cwd(), 'schema.sql'),
         path.join(process.cwd(), 'server', 'schema.sql'),
         path.join(__dirname, '..', '..', 'schema.sql'),
+        path.join(__dirname, '..', 'schema.sql'),
+        path.join(__dirname, 'schema.sql'),
       ];
       const schemaPath = candidates.find((p) => fs.existsSync(p));
       if (schemaPath) {
+        console.log(`Executing SQL dump from: ${schemaPath}`);
         const sql = fs.readFileSync(schemaPath, 'utf8');
-        const statements = sql
-          .split(/;\s*[\r\n]+/)
-          .map((s) => s.trim())
-          .filter((s) => s.length > 0);
-
-        for (const stmt of statements) {
-          await conn.query(stmt);
-        }
+        await conn.query(sql);
         console.log('✅ Auto-migration complete! Database populated with schema & initial songs.');
       } else {
-        console.warn('⚠️ schema.sql not found for auto-migration.');
+        console.warn('⚠️ schema.sql not found for auto-migration. Checked:', candidates);
       }
+    } else {
+      console.log('✅ Database tables verified.');
     }
   } catch (err) {
     console.error('⚠️ Auto-migration check warning:', err);
