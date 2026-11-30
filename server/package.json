@@ -1,6 +1,6 @@
 {
   "name": "eraspin-server",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "EraSpin Game Server - Express & Socket.io",
   "main": "src/index.ts",
   "scripts": {
