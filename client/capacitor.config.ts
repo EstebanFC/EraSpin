@@ -5,7 +5,7 @@ const config: CapacitorConfig = {
   appName: 'EraSpin TV',
   webDir: 'dist',
   server: {
-    url: 'https://era-spin.vercel.app/tv',
+    url: 'https://era-spin.vercel.app',
     cleartext: true,
   },
   android: {

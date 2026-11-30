@@ -187,6 +187,17 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
     socket.emit('host_play_round', { code: room.code });
   }, [socket, room]);
 
+  // Auto-scroll focused element into view (Crucial for TV D-Pad remotes on small/720p screens)
+  useEffect(() => {
+    const handleFocusIn = (e: FocusEvent) => {
+      if (e.target instanceof HTMLElement) {
+        e.target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    };
+    window.addEventListener('focusin', handleFocusIn);
+    return () => window.removeEventListener('focusin', handleFocusIn);
+  }, []);
+
   // Keyboard / D-pad Navigation for TV Remotes
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -203,11 +214,20 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
           handlePlayRound();
         }
       }
+
+      // Escape or Backspace for TV Remote Back Navigation
+      if (e.key === 'Escape' || e.key === 'Backspace') {
+        if (!isSetup) {
+          setIsSetup(true);
+        } else if (onExitTv) {
+          onExitTv();
+        }
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [room, handleStartGame, handlePlayRound]);
+  }, [room, isSetup, onExitTv, handleStartGame, handlePlayRound]);
 
   // Toggle Fullscreen
   const toggleFullscreen = () => {
@@ -233,7 +253,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
   // 1. SETUP ROOM SCREEN FOR TV
   if (isSetup) {
     return (
-      <div className="w-screen h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-8 select-none overflow-hidden relative">
+      <div className="w-full min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-6 lg:p-8 select-none overflow-y-auto relative">
         {/* Background glow */}
         <div className="absolute -top-32 -left-32 w-96 h-96 bg-purple-600/20 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-cyan-600/20 rounded-full blur-3xl pointer-events-none" />
@@ -241,36 +261,36 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
         {/* TV Header */}
         <header className="flex items-center justify-between z-10">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shadow-lg glow-pink">
-              <Tv className="w-6 h-6 text-white" />
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shadow-lg glow-pink">
+              <Tv className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-black tracking-wider bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
+                <h1 className="text-xl sm:text-2xl font-black tracking-wider bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
                   ERASPIN TV
                 </h1>
                 <span className="text-[9px] bg-purple-500/20 border border-purple-500/40 text-purple-300 font-mono font-bold px-2 py-0.5 rounded-full">
-                  v0.1.5 beta
+                  v0.1.8 beta
                 </span>
               </div>
-              <span className="text-xs text-pink-400 font-bold uppercase tracking-widest block -mt-1">
+              <span className="text-[10px] sm:text-xs text-pink-400 font-bold uppercase tracking-widest block -mt-1">
                 Pantalla Central para Fiestas
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               onClick={toggleFullscreen}
-              className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
+              className="p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-purple-400 transition-colors"
               title="Pantalla Completa (F)"
             >
-              {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
+              {isFullscreen ? <Minimize2 className="w-4 h-4 sm:w-5 sm:h-5" /> : <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5" />}
             </button>
             {onExitTv && (
               <button
                 onClick={onExitTv}
-                className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-400 hover:text-white"
+                className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-bold text-slate-400 hover:text-white focus:outline-none focus:ring-2 focus:ring-pink-400 transition-all"
               >
                 Salir
               </button>
@@ -279,24 +299,24 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
         </header>
 
         {/* Center Config */}
-        <div className="max-w-4xl w-full mx-auto my-auto grid grid-cols-2 gap-8 z-10">
+        <div className="max-w-5xl w-full mx-auto my-auto grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-8 z-10 py-4">
           {/* Variant Card */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col justify-between">
+          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col justify-between">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-pink-400">Paso 1</span>
-              <h3 className="text-xl font-black text-slate-100 mt-1 mb-4">Modalidad de Juego</h3>
+              <h3 className="text-lg sm:text-xl font-black text-slate-100 mt-1 mb-3">Modalidad de Juego</h3>
               
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <button
                   type="button"
                   onClick={() => setVariant('survival')}
-                  className={`w-full p-4 rounded-2xl border text-left flex items-start gap-4 transition-all ${
+                  className={`w-full p-3 sm:p-4 rounded-2xl border text-left flex items-start gap-3 sm:gap-4 transition-all focus:outline-none focus:ring-4 focus:ring-pink-500 ${
                     variant === 'survival'
                       ? 'border-pink-500 bg-pink-950/40 glow-pink'
                       : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
                   }`}
                 >
-                  <div className="w-10 h-10 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center shrink-0">
                     <Heart className="w-5 h-5 fill-pink-500" />
                   </div>
                   <div>
@@ -310,13 +330,13 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                 <button
                   type="button"
                   onClick={() => setVariant('race')}
-                  className={`w-full p-4 rounded-2xl border text-left flex items-start gap-4 transition-all ${
+                  className={`w-full p-3 sm:p-4 rounded-2xl border text-left flex items-start gap-3 sm:gap-4 transition-all focus:outline-none focus:ring-4 focus:ring-cyan-500 ${
                     variant === 'race'
                       ? 'border-cyan-500 bg-cyan-950/40 glow-cyan'
                       : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
                   }`}
                 >
-                  <div className="w-10 h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0">
                     <Trophy className="w-5 h-5" />
                   </div>
                   <div>
@@ -331,42 +351,42 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
           </div>
 
           {/* Genre Card */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-6 shadow-2xl flex flex-col justify-between">
+          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col justify-between">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">Paso 2</span>
-              <h3 className="text-xl font-black text-slate-100 mt-1 mb-4">Catálogo de Canciones</h3>
+              <h3 className="text-lg sm:text-xl font-black text-slate-100 mt-1 mb-3">Catálogo de Canciones</h3>
 
-              <div className="grid grid-cols-2 gap-2 max-h-56 overflow-y-auto no-scrollbar pr-1">
+              <div className="grid grid-cols-2 gap-2 max-h-40 sm:max-h-52 overflow-y-auto no-scrollbar pr-1">
                 {genres.map((g) => (
                   <button
                     key={g.id}
                     type="button"
                     onClick={() => setSelectedGenreId(g.id === 1 ? null : g.id)}
-                    className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2.5 transition-all ${
+                    className={`p-2 sm:p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all focus:outline-none focus:ring-2 focus:ring-amber-400 ${
                       (selectedGenreId === g.id) || (!selectedGenreId && g.slug === 'all')
                         ? 'border-amber-400 bg-amber-950/50 text-amber-300 glow-amber'
                         : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
                     }`}
                   >
-                    <span className="text-lg">{g.icon}</span>
+                    <span className="text-base sm:text-lg">{g.icon}</span>
                     <span className="truncate">{g.name}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="mt-4 p-3 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center gap-3 text-xs text-slate-400">
-              <Volume2 className="w-5 h-5 text-pink-400 shrink-0" />
+            <div className="mt-3 p-2.5 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center gap-2.5 text-xs text-slate-400">
+              <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-pink-400 shrink-0" />
               <span>Esta TV reproducirá la música oficial de 30s para toda la sala.</span>
             </div>
           </div>
         </div>
 
         {/* Start Button */}
-        <div className="w-full max-w-4xl mx-auto z-10">
+        <div className="w-full max-w-5xl mx-auto z-10 pt-2 pb-2">
           <button
             onClick={handleCreateTvRoom}
-            className="w-full py-4 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 hover:from-pink-500 hover:to-cyan-400 text-white font-black text-base shadow-2xl glow-pink transition-all active:scale-[0.99] flex items-center justify-center gap-2"
+            className="w-full py-3.5 sm:py-4 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 hover:from-pink-500 hover:to-cyan-400 text-white font-black text-sm sm:text-base shadow-2xl glow-pink transition-all active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-pink-400 focus:scale-[1.01] flex items-center justify-center gap-2"
           >
             <Tv className="w-5 h-5" />
             Crear Sala de Televisión y Mostrar Código QR
@@ -379,37 +399,37 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
   // 2. TV LOBBY WAITING FOR PLAYERS (Huge QR code + connected players grid)
   if (room && room.status === 'waiting') {
     return (
-      <div className="w-screen h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-8 select-none overflow-hidden relative">
+      <div className="w-full min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-6 lg:p-8 select-none overflow-y-auto relative">
         {/* Glow lights */}
         <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-pink-600/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-cyan-600/15 rounded-full blur-3xl pointer-events-none" />
 
         {/* Header */}
-        <header className="flex items-center justify-between z-10 border-b border-slate-800/80 pb-4">
+        <header className="flex items-center justify-between z-10 border-b border-slate-800/80 pb-3 sm:pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shadow-lg glow-pink">
-              <Tv className="w-6 h-6 text-white" />
+            <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-2xl bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shadow-lg glow-pink">
+              <Tv className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
             </div>
             <div>
-              <h1 className="text-2xl font-black tracking-wider bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
+              <h1 className="text-xl sm:text-2xl font-black tracking-wider bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
                 ERASPIN TV
               </h1>
-              <span className="text-xs text-slate-400 font-semibold">
+              <span className="text-[10px] sm:text-xs text-slate-400 font-semibold">
                 Sala de Fiesta • {room.rumbleVariant === 'survival' ? 'Supervivencia (3 Vidas)' : 'Carrera (10 Cartas)'}
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <button
               onClick={toggleFullscreen}
-              className="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white"
+              className="p-2 sm:p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
             >
-              {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
+              {isFullscreen ? <Minimize2 className="w-4 h-4 sm:w-5 sm:h-5" /> : <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5" />}
             </button>
             <button
               onClick={() => setIsSetup(true)}
-              className="text-xs text-slate-400 hover:text-white font-bold"
+              className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400 hover:text-white font-bold focus:outline-none focus:ring-2 focus:ring-pink-400"
             >
               Configurar Sala
             </button>
@@ -417,55 +437,55 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
         </header>
 
         {/* Main TV Showcase: Giant QR on left, Joined Players on right */}
-        <div className="grid grid-cols-12 gap-8 my-auto w-full max-w-6xl mx-auto z-10 items-center">
+        <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 lg:gap-8 my-auto w-full max-w-6xl mx-auto z-10 items-center py-4">
           {/* Left: Giant QR Code & Code */}
-          <div className="col-span-5 bg-slate-900/90 border border-slate-800 rounded-3xl p-8 flex flex-col items-center justify-center shadow-2xl backdrop-blur-md glow-cyan">
+          <div className="w-full lg:col-span-5 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-7 flex flex-col items-center justify-center shadow-2xl backdrop-blur-md glow-cyan">
             <span className="text-xs font-black uppercase tracking-widest text-cyan-400 mb-1">
               Escanea para Unirte
             </span>
-            <div className="p-4 bg-white rounded-3xl shadow-2xl my-2">
-              <QRCodeSVG value={joinUrl} size={230} level="M" />
+            <div className="p-3 sm:p-4 bg-white rounded-3xl shadow-2xl my-2">
+              <QRCodeSVG value={joinUrl} size={180} className="w-36 h-36 sm:w-44 sm:h-44 lg:w-52 lg:h-52" level="M" />
             </div>
-            <div className="text-center mt-3">
+            <div className="text-center mt-2">
               <span className="text-xs text-slate-400 font-semibold block">O ingresa el código:</span>
-              <span className="text-5xl font-black font-mono tracking-widest bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
+              <span className="text-3xl sm:text-4xl lg:text-5xl font-black font-mono tracking-widest bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
                 {roomCode}
               </span>
             </div>
           </div>
 
           {/* Right: Players Roster */}
-          <div className="col-span-7 bg-slate-900/90 border border-slate-800 rounded-3xl p-8 flex flex-col justify-between shadow-2xl backdrop-blur-md min-h-[380px]">
+          <div className="w-full lg:col-span-7 bg-slate-900/90 border border-slate-800 rounded-3xl p-5 sm:p-7 flex flex-col justify-between shadow-2xl backdrop-blur-md min-h-[300px] sm:min-h-[360px]">
             <div>
               <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                <span className="text-base font-bold text-slate-100 flex items-center gap-2">
-                  <Users className="w-5 h-5 text-pink-400" />
+                <span className="text-sm sm:text-base font-bold text-slate-100 flex items-center gap-2">
+                  <Users className="w-4 h-4 sm:w-5 sm:h-5 text-pink-400" />
                   Jugadores Conectados ({joinedClients.length})
                 </span>
                 <span className="text-xs font-mono text-slate-500">Hasta 16 celulares</span>
               </div>
 
               {joinedClients.length === 0 ? (
-                <div className="py-16 text-center text-slate-500">
-                  <div className="w-16 h-16 rounded-full bg-slate-800/60 flex items-center justify-center mx-auto mb-3 text-slate-400 animate-pulse">
-                    <Radio className="w-7 h-7" />
+                <div className="py-8 sm:py-14 text-center text-slate-500">
+                  <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-slate-800/60 flex items-center justify-center mx-auto mb-3 text-slate-400 animate-pulse">
+                    <Radio className="w-6 h-6 sm:w-7 sm:h-7" />
                   </div>
-                  <p className="text-sm font-semibold">Esperando a que los invitados escaneen el código...</p>
-                  <p className="text-xs text-slate-600 mt-1">Apunta tu cámara hacia el televisor para entrar</p>
+                  <p className="text-xs sm:text-sm font-semibold">Esperando a que los invitados escaneen el código...</p>
+                  <p className="text-[11px] sm:text-xs text-slate-600 mt-1">Apunta tu cámara hacia el televisor para entrar</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-3 pt-4 max-h-56 overflow-y-auto no-scrollbar">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 pt-3 max-h-40 sm:max-h-56 overflow-y-auto no-scrollbar">
                   {joinedClients.map((p) => (
                     <motion.div
                       key={p.socketId}
                       initial={{ scale: 0.8, opacity: 0 }}
                       animate={{ scale: 1, opacity: 1 }}
-                      className="p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center gap-3 shadow-md"
+                      className="p-2 sm:p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center gap-2.5 shadow-md"
                     >
-                      <span className="text-3xl">{p.avatar}</span>
+                      <span className="text-2xl sm:text-3xl">{p.avatar}</span>
                       <div className="truncate">
-                        <h4 className="font-bold text-sm text-slate-100 truncate">{p.nickname}</h4>
-                        <span className="text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                        <h4 className="font-bold text-xs sm:text-sm text-slate-100 truncate">{p.nickname}</h4>
+                        <span className="text-[9px] sm:text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
                           ✓ Listo
                         </span>
                       </div>
@@ -476,11 +496,11 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
             </div>
 
             {/* Bottom Controls */}
-            <div className="pt-6">
+            <div className="pt-4 sm:pt-6">
               <button
                 onClick={handleStartGame}
                 disabled={joinedClients.length === 0}
-                className={`w-full py-4 rounded-2xl text-base font-black shadow-2xl transition-all flex items-center justify-center gap-3 ${
+                className={`w-full py-3.5 sm:py-4 rounded-2xl text-sm sm:text-base font-black shadow-2xl transition-all flex items-center justify-center gap-3 focus:outline-none focus:ring-4 focus:ring-pink-400 focus:scale-[1.01] ${
                   joinedClients.length > 0
                     ? 'bg-gradient-to-r from-pink-600 to-purple-600 text-white glow-pink hover:scale-[1.01] active:scale-[0.99]'
                     : 'bg-slate-800 text-slate-500 border border-slate-700/60 cursor-not-allowed'
@@ -491,7 +511,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   ? 'Esperando jugadores para comenzar...'
                   : `¡Iniciar Fiesta (${joinedClients.length} jugadores listos)!`}
               </button>
-              <span className="text-[11px] text-slate-500 text-center block mt-2">
+              <span className="text-[10px] sm:text-[11px] text-slate-500 text-center block mt-2">
                 Tip: También puedes presionar <strong>ENTER</strong> o <strong>Play</strong> en el control remoto
               </span>
             </div>
@@ -503,7 +523,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
 
   // 3. IN-GAME TV PARTY STAGE (Giant Visualizer, Big 25s Clock, Live Player Grid)
   return (
-    <div className="w-screen h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-6 select-none overflow-hidden relative">
+    <div className="w-full min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-6 lg:p-8 select-none overflow-y-auto relative">
       {/* Real-time Instrument Celebration Announcement on TV */}
       <TriviaAnnouncementBanner
         notification={awardNotification}
@@ -516,43 +536,43 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       {/* Top Header */}
       <header className="flex items-center justify-between z-10 border-b border-slate-800/80 pb-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-pink-400 shadow-md">
-            <Tv className="w-5 h-5" />
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-pink-500/20 border border-pink-500/40 flex items-center justify-center text-pink-400 shadow-md">
+            <Tv className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <div>
-            <h2 className="text-xl font-black tracking-wider text-slate-100 leading-tight">
+            <h2 className="text-lg sm:text-xl font-black tracking-wider text-slate-100 leading-tight">
               ERASPIN TV
             </h2>
-            <span className="text-xs text-cyan-400 font-mono">Sala: {roomCode}</span>
+            <span className="text-[10px] sm:text-xs text-cyan-400 font-mono">Sala: {roomCode}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-3 sm:gap-6">
           {/* Audio Playing Indicator */}
-          <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full">
-            <Volume2 className={`w-4 h-4 ${isPlaying ? 'text-pink-400 animate-pulse' : 'text-slate-500'}`} />
-            <span className="text-xs font-semibold text-slate-300">
-              {isPlaying ? 'Audio de TV Activo' : 'En espera'}
+          <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full">
+            <Volume2 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${isPlaying ? 'text-pink-400 animate-pulse' : 'text-slate-500'}`} />
+            <span className="text-[10px] sm:text-xs font-semibold text-slate-300">
+              {isPlaying ? 'Audio TV Activo' : 'En espera'}
             </span>
           </div>
 
-          <div className="bg-slate-900 border border-slate-800 px-3.5 py-1.5 rounded-full text-sm font-mono font-bold text-pink-400 shadow-inner">
+          <div className="bg-slate-900 border border-slate-800 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-mono font-bold text-pink-400 shadow-inner">
             Ronda {room?.currentRound}
           </div>
 
           <button
             onClick={toggleFullscreen}
-            className="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white"
+            className="p-1.5 sm:p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
           >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            {isFullscreen ? <Minimize2 className="w-4 h-4 sm:w-5 sm:h-5" /> : <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5" />}
           </button>
         </div>
       </header>
 
       {/* Main TV Stage Area */}
-      <div className="grid grid-cols-12 gap-8 my-auto w-full max-w-7xl mx-auto z-10 items-center">
+      <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 lg:gap-8 my-auto w-full max-w-7xl mx-auto z-10 items-center py-4">
         {/* Left Side: Giant Vinyl, Timer or Revealed Song Card */}
-        <div className="col-span-7 bg-slate-900/80 border border-slate-800 rounded-3xl p-8 flex flex-col items-center justify-center shadow-2xl backdrop-blur-md relative min-h-[460px]">
+        <div className="w-full lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-3xl p-5 sm:p-8 flex flex-col items-center justify-center shadow-2xl backdrop-blur-md relative min-h-[340px] sm:min-h-[440px]">
           {isRoundResult && revealedSong ? (
             /* Revealed Song Showcase on TV */
             <motion.div
@@ -560,7 +580,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
               animate={{ scale: 1, opacity: 1 }}
               className="flex flex-col items-center text-center"
             >
-              <div className="relative mb-4">
+              <div className="relative mb-3 sm:mb-4">
                 <VinylCard
                   size="normal"
                   title={revealedSong.title}
@@ -568,35 +588,35 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   year={revealedSong.year}
                   coverUrl={revealedSong.cover_url}
                   isRevealed={true}
-                  className="scale-125 my-4"
+                  className="scale-110 sm:scale-125 my-2 sm:my-4"
                 />
               </div>
 
-              <div className="mt-2">
-                <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
+              <div className="mt-1 sm:mt-2">
+                <span className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-amber-400">
                   Año Oficial de Lanzamiento
                 </span>
-                <div className="text-5xl font-black font-mono text-amber-300 my-1">
+                <div className="text-4xl sm:text-5xl font-black font-mono text-amber-300 my-1">
                   {revealedSong.year}
                 </div>
-                <h3 className="text-xl font-bold text-slate-100">{revealedSong.title}</h3>
-                <p className="text-sm text-slate-400">{revealedSong.artist}</p>
+                <h3 className="text-base sm:text-xl font-bold text-slate-100">{revealedSong.title}</h3>
+                <p className="text-xs sm:text-sm text-slate-400">{revealedSong.artist}</p>
               </div>
             </motion.div>
           ) : (
             /* Active Round: Vinyl Spinner + Giant 25s Countdown */
             <div className="flex flex-col items-center text-center">
-              <div className="relative my-4 flex items-center justify-center">
+              <div className="relative my-2 sm:my-4 flex items-center justify-center">
                 {/* Vinyl Record */}
                 <div
-                  className={`w-64 h-64 rounded-full bg-zinc-950 border-4 border-slate-800 flex items-center justify-center shadow-2xl ${
+                  className={`w-48 h-48 sm:w-64 sm:h-64 rounded-full bg-zinc-950 border-4 border-slate-800 flex items-center justify-center shadow-2xl ${
                     isPlaying ? 'animate-spin-slow' : ''
                   }`}
                 >
-                  <div className="w-48 h-48 rounded-full border border-slate-800 flex items-center justify-center">
-                    <div className="w-36 h-36 rounded-full border border-slate-800/60 flex items-center justify-center">
-                      <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-pink-600 via-purple-600 to-cyan-500 flex items-center justify-center text-white shadow-xl glow-pink">
-                        <Disc3 className="w-8 h-8 text-white animate-spin" />
+                  <div className="w-36 h-36 sm:w-48 sm:h-48 rounded-full border border-slate-800 flex items-center justify-center">
+                    <div className="w-24 h-24 sm:w-36 sm:h-36 rounded-full border border-slate-800/60 flex items-center justify-center">
+                      <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-tr from-pink-600 via-purple-600 to-cyan-500 flex items-center justify-center text-white shadow-xl glow-pink">
+                        <Disc3 className="w-6 h-6 sm:w-8 sm:h-8 text-white animate-spin" />
                       </div>
                     </div>
                   </div>
@@ -607,17 +627,17 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   <motion.div
                     animate={{ scale: [1, 1.05, 1] }}
                     transition={{ repeat: Infinity, duration: 1 }}
-                    className="absolute -bottom-4 bg-slate-900 border-2 border-cyan-400 px-6 py-2 rounded-2xl shadow-2xl glow-cyan flex items-center gap-3"
+                    className="absolute -bottom-3 sm:-bottom-4 bg-slate-900 border-2 border-cyan-400 px-4 sm:px-6 py-1.5 sm:py-2 rounded-2xl shadow-2xl glow-cyan flex items-center gap-2 sm:gap-3"
                   >
-                    <Clock className="w-6 h-6 text-cyan-400 animate-pulse" />
-                    <span className="text-3xl font-black font-mono text-cyan-300">
+                    <Clock className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-400 animate-pulse" />
+                    <span className="text-2xl sm:text-3xl font-black font-mono text-cyan-300">
                       {roundTimeLeft}s
                     </span>
                   </motion.div>
                 )}
               </div>
 
-              <p className="text-sm font-semibold text-slate-300 mt-6">
+              <p className="text-xs sm:text-sm font-semibold text-slate-300 mt-4 sm:mt-6">
                 {isRoundActive
                   ? '🎵 Escucha con atención y ubica la canción en tu celular'
                   : 'Presiona "Reproducir Ronda" para comenzar la música'}
@@ -627,36 +647,36 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
         </div>
 
         {/* Right Side: Players Live Status Grid & Scoreboard */}
-        <div className="col-span-5 bg-slate-900/80 border border-slate-800 rounded-3xl p-6 flex flex-col justify-between shadow-2xl backdrop-blur-md min-h-[460px]">
+        <div className="w-full lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 flex flex-col justify-between shadow-2xl backdrop-blur-md min-h-[340px] sm:min-h-[440px]">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <span className="text-sm font-bold text-slate-100 flex items-center gap-2">
+            <div className="flex items-center justify-between pb-2.5 sm:pb-3 border-b border-slate-800">
+              <span className="text-xs sm:text-sm font-bold text-slate-100 flex items-center gap-2">
                 <Users className="w-4 h-4 text-cyan-400" />
                 Marcador en Vivo
               </span>
-              <span className="text-xs font-mono text-slate-400">
+              <span className="text-[11px] sm:text-xs font-mono text-slate-400">
                 {room?.rumbleVariant === 'survival' ? 'Vidas Restantes' : 'Meta: 10 Cartas'}
               </span>
             </div>
 
             {/* Players Status List */}
-            <div className="space-y-2 pt-3 max-h-72 overflow-y-auto no-scrollbar">
+            <div className="space-y-2 pt-3 max-h-52 sm:max-h-72 overflow-y-auto no-scrollbar">
               {joinedClients.map((p) => (
                 <div
                   key={p.socketId}
-                  className={`p-3 rounded-2xl border flex items-center justify-between transition-all ${
+                  className={`p-2.5 sm:p-3 rounded-2xl border flex items-center justify-between transition-all ${
                     p.isEliminated
                       ? 'bg-rose-950/20 border-rose-950/40 text-slate-600 opacity-60 line-through'
                       : 'bg-slate-950/70 border-slate-800 text-slate-200 shadow-sm'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="text-2xl">{p.avatar}</span>
+                  <div className="flex items-center gap-2.5 sm:gap-3">
+                    <span className="text-xl sm:text-2xl">{p.avatar}</span>
                     <div>
-                      <h4 className="font-bold text-sm text-slate-100">{p.nickname}</h4>
+                      <h4 className="font-bold text-xs sm:text-sm text-slate-100">{p.nickname}</h4>
                       {isRoundActive && (
                         <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block mt-0.5 ${
+                          className={`text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full inline-block mt-0.5 ${
                             p.hasGuessedThisRound
                               ? 'bg-emerald-950 text-emerald-400 border border-emerald-700/50'
                               : 'bg-amber-950 text-amber-400 border border-amber-700/50 animate-pulse'
@@ -668,10 +688,10 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 font-mono font-bold text-base">
+                  <div className="flex items-center gap-2 font-mono font-bold text-sm sm:text-base">
                     {room?.rumbleVariant === 'survival' ? (
                       <div className="flex items-center gap-1 text-pink-400">
-                        <Heart className="w-4 h-4 fill-pink-500" />
+                        <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-pink-500" />
                         <span>{p.lives}</span>
                       </div>
                     ) : (
@@ -684,13 +704,13 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
           </div>
 
           {/* Action Trigger Buttons for TV Remote */}
-          <div className="pt-4 border-t border-slate-800">
+          <div className="pt-3 sm:pt-4 border-t border-slate-800">
             {room?.status === 'playing' && (
               <button
                 onClick={handlePlayRound}
-                className="w-full py-4 rounded-2xl text-base font-black bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white shadow-2xl glow-pink active:scale-[0.99] flex items-center justify-center gap-2"
+                className="w-full py-3.5 sm:py-4 rounded-2xl text-sm sm:text-base font-black bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white shadow-2xl glow-pink active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-pink-400 flex items-center justify-center gap-2"
               >
-                <Play className="w-5 h-5 fill-white" />
+                <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-white" />
                 Reproducir Ronda (Audio en TV)
               </button>
             )}
@@ -698,15 +718,15 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
             {isRoundResult && !isFinished && (
               <button
                 onClick={handlePlayRound}
-                className="w-full py-4 rounded-2xl text-base font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-2xl glow-cyan active:scale-[0.99] flex items-center justify-center gap-2"
+                className="w-full py-3.5 sm:py-4 rounded-2xl text-sm sm:text-base font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-2xl glow-cyan active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-cyan-300 flex items-center justify-center gap-2"
               >
-                <RotateCcw className="w-5 h-5" />
+                <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5" />
                 Siguiente Canción (Enter)
               </button>
             )}
 
             {isFinished && (
-              <div className="text-center p-3 rounded-2xl bg-amber-950/60 border border-amber-500 text-amber-300 font-bold">
+              <div className="text-center p-3 rounded-2xl bg-amber-950/60 border border-amber-500 text-amber-300 font-bold text-xs sm:text-sm">
                 🏆 ¡Partida Finalizada! Ganador: {room.winner ? room.winner.nickname : 'Empate'}
               </div>
             )}
@@ -715,8 +735,8 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       </div>
 
       {/* Bottom bar with Room Code reminder */}
-      <footer className="flex items-center justify-between text-xs text-slate-500 border-t border-slate-800/80 pt-2 z-10">
-        <span>Controles TV: <strong>ENTER</strong> para reproducir ronda • <strong>F</strong> pantalla completa</span>
+      <footer className="flex items-center justify-between text-[10px] sm:text-xs text-slate-500 border-t border-slate-800/80 pt-2 z-10">
+        <span>Controles TV: <strong>ENTER</strong> reproducir ronda • <strong>F</strong> pantalla completa</span>
         <span className="font-mono text-cyan-400">Código de Sala: {roomCode}</span>
       </footer>
     </div>
