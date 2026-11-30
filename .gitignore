@@ -21,6 +21,15 @@ yarn-debug.log*
 yarn-error.log*
 *.log
 
+# Android
+**/android/.gradle/
+**/android/build/
+**/android/app/build/
+**/android/.idea/
+**/android/captures/
+**/android/local.properties
+*.apk
+
 # Editor directories
 .vscode/
 .idea/

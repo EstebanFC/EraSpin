@@ -221,9 +221,14 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
               <Tv className="w-6 h-6 text-white" />
             </div>
             <div>
-              <h1 className="text-2xl font-black tracking-wider bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
-                ERASPIN TV
-              </h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-2xl font-black tracking-wider bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
+                  ERASPIN TV
+                </h1>
+                <span className="text-[9px] bg-purple-500/20 border border-purple-500/40 text-purple-300 font-mono font-bold px-2 py-0.5 rounded-full">
+                  v0.1.4 beta
+                </span>
+              </div>
               <span className="text-xs text-pink-400 font-bold uppercase tracking-widest block -mt-1">
                 Pantalla Central para Fiestas
               </span>

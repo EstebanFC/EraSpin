@@ -31,9 +31,14 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Disc3 className="w-5 h-5 text-white animate-spin-slow" />
           </div>
           <div>
-            <span className="text-xl font-black tracking-wider bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
-              ERASPIN
-            </span>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xl font-black tracking-wider bg-gradient-to-r from-pink-400 via-purple-300 to-cyan-400 bg-clip-text text-transparent">
+                ERASPIN
+              </span>
+              <span className="text-[8px] bg-pink-500/10 border border-pink-500/30 text-pink-300 font-mono font-bold px-1.5 py-0.2 rounded">
+                v0.1.4 beta
+              </span>
+            </div>
             <span className="text-[10px] text-pink-400 font-bold block -mt-1 tracking-widest uppercase">
               Music Timeline
             </span>

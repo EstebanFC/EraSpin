@@ -5,11 +5,16 @@ import { RoyalRumbleHostScreen } from './pages/RoyalRumbleHostScreen';
 import { RoyalRumblePlayerScreen } from './pages/RoyalRumblePlayerScreen';
 import { TvScreen } from './pages/TvScreen';
 import { useSocket } from './hooks/useSocket';
+import { Capacitor } from '@capacitor/core';
 
 type AppScreen = 'home' | 'pass_and_play' | 'royal_rumble_host' | 'royal_rumble_player' | 'tv';
 
 export function App() {
   const [screen, setScreen] = useState<AppScreen>(() => {
+    // If running in Android TV APK, directly launch TV screen
+    if (Capacitor.isNativePlatform()) {
+      return 'tv';
+    }
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
       const params = new URLSearchParams(window.location.search);

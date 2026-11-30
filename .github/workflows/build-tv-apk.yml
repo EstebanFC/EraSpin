@@ -1,0 +1,101 @@
+name: Build EraSpin Android TV APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'App Version Name'
+        required: true
+        default: '0.1.4'
+
+jobs:
+  build:
+    name: Build Android TV APK
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: 'client/package-lock.json'
+
+      - name: Install Client Dependencies
+        run: |
+          cd client
+          npm ci
+
+      - name: Build Web Application
+        run: |
+          cd client
+          npm run build
+
+      - name: Sync Capacitor Android
+        run: |
+          cd client
+          npx cap sync android
+
+      - name: Make Gradle Executable
+        run: |
+          chmod +x client/android/gradlew
+
+      - name: Build Debug APK
+        run: |
+          cd client/android
+          ./gradlew assembleDebug
+
+      - name: Prepare APK Output
+        id: prepare_apk
+        run: |
+          VERSION="${{ github.event.inputs.version || github.ref_name || '0.1.4' }}"
+          VERSION_CLEAN="${VERSION#v}"
+          OUTPUT_NAME="EraSpin-TV-v${VERSION_CLEAN}.apk"
+          cp client/android/app/build/outputs/apk/debug/app-debug.apk "${OUTPUT_NAME}"
+          echo "apk_name=${OUTPUT_NAME}" >> $GITHUB_OUTPUT
+          echo "version=${VERSION_CLEAN}" >> $GITHUB_OUTPUT
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.prepare_apk.outputs.apk_name }}
+          path: ${{ steps.prepare_apk.outputs.apk_name }}
+          retention-days: 30
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name || format('v{0}', steps.prepare_apk.outputs.version) }}
+          name: EraSpin TV v${{ steps.prepare_apk.outputs.version }} (Beta)
+          body: |
+            ### 📺 EraSpin TV v${{ steps.prepare_apk.outputs.version }} (Beta)
+            
+            Versión optimizada para Smart TVs, Android TV y Amazon Fire TV Stick.
+            
+            #### 📥 ¿Cómo instalar en Fire Stick?
+            1. Abre la app **Downloader** en tu Fire Stick.
+            2. Descarga este archivo APK instalable directamente:
+               `EraSpin-TV-v${{ steps.prepare_apk.outputs.version }}.apk`
+            3. Haz clic en **Instalar**.
+            4. ¡A jugar en la pantalla grande con tus amigos!
+          files: ${{ steps.prepare_apk.outputs.apk_name }}
+          draft: false
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
