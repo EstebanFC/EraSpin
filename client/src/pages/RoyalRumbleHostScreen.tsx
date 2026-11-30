@@ -26,6 +26,7 @@ import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RumbleVariant, Genre, Song } from '../types';
 import { Socket } from 'socket.io-client';
+import { getApiUrl } from '../config/api';
 
 interface RoyalRumbleHostScreenProps {
   socket: Socket | null;
@@ -65,8 +66,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   useEffect(() => {
     async function fetchGenres() {
       try {
-        const host = window.location.hostname || 'localhost';
-        const res = await fetch(`http://${host}:4000/api/genres`);
+        const res = await fetch(getApiUrl('/api/genres'));
         const json = await res.json();
         if (json.success) {
           setGenres(json.data);

@@ -1,18 +1,20 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Users, Wifi, Trophy, HelpCircle, ChevronRight, Play } from 'lucide-react';
+import { Disc3, Users, Wifi, Trophy, HelpCircle, ChevronRight, Play, Tv } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 
 interface HomeScreenProps {
   onSelectPassAndPlay: () => void;
   onSelectHostRoom: () => void;
   onSelectJoinRoom: (code?: string) => void;
+  onSelectTvMode?: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectPassAndPlay,
   onSelectHostRoom,
   onSelectJoinRoom,
+  onSelectTvMode,
 }) => {
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [quickCode, setQuickCode] = useState('');
@@ -159,6 +161,32 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </button>
           </div>
         </div>
+
+        {/* TV Mode Button */}
+        {onSelectTvMode && (
+          <button
+            onClick={onSelectTvMode}
+            className="w-full bg-slate-900/70 hover:bg-slate-800/80 border border-purple-500/30 hover:border-purple-500/60 text-slate-300 hover:text-white p-3 rounded-2xl flex items-center justify-between transition-all"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center text-purple-400">
+                <Tv className="w-5 h-5" />
+              </div>
+              <div className="text-left">
+                <div className="font-bold text-xs tracking-wide flex items-center gap-1.5 text-purple-200">
+                  Modo TV / Pantalla Grande
+                  <span className="bg-purple-500/20 text-purple-300 text-[9px] px-1.5 py-0.5 rounded-full font-mono uppercase">
+                    16:9
+                  </span>
+                </div>
+                <div className="text-[10px] text-slate-400">
+                  Para Smart TV, Fire Stick o PC proyectado
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-purple-400/60" />
+          </button>
+        )}
       </div>
 
       {/* How to play modal */}

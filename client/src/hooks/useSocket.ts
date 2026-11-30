@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
+import { getBackendUrl } from '../config/api';
 
 export function useSocket() {
   const socketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    // Automatically resolve backend URL using the current host IP/domain on port 4000
-    const host = window.location.hostname || 'localhost';
-    const serverUrl = `http://${host}:4000`;
+    // Automatically resolve backend URL
+    const serverUrl = getBackendUrl();
 
     console.log(`[Socket] Connecting to ${serverUrl}...`);
     const socket = io(serverUrl, {

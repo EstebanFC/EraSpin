@@ -9,6 +9,7 @@ import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { TriviaInstrumentModal } from '../components/TriviaInstrumentModal';
 import { LocalPlayer, Song, TimelineCard, Genre } from '../types';
+import { getApiUrl } from '../config/api';
 
 interface PassAndPlayScreenProps {
   onBackToHome: () => void;
@@ -55,8 +56,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
   useEffect(() => {
     async function loadGenres() {
       try {
-        const host = window.location.hostname || 'localhost';
-        const res = await fetch(`http://${host}:4000/api/genres`);
+        const res = await fetch(getApiUrl('/api/genres'));
         const json = await res.json();
         if (json.success) setGenres(json.data);
       } catch (err) {
@@ -70,9 +70,8 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
   useEffect(() => {
     async function loadSongs() {
       try {
-        const host = window.location.hostname || 'localhost';
         const genreParam = selectedGenreId ? `&genre_id=${selectedGenreId}` : '';
-        const res = await fetch(`http://${host}:4000/api/songs/random?limit=60${genreParam}&_t=${Date.now()}`);
+        const res = await fetch(getApiUrl(`/api/songs/random?limit=60${genreParam}&_t=${Date.now()}`));
         const json = await res.json();
         if (json.success && json.data.length > 0) {
           const shuffled = [...json.data].sort(() => Math.random() - 0.5);

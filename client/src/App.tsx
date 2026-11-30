@@ -3,18 +3,35 @@ import { HomeScreen } from './pages/HomeScreen';
 import { PassAndPlayScreen } from './pages/PassAndPlayScreen';
 import { RoyalRumbleHostScreen } from './pages/RoyalRumbleHostScreen';
 import { RoyalRumblePlayerScreen } from './pages/RoyalRumblePlayerScreen';
+import { TvScreen } from './pages/TvScreen';
 import { useSocket } from './hooks/useSocket';
 
-type AppScreen = 'home' | 'pass_and_play' | 'royal_rumble_host' | 'royal_rumble_player';
+type AppScreen = 'home' | 'pass_and_play' | 'royal_rumble_host' | 'royal_rumble_player' | 'tv';
 
 export function App() {
-  const [screen, setScreen] = useState<AppScreen>('home');
+  const [screen, setScreen] = useState<AppScreen>(() => {
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      if (path === '/tv' || params.has('tv') || params.get('mode') === 'tv') {
+        return 'tv';
+      }
+    }
+    return 'home';
+  });
   const [joinCode, setJoinCode] = useState<string>('');
   const { socket, isConnected } = useSocket();
 
   // Check URL query parameters on load for QR-code direct joins (?join=A4X9)
   useEffect(() => {
+    const path = window.location.pathname.toLowerCase();
     const params = new URLSearchParams(window.location.search);
+
+    if (path === '/tv' || params.has('tv') || params.get('mode') === 'tv') {
+      setScreen('tv');
+      return;
+    }
+
     const codeParam = params.get('join');
     if (codeParam) {
       setJoinCode(codeParam.toUpperCase());
@@ -32,6 +49,7 @@ export function App() {
             if (code) setJoinCode(code);
             setScreen('royal_rumble_player');
           }}
+          onSelectTvMode={() => setScreen('tv')}
         />
       )}
 
@@ -51,6 +69,13 @@ export function App() {
           socket={socket}
           initialCode={joinCode}
           onBackToHome={() => setScreen('home')}
+        />
+      )}
+
+      {screen === 'tv' && (
+        <TvScreen
+          socket={socket}
+          onExitTv={() => setScreen('home')}
         />
       )}
     </div>

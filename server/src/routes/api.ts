@@ -77,7 +77,7 @@ apiRouter.get('/songs/random', async (req: Request, res: Response) => {
 // GET room info by code
 apiRouter.get('/rooms/:code', async (req: Request, res: Response) => {
   try {
-    const code = req.params.code.toUpperCase();
+    const code = String(req.params.code).toUpperCase();
     const [rooms]: any = await pool.query(
       'SELECT * FROM rooms WHERE code = ?',
       [code]
