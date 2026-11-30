@@ -63,7 +63,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <div className="absolute inset-1 rounded-full border border-slate-800/60" />
             <div className="absolute inset-4 rounded-full border border-slate-800/40" />
             <div className="absolute inset-8 rounded-full border border-slate-800/30" />
-            
+
             {/* Center label */}
             <div className="w-16 h-16 rounded-full bg-gradient-to-tr from-pink-500 via-purple-600 to-cyan-500 flex flex-col items-center justify-center shadow-xl glow-pink">
               <span className="text-[9px] font-black tracking-widest text-white">ERA</span>
