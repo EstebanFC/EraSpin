@@ -1,8 +1,75 @@
 import { Router, Request, Response } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { pool } from '../config/db.js';
 import { fetchTrackFromiTunes } from '../services/itunes.js';
 
 export const apiRouter = Router();
+
+// Diagnostic endpoint
+apiRouter.get('/debug-db', async (req: Request, res: Response) => {
+  try {
+    const [tables]: any = await pool.query('SHOW TABLES');
+    res.json({
+      success: true,
+      tables,
+      env: {
+        hasMysqlUrl: !!process.env.MYSQL_URL,
+        hasDatabaseUrl: !!process.env.DATABASE_URL,
+        host: process.env.MYSQLHOST || process.env.DB_HOST || 'localhost',
+        db: process.env.MYSQLDATABASE || process.env.DB_DATABASE || 'eraspin',
+        port: process.env.MYSQLPORT || process.env.DB_PORT || 3306,
+        user: process.env.MYSQLUSER || process.env.DB_USERNAME || 'root',
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+      code: err.code,
+      env: {
+        hasMysqlUrl: !!process.env.MYSQL_URL,
+        hasDatabaseUrl: !!process.env.DATABASE_URL,
+        host: process.env.MYSQLHOST || process.env.DB_HOST || 'localhost',
+        db: process.env.MYSQLDATABASE || process.env.DB_DATABASE || 'eraspin',
+        port: process.env.MYSQLPORT || process.env.DB_PORT || 3306,
+        user: process.env.MYSQLUSER || process.env.DB_USERNAME || 'root',
+      }
+    });
+  }
+});
+
+// Seed endpoint to run migrations on demand
+apiRouter.get('/seed', async (req: Request, res: Response) => {
+  try {
+    const conn = await pool.getConnection();
+    const candidates = [
+      path.join(process.cwd(), 'schema.sql'),
+      path.join(process.cwd(), 'server', 'schema.sql'),
+      path.join(__dirname, '..', '..', 'schema.sql'),
+    ];
+    const schemaPath = candidates.find((p) => fs.existsSync(p));
+    if (!schemaPath) {
+      conn.release();
+      return res.status(404).json({ success: false, error: 'schema.sql not found', cwd: process.cwd() });
+    }
+    const sql = fs.readFileSync(schemaPath, 'utf8');
+    const statements = sql
+      .split(/;\s*[\r\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    for (const stmt of statements) {
+      await conn.query(stmt);
+    }
+    const [total]: any = await conn.query('SELECT COUNT(*) as count FROM songs');
+    conn.release();
+    res.json({ success: true, message: 'Database seeded successfully', songsCount: total[0].count });
+  } catch (err: any) {
+    console.error('Error during on-demand seed:', err);
+    res.status(500).json({ success: false, error: err.message, stack: err.stack });
+  }
+});
 
 // GET all active genres
 apiRouter.get('/genres', async (req: Request, res: Response) => {
