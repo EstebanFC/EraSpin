@@ -1,12 +1,22 @@
 // Centralized API and Backend socket URL resolver
-// Automatically detects environment variables (VITE_BACKEND_URL) or falls back to current host port 4000.
+// Automatically detects environment variables (VITE_BACKEND_URL) or smart fallback.
 
 export function getBackendUrl(): string {
+  // 1. Explicit environment variable set at build time (e.g. in Vercel)
   if (import.meta.env.VITE_BACKEND_URL) {
     return import.meta.env.VITE_BACKEND_URL.replace(/\/+$/, '');
   }
-  const host = typeof window !== 'undefined' ? window.location.hostname || 'localhost' : 'localhost';
-  return `http://${host}:4000`;
+
+  // 2. If running in browser on localhost or local IP, use local backend port 4000
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.')) {
+      return `http://${host}:4000`;
+    }
+  }
+
+  // 3. In cloud production (e.g. era-spin.vercel.app or custom domain), default to production Railway backend
+  return 'https://era-spin-server.up.railway.app';
 }
 
 export function getApiUrl(path: string): string {
