@@ -1,5 +1,6 @@
 // Centralized API and Backend socket URL resolver
 // Automatically detects environment variables (VITE_BACKEND_URL) or smart fallback.
+import { Capacitor } from '@capacitor/core';
 
 export function getBackendUrl(): string {
   // 1. Explicit environment variable set at build time (e.g. in Vercel)
@@ -7,7 +8,12 @@ export function getBackendUrl(): string {
     return import.meta.env.VITE_BACKEND_URL.replace(/\/+$/, '');
   }
 
-  // 2. If running in browser on localhost or local IP, use local backend port 4000
+  // 2. If running native APK (Capacitor on Fire TV / Android TV), ALWAYS use production Railway backend
+  if (Capacitor.isNativePlatform()) {
+    return 'https://era-spin-server.up.railway.app';
+  }
+
+  // 3. If running in browser on localhost or local IP, use local backend port 4000
   if (typeof window !== 'undefined') {
     const host = window.location.hostname;
     if (host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.')) {
@@ -15,7 +21,7 @@ export function getBackendUrl(): string {
     }
   }
 
-  // 3. In cloud production (e.g. era-spin.vercel.app or custom domain), default to production Railway backend
+  // 4. In cloud production (e.g. era-spin.vercel.app or custom domain), default to production Railway backend
   return 'https://era-spin-server.up.railway.app';
 }
 
