@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
+import { TimelineTrack } from '../components/TimelineTrack';
 import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RumbleVariant, Genre, Song } from '../types';
@@ -54,6 +55,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     cover_url: string;
   } | null>(null);
   const [roundResults, setRoundResults] = useState<any[]>([]);
+  const [hostSlotIndex, setHostSlotIndex] = useState<number | null>(null);
+  const [hostLockedIn, setHostLockedIn] = useState(false);
 
   // Host Audio Player
   const { isPlaying, progress, currentTime, playSong, stop } = useAudioPlayer();
@@ -101,6 +104,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       setRoundTimeLeft(payload.duration || 25);
       setRevealedSong(null);
       setRoundResults([]);
+      setHostSlotIndex(null);
+      setHostLockedIn(false);
     });
 
     socket.on('timer_tick', (payload: { timeLeft: number }) => {
@@ -175,7 +180,18 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   // Host plays round (Unlocks audio on this device and starts 25s timer)
   const handlePlayRound = () => {
     if (!socket || !room) return;
+    setHostSlotIndex(null);
+    setHostLockedIn(false);
     socket.emit('host_play_round', { code: room.code });
+  };
+
+  const handleHostConfirmGuess = () => {
+    if (!socket || !room || hostSlotIndex === null || hostLockedIn) return;
+    socket.emit('submit_guess', {
+      code: room.code,
+      targetIndex: hostSlotIndex,
+    });
+    setHostLockedIn(true);
   };
 
   // Copy code to clipboard
@@ -391,9 +407,10 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   }
 
   // 3. IN-GAME HOST SCREEN (Audio Master Controller & Realtime Monitor)
-  const isRoundActive = room?.status === 'round_active';
-  const isRoundResult = room?.status === 'round_result';
+  const isRoundResult = (room?.status === 'round_result') || !!revealedSong;
+  const isRoundActive = !isRoundResult && (room?.status === 'round_active' || (room?.status === 'playing' && roundTimeLeft < 25));
   const isFinished = room?.status === 'finished';
+  const hostPlayer = socket?.id && room?.players ? room.players[socket.id] : null;
 
   return (
     <MobileContainer className="justify-between px-3 py-3 overflow-hidden">
@@ -515,6 +532,46 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           ))}
         </div>
       </div>
+
+      {/* Host's Own Interactive Timeline Track */}
+      {hostPlayer && (
+        <div className="w-full bg-slate-900/60 border-t border-slate-800 rounded-t-2xl pt-1">
+          <TimelineTrack
+            timeline={hostPlayer.timeline || []}
+            selectedIndex={hostSlotIndex}
+            onSelectSlot={(idx) => {
+              if (isRoundActive && !hostLockedIn) {
+                setHostSlotIndex(idx);
+              }
+            }}
+            disabled={!isRoundActive || hostLockedIn}
+          />
+
+          {isRoundActive && !hostLockedIn && (
+            <div className="px-3 pb-2 pt-0.5">
+              <button
+                onClick={handleHostConfirmGuess}
+                disabled={hostSlotIndex === null}
+                className={`w-full py-2.5 rounded-xl text-xs font-black transition-all ${
+                  hostSlotIndex !== null
+                    ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 glow-cyan active:scale-95'
+                    : 'bg-slate-800 text-slate-500 border border-slate-700/60 cursor-not-allowed'
+                }`}
+              >
+                {hostSlotIndex !== null
+                  ? 'Confirmar Mi Posición (Host)'
+                  : 'Toca un (+) en tu timeline para jugar'}
+              </button>
+            </div>
+          )}
+
+          {isRoundActive && hostLockedIn && (
+            <div className="text-[11px] text-emerald-400 font-bold text-center pb-2 flex items-center justify-center gap-1">
+              <Check className="w-3.5 h-3.5" /> ¡Tu posición como Anfitrión está guardada!
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Host Controls */}
       <div className="w-full pt-2">

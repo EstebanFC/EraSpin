@@ -273,6 +273,7 @@ export function setupGameSockets(io: Server) {
             id: song.id
           }
         });
+        io.to(room.code).emit('room_updated', room);
 
         // Start 25s Countdown
         if (roomTimers.has(room.code)) {

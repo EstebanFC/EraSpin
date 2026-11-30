@@ -92,6 +92,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     });
 
     socket.on('round_started', (payload: any) => {
+      setRoom((prev) => prev ? { ...prev, status: 'round_active', currentRound: payload.roundNumber } : prev);
       setRoundTimeLeft(payload.duration || 25);
       setRevealedSong(null);
       setTurnResult(null);
@@ -339,8 +340,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   }
 
   // 3. IN-GAME PLAYER VIEW
-  const isRoundActive = room?.status === 'round_active';
-  const isRoundResult = room?.status === 'round_result';
+  const isRoundResult = (room?.status === 'round_result') || !!revealedSong;
+  const isRoundActive = !isRoundResult && (room?.status === 'round_active' || (room?.status === 'playing' && roundTimeLeft < 25));
   const isEliminated = player?.isEliminated;
 
   return (
