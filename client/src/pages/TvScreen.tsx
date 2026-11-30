@@ -27,6 +27,7 @@ import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RumbleVariant, Genre, RemotePlayer } from '../types';
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
+import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 
 interface TvScreenProps {
   socket: Socket | null;
@@ -55,6 +56,9 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
 
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Trivia Live Announcement state
+  const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
 
   // Audio Player hook (TV is the main speaker!)
   const { isPlaying, progress, currentTime, playSong, stop } = useAudioPlayer();
@@ -104,6 +108,25 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       setRoundTimeLeft(payload.timeLeft);
     });
 
+    socket.on('instrument_awarded', (payload: any) => {
+      setAwardNotification({
+        id: `${Date.now()}_${payload.playerName}`,
+        playerName: payload.playerName,
+        avatar: payload.avatar,
+        typeName: payload.typeName,
+        instrument: payload.instrument,
+        matchedAnswer: payload.matchedAnswer,
+      });
+      confetti({
+        particleCount: 100,
+        spread: 120,
+        origin: { y: 0.25 },
+      });
+      setTimeout(() => {
+        setAwardNotification((curr) => curr?.id.includes(payload.playerName) ? null : curr);
+      }, 5500);
+    });
+
     socket.on('round_evaluated', (payload: any) => {
       stop();
       setRevealedSong(payload.revealedSong);
@@ -121,6 +144,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       socket.off('play_audio_host');
       socket.off('round_started');
       socket.off('timer_tick');
+      socket.off('instrument_awarded');
       socket.off('round_evaluated');
     };
   }, [socket, playSong, stop]);
@@ -480,6 +504,12 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
   // 3. IN-GAME TV PARTY STAGE (Giant Visualizer, Big 25s Clock, Live Player Grid)
   return (
     <div className="w-screen h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-6 select-none overflow-hidden relative">
+      {/* Real-time Instrument Celebration Announcement on TV */}
+      <TriviaAnnouncementBanner
+        notification={awardNotification}
+        onDismiss={() => setAwardNotification(null)}
+      />
+
       {/* Background glow */}
       <div className="absolute top-1/3 left-1/3 w-[600px] h-[600px] bg-purple-600/10 rounded-full blur-3xl pointer-events-none" />
 

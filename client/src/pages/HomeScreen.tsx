@@ -36,7 +36,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 ERASPIN
               </span>
               <span className="text-[8px] bg-pink-500/10 border border-pink-500/30 text-pink-300 font-mono font-bold px-1.5 py-0.2 rounded">
-                v0.1.5 beta
+                v0.1.6 beta
               </span>
             </div>
             <span className="text-[10px] text-pink-400 font-bold block -mt-1 tracking-widest uppercase">
@@ -171,25 +171,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {onSelectTvMode && (
           <button
             onClick={onSelectTvMode}
-            className="w-full bg-slate-900/70 hover:bg-slate-800/80 border border-purple-500/30 hover:border-purple-500/60 text-slate-300 hover:text-white p-3 rounded-2xl flex items-center justify-between transition-all"
+            className="w-full bg-gradient-to-r from-purple-950/50 via-slate-900/90 to-indigo-950/50 hover:from-purple-900/60 hover:to-indigo-900/60 border border-purple-500/40 hover:border-purple-400 text-slate-200 hover:text-white p-3.5 rounded-2xl flex items-center justify-between shadow-xl glow-purple transition-all active:scale-[0.98]"
           >
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-purple-600/20 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                <Tv className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-purple-300 shadow-inner">
+                <Tv className="w-5 h-5 animate-pulse" />
               </div>
               <div className="text-left">
-                <div className="font-bold text-xs tracking-wide flex items-center gap-1.5 text-purple-200">
-                  Modo TV / Pantalla Grande
-                  <span className="bg-purple-500/20 text-purple-300 text-[9px] px-1.5 py-0.5 rounded-full font-mono uppercase">
+                <div className="font-black text-xs tracking-wider flex items-center gap-1.5 text-purple-200">
+                  MODO SMART TV / FIRE STICK
+                  <span className="bg-purple-500/30 text-purple-200 border border-purple-500/50 text-[9px] px-1.5 py-0.5 rounded-full font-mono uppercase font-bold">
                     16:9
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-400">
-                  Para Smart TV, Fire Stick o PC proyectado
+                <div className="text-[10px] text-purple-300/70">
+                  Pantalla central para audio de sala y código QR
                 </div>
               </div>
             </div>
-            <ChevronRight className="w-4 h-4 text-purple-400/60" />
+            <ChevronRight className="w-5 h-5 text-purple-400" />
           </button>
         )}
       </div>

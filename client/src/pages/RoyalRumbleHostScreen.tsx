@@ -27,6 +27,7 @@ import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RumbleVariant, Genre, Song } from '../types';
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
+import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 
 interface RoyalRumbleHostScreenProps {
   socket: Socket | null;
@@ -58,6 +59,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   const [roundResults, setRoundResults] = useState<any[]>([]);
   const [hostSlotIndex, setHostSlotIndex] = useState<number | null>(null);
   const [hostLockedIn, setHostLockedIn] = useState(false);
+  const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
 
   // Host Audio Player
   const { isPlaying, progress, currentTime, playSong, stop } = useAudioPlayer();
@@ -123,6 +125,22 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       });
     });
 
+    socket.on('instrument_awarded', (payload: any) => {
+      setAwardNotification({
+        id: `${Date.now()}_${payload.playerName}`,
+        playerName: payload.playerName,
+        avatar: payload.avatar,
+        typeName: payload.typeName,
+        instrument: payload.instrument,
+        matchedAnswer: payload.matchedAnswer,
+      });
+      confetti({ particleCount: 50, spread: 60, origin: { y: 0.2 } });
+
+      setTimeout(() => {
+        setAwardNotification((curr) => curr?.id.includes(payload.playerName) ? null : curr);
+      }, 4500);
+    });
+
     socket.on('round_evaluated', (payload: any) => {
       stop(); // stop audio
       setRevealedSong(payload.revealedSong);
@@ -141,6 +159,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       socket.off('round_started');
       socket.off('timer_tick');
       socket.off('player_locked_in');
+      socket.off('instrument_awarded');
       socket.off('round_evaluated');
     };
   }, [socket, playSong, stop]);
@@ -414,6 +433,12 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
   return (
     <MobileContainer className="justify-between px-3 py-3 overflow-hidden">
+      {/* Live Instrument Announcement Banner */}
+      <TriviaAnnouncementBanner
+        notification={awardNotification}
+        onDismiss={() => setAwardNotification(null)}
+      />
+
       {/* Top Header */}
       <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80">
         <div className="flex items-center gap-2">
@@ -535,13 +560,20 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
       {/* Host's Own Interactive Timeline Track */}
       {hostPlayer && (
-        <div className="w-full bg-slate-900/60 border-t border-slate-800 rounded-t-2xl pt-1">
+        <div className="w-full bg-slate-900/80 border-t border-slate-800 rounded-t-2xl pt-1 backdrop-blur-md">
           <TimelineTrack
             timeline={hostPlayer.timeline || []}
             selectedIndex={hostSlotIndex}
             onSelectSlot={(idx) => {
               if (isRoundActive && !hostLockedIn) {
                 setHostSlotIndex(idx);
+                if (socket && room) {
+                  socket.emit('submit_guess', {
+                    code: room.code,
+                    targetIndex: idx,
+                  });
+                  setHostLockedIn(true);
+                }
               }
             }}
             disabled={!isRoundActive || hostLockedIn}
@@ -549,19 +581,10 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
           {isRoundActive && !hostLockedIn && (
             <div className="px-3 pb-2 pt-0.5">
-              <button
-                onClick={handleHostConfirmGuess}
-                disabled={hostSlotIndex === null}
-                className={`w-full py-2.5 rounded-xl text-xs font-black transition-all ${
-                  hostSlotIndex !== null
-                    ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-slate-950 glow-cyan active:scale-95'
-                    : 'bg-slate-800 text-slate-500 border border-slate-700/60 cursor-not-allowed'
-                }`}
-              >
-                {hostSlotIndex !== null
-                  ? 'Confirmar Mi Posición (Host)'
-                  : 'Toca un (+) en tu timeline para jugar'}
-              </button>
+              <div className="w-full py-2 px-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px] font-bold text-center flex items-center justify-center gap-1 shadow-inner">
+                <span className="text-cyan-400">🎯</span>
+                <span>Toca un espacio <strong className="text-cyan-300">(+)</strong> para colocar tu carta (Host)</span>
+              </div>
             </div>
           )}
 

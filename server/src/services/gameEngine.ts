@@ -66,7 +66,7 @@ export function calculateSimilarity(input: string, target: string): number {
   return 1 - distance / maxLength;
 }
 
-export function isFuzzyMatch(input: string, target: string, threshold = 0.8): {
+export function isFuzzyMatch(input: string, target: string, threshold = 0.95): {
   isMatch: boolean;
   similarity: number;
 } {

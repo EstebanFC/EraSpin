@@ -1,5 +1,4 @@
 import React, { useRef, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { TimelineCard } from '../types';
 import { VinylCard } from './VinylCard';
@@ -30,41 +29,43 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
   }, [selectedIndex]);
 
   return (
-    <div className="w-full flex flex-col py-2">
+    <div className="w-full flex flex-col py-1">
       {/* Scroll hints */}
-      <div className="w-full flex items-center justify-between px-3 text-[11px] text-slate-400 pb-1">
-        <span className="flex items-center gap-0.5">
-          <ChevronLeft className="w-3.5 h-3.5 text-slate-500" /> Pasado
+      <div className="w-full flex items-center justify-between px-3 text-[11px] text-slate-400 pb-1.5">
+        <span className="flex items-center gap-0.5 text-slate-400 font-medium">
+          <ChevronLeft className="w-3.5 h-3.5 text-cyan-400" /> Pasado
         </span>
-        <span className="font-semibold text-slate-300">
-          Tu Línea del Tiempo ({timeline.length} {timeline.length === 1 ? 'canción' : 'canciones'})
+        <span className="font-bold text-slate-200 tracking-wide bg-slate-800/80 px-2.5 py-0.5 rounded-full border border-slate-700/80 text-[10px]">
+          Tu Línea ({timeline.length} {timeline.length === 1 ? 'canción' : 'canciones'})
         </span>
-        <span className="flex items-center gap-0.5">
-          Futuro <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+        <span className="flex items-center gap-0.5 text-slate-400 font-medium">
+          Futuro <ChevronRight className="w-3.5 h-3.5 text-pink-400" />
         </span>
       </div>
 
       {/* Horizontal Scroll Area */}
       <div
         ref={scrollRef}
-        className="w-full overflow-x-auto pb-4 pt-2 px-4 flex items-center gap-2 no-scrollbar scroll-smooth"
+        className="w-full overflow-x-auto pb-3 pt-1 px-3 flex items-center gap-2.5 no-scrollbar scroll-smooth"
         style={{ scrollSnapType: 'x proximity' }}
       >
         {/* If timeline is empty */}
         {timeline.length === 0 && (
-          <div className="w-full py-8 flex flex-col items-center justify-center">
+          <div className="w-full py-6 flex flex-col items-center justify-center">
             <button
               disabled={disabled}
               onClick={() => onSelectSlot(0)}
-              className={`w-28 h-36 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-2 transition-all ${
+              className={`w-32 h-40 rounded-3xl border-2 border-dashed flex flex-col items-center justify-center gap-2.5 transition-all shadow-xl ${
                 selectedIndex === 0
-                  ? 'border-cyan-400 bg-cyan-950/40 glow-cyan text-cyan-300 ring-2 ring-cyan-400'
-                  : 'border-slate-700 bg-slate-900/40 text-slate-400 hover:border-slate-500'
+                  ? 'border-cyan-400 bg-cyan-950/60 glow-cyan text-cyan-200 ring-2 ring-cyan-400 scale-105'
+                  : 'border-cyan-500/40 bg-slate-900/60 text-cyan-300 hover:border-cyan-400 hover:bg-slate-900 active:scale-95'
               }`}
             >
-              <Plus className="w-6 h-6 animate-pulse" />
-              <span className="text-[11px] font-bold text-center px-2">
-                {selectedIndex === 0 ? 'Colocar Aquí' : 'Toca para ubicar'}
+              <div className="w-10 h-10 rounded-full bg-cyan-500/20 flex items-center justify-center">
+                <Plus className="w-6 h-6 text-cyan-400 animate-pulse" />
+              </div>
+              <span className="text-xs font-black text-center px-2 uppercase tracking-wide">
+                Toca para ubicar
               </span>
             </button>
           </div>
@@ -82,22 +83,21 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
                 data-slot-index={idx}
                 disabled={disabled}
                 onClick={() => onSelectSlot(idx)}
-                className={`flex-shrink-0 h-36 transition-all duration-200 flex flex-col items-center justify-center rounded-xl border ${
+                className={`flex-shrink-0 h-40 rounded-2xl transition-all duration-200 flex flex-col items-center justify-center p-1.5 shadow-lg ${
                   isSlotBeforeSelected
-                    ? 'w-20 border-cyan-400 bg-cyan-950/60 glow-cyan ring-2 ring-cyan-400'
-                    : 'w-8 border-dashed border-slate-700/80 bg-slate-900/30 hover:border-cyan-500/50 hover:w-14'
+                    ? 'w-24 border-2 border-cyan-400 bg-cyan-950/70 glow-cyan ring-2 ring-cyan-400 scale-105'
+                    : 'w-12 border-2 border-dashed border-cyan-500/30 bg-slate-900/40 hover:border-cyan-400 hover:w-20 hover:bg-cyan-950/30 active:scale-95'
                 }`}
+                title={idx === 0 ? `Antes de ${card.year}` : `Entre ${timeline[idx - 1].year} y ${card.year}`}
               >
-                <Plus
-                  className={`transition-transform duration-200 ${
-                    isSlotBeforeSelected ? 'w-6 h-6 text-cyan-300 scale-125' : 'w-4 h-4 text-slate-500'
-                  }`}
-                />
-                {isSlotBeforeSelected && (
-                  <span className="text-[9px] font-bold text-cyan-300 mt-1 uppercase tracking-tight text-center px-1">
-                    {idx === 0 ? 'Antes de ' + card.year : `Entre años`}
-                  </span>
-                )}
+                <div className={`rounded-full flex items-center justify-center transition-all ${
+                  isSlotBeforeSelected ? 'w-8 h-8 bg-cyan-400 text-slate-950' : 'w-6 h-6 bg-cyan-500/20 text-cyan-400'
+                }`}>
+                  <Plus className="w-4 h-4 font-black" />
+                </div>
+                <span className="text-[9px] font-bold text-cyan-200 mt-2 uppercase tracking-tighter text-center leading-tight line-clamp-2 px-0.5">
+                  {idx === 0 ? `Antes ${card.year}` : `${timeline[idx - 1].year} ↔ ${card.year}`}
+                </span>
               </button>
 
               {/* Revealed Card */}
@@ -122,22 +122,21 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
             data-slot-index={timeline.length}
             disabled={disabled}
             onClick={() => onSelectSlot(timeline.length)}
-            className={`flex-shrink-0 h-36 transition-all duration-200 flex flex-col items-center justify-center rounded-xl border ${
+            className={`flex-shrink-0 h-40 rounded-2xl transition-all duration-200 flex flex-col items-center justify-center p-1.5 shadow-lg ${
               selectedIndex === timeline.length
-                ? 'w-20 border-cyan-400 bg-cyan-950/60 glow-cyan ring-2 ring-cyan-400'
-                : 'w-8 border-dashed border-slate-700/80 bg-slate-900/30 hover:border-cyan-500/50 hover:w-14'
+                ? 'w-24 border-2 border-cyan-400 bg-cyan-950/70 glow-cyan ring-2 ring-cyan-400 scale-105'
+                : 'w-12 border-2 border-dashed border-cyan-500/30 bg-slate-900/40 hover:border-cyan-400 hover:w-20 hover:bg-cyan-950/30 active:scale-95'
             }`}
+            title={`Después de ${timeline[timeline.length - 1].year}`}
           >
-            <Plus
-              className={`transition-transform duration-200 ${
-                selectedIndex === timeline.length ? 'w-6 h-6 text-cyan-300 scale-125' : 'w-4 h-4 text-slate-500'
-              }`}
-            />
-            {selectedIndex === timeline.length && (
-              <span className="text-[9px] font-bold text-cyan-300 mt-1 uppercase tracking-tight text-center px-1">
-                {`Después de ${timeline[timeline.length - 1].year}`}
-              </span>
-            )}
+            <div className={`rounded-full flex items-center justify-center transition-all ${
+              selectedIndex === timeline.length ? 'w-8 h-8 bg-cyan-400 text-slate-950' : 'w-6 h-6 bg-cyan-500/20 text-cyan-400'
+            }`}>
+              <Plus className="w-4 h-4 font-black" />
+            </div>
+            <span className="text-[9px] font-bold text-cyan-200 mt-2 uppercase tracking-tighter text-center leading-tight line-clamp-2 px-0.5">
+              {`Después ${timeline[timeline.length - 1].year}`}
+            </span>
           </button>
         )}
       </div>

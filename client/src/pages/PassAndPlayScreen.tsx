@@ -8,6 +8,7 @@ import { TimelineTrack } from '../components/TimelineTrack';
 import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { TriviaInstrumentModal } from '../components/TriviaInstrumentModal';
+import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { LocalPlayer, Song, TimelineCard, Genre } from '../types';
 import { getApiUrl } from '../config/api';
 
@@ -48,6 +49,9 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
 
   // Winner state
   const [winner, setWinner] = useState<LocalPlayer | null>(null);
+
+  // Trivia announcement state
+  const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
 
   // Audio player hook
   const { isPlaying, progress, currentTime, playSong, stop, toggle } = useAudioPlayer();
@@ -159,10 +163,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     }
   };
 
-  // Confirm guess
-  const confirmPlacement = () => {
-    if (selectedSlotIndex === null || !currentSong) return;
+  // Instant One-Click Placement: Clicking a slot immediately evaluates without confirmation!
+  const handlePlaceCardAtSlot = (slotIndex: number) => {
+    if (isRevealed || !currentSong) return;
 
+    setSelectedSlotIndex(slotIndex);
     stop(); // stop audio
 
     const activePlayer = players[activePlayerIndex];
@@ -171,11 +176,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
 
     // Validation rule: timeline is ordered chronologically
     let isCorrect = true;
-    if (selectedSlotIndex > 0) {
-      if (timeline[selectedSlotIndex - 1].year > year) isCorrect = false;
+    if (slotIndex > 0) {
+      if (timeline[slotIndex - 1].year > year) isCorrect = false;
     }
-    if (selectedSlotIndex < timeline.length) {
-      if (timeline[selectedSlotIndex].year < year) isCorrect = false;
+    if (slotIndex < timeline.length) {
+      if (timeline[slotIndex].year < year) isCorrect = false;
     }
 
     setIsRevealed(true);
@@ -203,7 +208,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
       };
 
       const updatedTimeline = [...timeline];
-      updatedTimeline.splice(selectedSlotIndex, 0, newCard);
+      updatedTimeline.splice(slotIndex, 0, newCard);
 
       const updatedPlayers = [...players];
       updatedPlayers[activePlayerIndex] = {
@@ -224,12 +229,27 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     }
   };
 
-  // Instrument Trivia Handlers
-  const handleAddInstrument = (inst: string) => {
+  // Instrument Trivia Handlers with Live Announcement
+  const handleAddInstrument = (inst: string, matchedType: 'title' | 'artist', text: string) => {
     const updated = [...players];
     const p = updated[activePlayerIndex];
     p.instruments = [...(p.instruments || []), inst];
     setPlayers(updated);
+
+    // Trigger visual celebration banner!
+    setAwardNotification({
+      id: Date.now().toString(),
+      playerName: p.name,
+      avatar: p.avatar,
+      typeName: matchedType === 'title' ? 'la Canción' : 'el Artista',
+      instrument: inst,
+      matchedAnswer: text,
+    });
+
+    // Auto-dismiss after 4.5s
+    setTimeout(() => {
+      setAwardNotification((curr) => curr?.instrument === inst ? null : curr);
+    }, 4500);
   };
 
   const handleUseClue = () => {
@@ -656,40 +676,37 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
         </AnimatePresence>
       </div>
 
+      {/* Trivia Instrument Live Announcement Banner */}
+      <TriviaAnnouncementBanner
+        notification={awardNotification}
+        onDismiss={() => setAwardNotification(null)}
+      />
+
       {/* Bottom: Timeline Track */}
-      <div className="w-full bg-slate-900/60 border-t border-slate-800/80 rounded-t-3xl pt-2 pb-1">
+      <div className="w-full bg-slate-900/80 border-t border-slate-800/80 rounded-t-3xl pt-2 pb-2 backdrop-blur-md">
         <TimelineTrack
           timeline={activePlayer?.timeline || []}
           selectedIndex={selectedSlotIndex}
           onSelectSlot={(idx) => {
-            if (!isRevealed) setSelectedSlotIndex(idx);
+            if (!isRevealed) handlePlaceCardAtSlot(idx);
           }}
           disabled={isRevealed}
         />
 
-        {/* Action button */}
+        {/* Action / Helper bar */}
         <div className="px-4 pb-2 pt-1">
           {!isRevealed ? (
-            <button
-              onClick={confirmPlacement}
-              disabled={selectedSlotIndex === null}
-              className={`w-full py-3 rounded-2xl text-xs font-bold shadow-xl transition-all ${
-                selectedSlotIndex !== null
-                  ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-black glow-cyan active:scale-[0.98]'
-                  : 'bg-slate-800 text-slate-500 border border-slate-700/60 cursor-not-allowed'
-              }`}
-            >
-              {selectedSlotIndex !== null
-                ? 'Confirmar Posición Cronológica'
-                : 'Toca un (+) en tu timeline para ubicarla'}
-            </button>
+            <div className="w-full py-2.5 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
+              <span className="text-cyan-400 animate-pulse">🎯</span>
+              <span>Toca directamente un espacio <strong className="text-cyan-300 font-black">(+)</strong> para colocar la canción</span>
+            </div>
           ) : (
             <button
               onClick={nextTurn}
-              className="w-full py-3 rounded-2xl text-xs font-bold bg-gradient-to-r from-pink-600 to-purple-600 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-1.5"
+              className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-500 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Siguiente Turno
+              <span>Siguiente Turno</span>
+              <RotateCcw className="w-4 h-4" />
             </button>
           )}
         </div>

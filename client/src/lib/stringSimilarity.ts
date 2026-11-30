@@ -67,9 +67,9 @@ export function calculateSimilarity(input: string, target: string): number {
 }
 
 /**
- * Returns true if input matches target with at least threshold (default 0.8 = 80%).
+ * Returns true if input matches target with at least threshold (default 0.95 = 95%).
  */
-export function isFuzzyMatch(input: string, target: string, threshold = 0.8): {
+export function isFuzzyMatch(input: string, target: string, threshold = 0.95): {
   isMatch: boolean;
   similarity: number;
 } {

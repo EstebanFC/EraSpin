@@ -255,6 +255,8 @@ export function setupGameSockets(io: Server) {
         // Reset round guess status for all players
         for (const p of Object.values(room.players)) {
           p.hasGuessedThisRound = false;
+          (p as any).guessedTitleThisRound = false;
+          (p as any).guessedArtistThisRound = false;
           delete p.lastGuessCorrect;
           (p as any).currentGuessIndex = undefined;
         }
@@ -332,56 +334,105 @@ export function setupGameSockets(io: Server) {
       }
     });
 
-    // PLAYER: Guess Trivia (Title or Artist with 80% tolerance) to gain instruments
-    socket.on('guess_trivia', (payload: { code: string; title?: string; artist?: string }, callback) => {
+    // PLAYER: Guess Trivia (Title or Artist with 95% individual tolerance) to gain instruments
+    socket.on('guess_trivia', (payload: { code: string; type?: 'title' | 'artist'; guess?: string; title?: string; artist?: string }, callback) => {
       const room = activeRooms.get(payload.code);
       if (!room || !room.currentSong || room.status !== 'round_active') {
         return callback && callback({ success: false, error: 'Ronda no activa' });
       }
-      const player = room.players[socket.id];
+      const player = room.players[socket.id] as any;
       if (!player || player.isEliminated) {
         return callback && callback({ success: false, error: 'Jugador no disponible' });
       }
 
-      const INSTRUMENTS = ['🎸', '🥁', '🎷', '🎹', '🎺', '🪕'];
-      let titleMatch = false;
-      let artistMatch = false;
-      let simTitle = 0;
-      let simArtist = 0;
+      const INSTRUMENTS = ['🎸', '🥁', '🎷', '🎹', '🎺', '🪕', '🎤'];
 
-      if (payload.title) {
-        const res = isFuzzyMatch(payload.title, room.currentSong.title, 0.8);
-        titleMatch = res.isMatch;
-        simTitle = res.similarity;
+      // Target to evaluate: 'title' or 'artist'
+      const targetType: 'title' | 'artist' = payload.type || (payload.title ? 'title' : 'artist');
+      const guessText = (payload.guess || (targetType === 'title' ? payload.title : payload.artist) || '').trim();
+
+      if (!guessText) {
+        return callback && callback({ success: false, error: 'Por favor escribe tu respuesta' });
       }
 
-      if (payload.artist) {
-        const res = isFuzzyMatch(payload.artist, room.currentSong.artist, 0.8);
-        artistMatch = res.isMatch;
-        simArtist = res.similarity;
-      }
+      if (targetType === 'title') {
+        if (player.guessedTitleThisRound) {
+          return callback && callback({ success: false, error: 'Ya adivinaste el título de esta canción' });
+        }
+        const res = isFuzzyMatch(guessText, room.currentSong.title, 0.95);
+        if (res.isMatch) {
+          player.guessedTitleThisRound = true;
+          if (!player.instruments) player.instruments = [];
+          const gained = INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)];
+          player.instruments.push(gained);
 
-      if (titleMatch || artistMatch) {
-        if (!player.instruments) player.instruments = [];
-        const gained = INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)];
-        player.instruments.push(gained);
-        io.to(room.code).emit('room_updated', room);
-        return callback && callback({
-          success: true,
-          matched: true,
-          instrument: gained,
-          simTitle,
-          simArtist,
-          message: `¡Correcto! Ganaste un ${gained}`
-        });
+          // Broadcast announcement to entire room!
+          io.to(room.code).emit('instrument_awarded', {
+            playerName: player.nickname,
+            avatar: player.avatar,
+            type: 'title',
+            typeName: 'la Canción',
+            instrument: gained,
+            matchedAnswer: room.currentSong.title,
+          });
+
+          io.to(room.code).emit('room_updated', room);
+          return callback && callback({
+            success: true,
+            matched: true,
+            type: 'title',
+            instrument: gained,
+            similarity: res.similarity,
+            message: `¡Increíble! Adivinaste la canción con ${res.similarity}% de similitud. ¡Ganaste un ${gained}!`
+          });
+        } else {
+          return callback && callback({
+            success: true,
+            matched: false,
+            type: 'title',
+            similarity: res.similarity,
+            message: `Casi (${res.similarity}%). Se requiere al menos 95% individual.`
+          });
+        }
       } else {
-        return callback && callback({
-          success: true,
-          matched: false,
-          simTitle,
-          simArtist,
-          message: `Casi (se requiere 80%). Máxima similitud: ${Math.max(simTitle, simArtist)}%`
-        });
+        if (player.guessedArtistThisRound) {
+          return callback && callback({ success: false, error: 'Ya adivinaste el artista de esta canción' });
+        }
+        const res = isFuzzyMatch(guessText, room.currentSong.artist, 0.95);
+        if (res.isMatch) {
+          player.guessedArtistThisRound = true;
+          if (!player.instruments) player.instruments = [];
+          const gained = INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)];
+          player.instruments.push(gained);
+
+          // Broadcast announcement to entire room!
+          io.to(room.code).emit('instrument_awarded', {
+            playerName: player.nickname,
+            avatar: player.avatar,
+            type: 'artist',
+            typeName: 'el Artista',
+            instrument: gained,
+            matchedAnswer: room.currentSong.artist,
+          });
+
+          io.to(room.code).emit('room_updated', room);
+          return callback && callback({
+            success: true,
+            matched: true,
+            type: 'artist',
+            instrument: gained,
+            similarity: res.similarity,
+            message: `¡Exacto! Adivinaste el artista con ${res.similarity}% de similitud. ¡Ganaste un ${gained}!`
+          });
+        } else {
+          return callback && callback({
+            success: true,
+            matched: false,
+            type: 'artist',
+            similarity: res.similarity,
+            message: `Casi (${res.similarity}%). Se requiere al menos 95% individual.`
+          });
+        }
       }
     });
 

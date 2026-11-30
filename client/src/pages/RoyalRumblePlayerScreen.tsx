@@ -20,6 +20,7 @@ import { VinylCard } from '../components/VinylCard';
 import { TimelineTrack } from '../components/TimelineTrack';
 import { RoomState, RemotePlayer, TimelineCard } from '../types';
 import { Socket } from 'socket.io-client';
+import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 
 interface RoyalRumblePlayerScreenProps {
   socket: Socket | null;
@@ -52,8 +53,11 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   const [triviaOpen, setTriviaOpen] = useState(false);
   const [guessTitle, setGuessTitle] = useState('');
   const [guessArtist, setGuessArtist] = useState('');
+  const [hasGuessedTitle, setHasGuessedTitle] = useState(false);
+  const [hasGuessedArtist, setHasGuessedArtist] = useState(false);
   const [triviaMsg, setTriviaMsg] = useState<{ success: boolean; text: string } | null>(null);
   const [activeHint, setActiveHint] = useState<string | null>(null);
+  const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
 
   // Round evaluation state
   const [revealedSong, setRevealedSong] = useState<{
@@ -102,11 +106,29 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       setTriviaMsg(null);
       setGuessTitle('');
       setGuessArtist('');
+      setHasGuessedTitle(false);
+      setHasGuessedArtist(false);
       setActiveHint(null);
     });
 
     socket.on('timer_tick', (payload: { timeLeft: number }) => {
       setRoundTimeLeft(payload.timeLeft);
+    });
+
+    socket.on('instrument_awarded', (payload: any) => {
+      setAwardNotification({
+        id: `${Date.now()}_${payload.playerName}`,
+        playerName: payload.playerName,
+        avatar: payload.avatar,
+        typeName: payload.typeName,
+        instrument: payload.instrument,
+        matchedAnswer: payload.matchedAnswer,
+      });
+      confetti({ particleCount: 40, spread: 60, origin: { y: 0.2 } });
+
+      setTimeout(() => {
+        setAwardNotification((curr) => curr?.id.includes(payload.playerName) ? null : curr);
+      }, 4500);
     });
 
     socket.on('round_evaluated', (payload: any) => {
@@ -136,6 +158,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       socket.off('game_started');
       socket.off('round_started');
       socket.off('timer_tick');
+      socket.off('instrument_awarded');
       socket.off('round_evaluated');
     };
   }, [socket]);
@@ -165,24 +188,41 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     );
   };
 
-  // Submit Guess
-  const handleConfirmGuess = () => {
-    if (!socket || !room || selectedSlotIndex === null || hasLockedIn) return;
+  // Instant One-Click Guess on timeline slot!
+  const handleSelectSlot = (slotIndex: number) => {
+    if (!socket || !room || hasLockedIn || !isRoundActive || isEliminated) return;
 
+    setSelectedSlotIndex(slotIndex);
     socket.emit('submit_guess', {
       code: room.code,
-      targetIndex: selectedSlotIndex,
+      targetIndex: slotIndex,
     });
-
     setHasLockedIn(true);
   };
 
-  const handleTriviaSubmit = (e: React.FormEvent) => {
+  // Check Title individually (95% threshold)
+  const handleGuessTitle = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!socket || !room) return;
-    socket.emit('guess_trivia', { code: room.code, title: guessTitle, artist: guessArtist }, (res: any) => {
+    if (!socket || !room || hasGuessedTitle || !guessTitle.trim()) return;
+
+    socket.emit('guess_trivia', { code: room.code, type: 'title', guess: guessTitle.trim() }, (res: any) => {
       if (res.matched) {
-        confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+        setHasGuessedTitle(true);
+        setTriviaMsg({ success: true, text: res.message });
+      } else {
+        setTriviaMsg({ success: false, text: res.message });
+      }
+    });
+  };
+
+  // Check Artist individually (95% threshold)
+  const handleGuessArtist = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!socket || !room || hasGuessedArtist || !guessArtist.trim()) return;
+
+    socket.emit('guess_trivia', { code: room.code, type: 'artist', guess: guessArtist.trim() }, (res: any) => {
+      if (res.matched) {
+        setHasGuessedArtist(true);
         setTriviaMsg({ success: true, text: res.message });
       } else {
         setTriviaMsg({ success: false, text: res.message });
@@ -346,6 +386,12 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
 
   return (
     <MobileContainer className="justify-between px-3 py-3 overflow-hidden">
+      {/* Real-time Instrument Celebration Announcement */}
+      <TriviaAnnouncementBanner
+        notification={awardNotification}
+        onDismiss={() => setAwardNotification(null)}
+      />
+
       {/* Top Header */}
       <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80">
         <div className="flex items-center gap-2">
@@ -468,42 +514,80 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
 
           {/* Trivia Input Accordion */}
           {triviaOpen && (
-            <div className="w-full bg-slate-900 border border-amber-500/40 rounded-2xl p-2.5 flex flex-col gap-2">
-              <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
-                <span>¿Te sabes el Título o Artista? (80% similitud)</span>
-                <span className="text-[9px] text-slate-400">+1 Instrumento</span>
+            <div className="w-full bg-slate-900/95 border border-amber-500/40 rounded-2xl p-3 shadow-xl flex flex-col gap-2.5">
+              <div className="flex items-center justify-between text-[11px] font-bold text-amber-300 pb-1 border-b border-slate-800">
+                <span className="flex items-center gap-1">
+                  <Music2 className="w-3.5 h-3.5" />
+                  Adivina Canción o Artista (95% individual)
+                </span>
+                <span className="text-[9px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-mono font-bold">
+                  +1 🎸 cada acierto
+                </span>
               </div>
 
               {triviaMsg && (
-                <div className={`p-1.5 rounded-lg text-xs font-semibold ${triviaMsg.success ? 'bg-emerald-950 text-emerald-300 border border-emerald-500' : 'bg-rose-950 text-rose-300 border border-rose-500'}`}>
-                  {triviaMsg.text}
+                <div className={`p-2 rounded-xl text-xs font-semibold flex items-center gap-2 ${
+                  triviaMsg.success
+                    ? 'bg-emerald-950/80 text-emerald-200 border border-emerald-500'
+                    : 'bg-rose-950/80 text-rose-200 border border-rose-500'
+                }`}>
+                  {triviaMsg.success ? <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> : <XCircle className="w-4 h-4 text-rose-400 shrink-0" />}
+                  <span>{triviaMsg.text}</span>
                 </div>
               )}
 
-              <form onSubmit={handleTriviaSubmit} className="flex flex-col gap-1.5">
-                <div className="grid grid-cols-2 gap-1.5">
+              {/* Form 1: Canción */}
+              <form onSubmit={handleGuessTitle} className="flex flex-col gap-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-300">
+                  <span>🎵 Nombre de la Canción</span>
+                  {hasGuessedTitle && (
+                    <span className="text-emerald-400 font-bold">¡Acierto! (+1 🎸)</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
                   <input
                     type="text"
+                    disabled={hasGuessedTitle}
                     placeholder="Título de la canción..."
                     value={guessTitle}
                     onChange={(e) => setGuessTitle(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
                   />
+                  <button
+                    type="submit"
+                    disabled={hasGuessedTitle || !guessTitle.trim()}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/60 text-cyan-200 disabled:opacity-40 transition-all active:scale-95 whitespace-nowrap"
+                  >
+                    {hasGuessedTitle ? 'Listo' : 'Adivinar'}
+                  </button>
+                </div>
+              </form>
+
+              {/* Form 2: Artista */}
+              <form onSubmit={handleGuessArtist} className="flex flex-col gap-1 pt-1 border-t border-slate-800/80">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-300">
+                  <span>🎤 Nombre del Artista / Banda</span>
+                  {hasGuessedArtist && (
+                    <span className="text-emerald-400 font-bold">¡Acierto! (+1 🎸)</span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
                   <input
                     type="text"
+                    disabled={hasGuessedArtist}
                     placeholder="Nombre del artista..."
                     value={guessArtist}
                     onChange={(e) => setGuessArtist(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-400"
+                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-pink-400 disabled:opacity-50"
                   />
+                  <button
+                    type="submit"
+                    disabled={hasGuessedArtist || !guessArtist.trim()}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-pink-600/30 hover:bg-pink-600/50 border border-pink-500/60 text-pink-200 disabled:opacity-40 transition-all active:scale-95 whitespace-nowrap"
+                  >
+                    {hasGuessedArtist ? 'Listo' : 'Adivinar'}
+                  </button>
                 </div>
-                <button
-                  type="submit"
-                  disabled={!guessTitle.trim() && !guessArtist.trim()}
-                  className="w-full py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 border border-amber-500/50 text-amber-300 hover:bg-amber-500/30 disabled:opacity-40"
-                >
-                  Comprobar (+1 Instrumento)
-                </button>
               </form>
             </div>
           )}
@@ -540,10 +624,10 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
                   initial={{ scale: 0.8, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className={`mt-2 px-3 py-1.5 rounded-xl border flex items-center gap-2 text-xs font-bold shadow-lg ${
+                  className={`mt-2 px-3.5 py-2 rounded-2xl border flex items-center gap-2 text-xs font-black shadow-lg ${
                     turnResult.correct
-                      ? 'bg-emerald-950/80 border-emerald-500 text-emerald-300'
-                      : 'bg-rose-950/80 border-rose-500 text-rose-300'
+                      ? 'bg-emerald-950/90 border-emerald-500 text-emerald-300 glow-cyan'
+                      : 'bg-rose-950/90 border-rose-500 text-rose-300 glow-pink'
                   }`}
                 >
                   {turnResult.correct ? (
@@ -565,47 +649,38 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       </div>
 
       {/* Bottom: Player Timeline Track */}
-      <div className="w-full bg-slate-900/60 border-t border-slate-800/80 rounded-t-3xl pt-2 pb-1">
+      <div className="w-full bg-slate-900/80 border-t border-slate-800/80 rounded-t-3xl pt-2 pb-2 backdrop-blur-md">
         <TimelineTrack
           timeline={player?.timeline || []}
           selectedIndex={selectedSlotIndex}
           onSelectSlot={(idx) => {
             if (isRoundActive && !hasLockedIn && !isEliminated) {
-              setSelectedSlotIndex(idx);
+              handleSelectSlot(idx);
             }
           }}
           disabled={!isRoundActive || hasLockedIn || isEliminated}
         />
 
-        {/* Action Button */}
+        {/* Action Button / Feedback */}
         <div className="px-4 pb-2 pt-1">
           {!isEliminated && (
             <>
               {isRoundActive && !hasLockedIn && (
-                <button
-                  onClick={handleConfirmGuess}
-                  disabled={selectedSlotIndex === null}
-                  className={`w-full py-3 rounded-2xl text-xs font-bold shadow-xl transition-all ${
-                    selectedSlotIndex !== null
-                      ? 'bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-black glow-cyan active:scale-[0.98]'
-                      : 'bg-slate-800 text-slate-500 border border-slate-700/60 cursor-not-allowed'
-                  }`}
-                >
-                  {selectedSlotIndex !== null
-                    ? 'Confirmar Posición'
-                    : 'Toca un (+) en tu timeline para elegir'}
-                </button>
+                <div className="w-full py-2.5 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
+                  <span className="text-cyan-400 animate-pulse">🎯</span>
+                  <span>Toca directamente un espacio <strong className="text-cyan-300 font-black">(+)</strong> para enviar tu posición</span>
+                </div>
               )}
 
               {isRoundActive && hasLockedIn && (
-                <div className="w-full py-3 rounded-2xl bg-emerald-950/60 border border-emerald-500 text-emerald-300 text-xs font-bold text-center flex items-center justify-center gap-2">
+                <div className="w-full py-3 rounded-2xl bg-emerald-950/70 border border-emerald-500/80 text-emerald-300 text-xs font-black text-center flex items-center justify-center gap-2 shadow-xl glow-cyan animate-pulse">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  ¡Posición guardada! Esperando al fin de ronda...
+                  <span>¡Posición enviada! Esperando al fin de ronda...</span>
                 </div>
               )}
 
               {!isRoundActive && !isRoundResult && (
-                <div className="w-full py-3 text-center text-xs text-slate-500">
+                <div className="w-full py-2.5 text-center text-xs font-semibold text-slate-500">
                   Esperando que el Host reproduzca la siguiente canción...
                 </div>
               )}
