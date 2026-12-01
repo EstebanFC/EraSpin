@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "seed": "tsx src/scripts/seed-songs.ts",
+    "seed-huge": "tsx src/scripts/seed-huge-catalog.ts",
     "test-db": "tsx src/scripts/test-db.ts"
   },
   "dependencies": {
