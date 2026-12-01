@@ -2,7 +2,7 @@ import { Server, Socket } from 'socket.io';
 import { pool } from '../config/db.js';
 import { RoomState, Player, TimelineCard, Song } from '../types/index.js';
 import { generateRoomCode, isValidTimelinePlacement, insertCardIntoTimeline, isFuzzyMatch } from '../services/gameEngine.js';
-import { fetchTrackFromiTunes } from '../services/itunes.js';
+import { fetchTrackFromiTunes, isAudioUrlAlive } from '../services/itunes.js';
 
 // In-memory active rooms for low-latency multiplayer sync
 const activeRooms = new Map<string, RoomState>();
@@ -238,12 +238,19 @@ export function setupGameSockets(io: Server) {
         const song = songs[0];
         room.playedSongIds.push(song.id);
 
-        // Ensure preview and cover are ready
-        if (!song.preview_url || !song.cover_url) {
-          const itunes = await fetchTrackFromiTunes(song.external_track_id);
-          if (itunes) {
-            song.preview_url = itunes.previewUrl || song.preview_url;
-            song.cover_url = itunes.artworkUrl600 || itunes.artworkUrl100 || song.cover_url;
+        // Ensure preview and cover are ready and alive
+        const isAlive = song.preview_url ? await isAudioUrlAlive(song.preview_url) : false;
+        if (!isAlive || !song.preview_url || !song.cover_url) {
+          const fresh = await fetchTrackFromiTunes(song.external_track_id, song.title, song.artist);
+          if (fresh) {
+            song.preview_url = fresh.previewUrl || song.preview_url;
+            song.cover_url = fresh.artworkUrl600 || fresh.artworkUrl100 || song.cover_url;
+            // Heal database row
+            pool.query('UPDATE songs SET preview_url = ?, cover_url = ? WHERE id = ?', [
+              song.preview_url,
+              song.cover_url,
+              song.id,
+            ]).catch(() => {});
           }
         }
 
@@ -261,10 +268,12 @@ export function setupGameSockets(io: Server) {
           (p as any).currentGuessIndex = undefined;
         }
 
-        // Send audio ONLY to Host socket!
+        // Send audio ONLY to Host socket with fallback song info
         socket.emit('play_audio_host', {
           previewUrl: song.preview_url,
           duration: 30,
+          title: song.title,
+          artist: song.artist,
         });
 
         // Broadcast to all players that round started (WITHOUT song title/year/cover)

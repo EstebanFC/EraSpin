@@ -92,9 +92,9 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
     });
 
     // TV acts as Host: receives audio stream to play out loud on TV speakers!
-    socket.on('play_audio_host', (payload: { previewUrl: string }) => {
+    socket.on('play_audio_host', (payload: { previewUrl: string; title?: string; artist?: string }) => {
       if (payload.previewUrl) {
-        playSong(payload.previewUrl);
+        playSong(payload.previewUrl, payload.title, payload.artist);
       }
     });
 

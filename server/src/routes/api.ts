@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { pool } from '../config/db.js';
-import { fetchTrackFromiTunes } from '../services/itunes.js';
+import { fetchTrackFromiTunes, resolveLiveAudioPreview, isAudioUrlAlive } from '../services/itunes.js';
 
 export const apiRouter = Router();
 
@@ -112,14 +112,21 @@ apiRouter.get('/songs/random', async (req: Request, res: Response) => {
 
     const [songs]: any = await pool.query(query, params);
 
-    // Resolve or confirm audio previews
+    // Resolve or confirm audio previews with automatic self-healing
     const resolvedSongs = await Promise.all(
       songs.map(async (song: any) => {
-        if (!song.preview_url || !song.cover_url) {
-          const itunes = await fetchTrackFromiTunes(song.external_track_id);
-          if (itunes) {
-            song.preview_url = itunes.previewUrl || song.preview_url;
-            song.cover_url = itunes.artworkUrl600 || itunes.artworkUrl100 || song.cover_url;
+        const isAlive = song.preview_url ? await isAudioUrlAlive(song.preview_url) : false;
+        if (!isAlive || !song.preview_url || !song.cover_url) {
+          const fresh = await fetchTrackFromiTunes(song.external_track_id, song.title, song.artist);
+          if (fresh) {
+            song.preview_url = fresh.previewUrl || song.preview_url;
+            song.cover_url = fresh.artworkUrl600 || fresh.artworkUrl100 || song.cover_url;
+            // Self-heal database record in the background
+            pool.query('UPDATE songs SET preview_url = ?, cover_url = ? WHERE id = ?', [
+              song.preview_url,
+              song.cover_url,
+              song.id,
+            ]).catch(() => {});
           }
         }
         return song;
@@ -173,5 +180,30 @@ apiRouter.get('/rooms/:code', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Error fetching room:', err);
     res.status(500).json({ success: false, error: 'Database error' });
+  }
+});
+
+// GET /api/songs/resolve-preview: On-demand live preview resolver for expired CDN links
+apiRouter.get('/songs/resolve-preview', async (req: Request, res: Response) => {
+  const title = String(req.query.title || '');
+  const artist = String(req.query.artist || '');
+  const id = req.query.id ? Number(req.query.id) : undefined;
+
+  if (!title || !artist) {
+    return res.status(400).json({ success: false, error: 'Title and artist are required' });
+  }
+
+  try {
+    const live = await resolveLiveAudioPreview(title, artist);
+    if (live) {
+      if (id) {
+        pool.query('UPDATE songs SET preview_url = ? WHERE id = ?', [live.previewUrl, id]).catch(() => {});
+      }
+      return res.json({ success: true, data: live });
+    }
+    return res.status(404).json({ success: false, error: 'Live preview could not be resolved' });
+  } catch (err: any) {
+    console.error('Error resolving live preview:', err);
+    res.status(500).json({ success: false, error: err.message });
   }
 });

@@ -95,10 +95,10 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     });
 
     // ONLY the host receives this event to play audio!
-    socket.on('play_audio_host', (payload: { previewUrl: string }) => {
+    socket.on('play_audio_host', (payload: { previewUrl: string; title?: string; artist?: string }) => {
       console.log('[Host] Received audio stream to play:', payload.previewUrl);
       if (payload.previewUrl) {
-        playSong(payload.previewUrl);
+        playSong(payload.previewUrl, payload.title, payload.artist);
       }
     });
 

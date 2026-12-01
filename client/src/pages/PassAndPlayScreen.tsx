@@ -158,8 +158,8 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     setTurnResult(null);
     setSelectedSlotIndex(null);
 
-    if (currentSong && currentSong.preview_url) {
-      playSong(currentSong.preview_url);
+    if (currentSong) {
+      playSong(currentSong.preview_url || '', currentSong.title, currentSong.artist);
     }
   };
 
