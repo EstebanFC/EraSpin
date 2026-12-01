@@ -20,7 +20,9 @@ import {
   XCircle,
   HelpCircle,
   Flame,
-  Radio
+  Radio,
+  Bomb,
+  ShieldAlert
 } from 'lucide-react';
 import { VinylCard } from '../components/VinylCard';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
@@ -28,6 +30,7 @@ import { RoomState, RumbleVariant, Genre, RemotePlayer } from '../types';
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
+import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeSelector';
 
 interface TvScreenProps {
   socket: Socket | null;
@@ -273,7 +276,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   ERASPIN TV
                 </h1>
                 <span className="text-[9px] bg-purple-500/20 border border-purple-500/40 text-purple-300 font-mono font-bold px-2 py-0.5 rounded-full">
-                  v0.1.9 beta
+                  v0.2.0 beta
                 </span>
               </div>
               <span className="text-[10px] sm:text-xs text-pink-400 font-bold uppercase tracking-widest block -mt-1">
@@ -306,50 +309,21 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
           {/* Variant Card */}
           <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col justify-between">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-pink-400">Paso 1</span>
-              <h3 className="text-lg sm:text-xl font-black text-slate-100 mt-1 mb-3">Modalidad de Juego</h3>
-              
-              <div className="space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => setVariant('survival')}
-                  className={`w-full p-3 sm:p-4 rounded-2xl border text-left flex items-start gap-3 sm:gap-4 transition-all focus:outline-none focus:ring-4 focus:ring-pink-500 ${
-                    variant === 'survival'
-                      ? 'border-pink-500 bg-pink-950/40 glow-pink'
-                      : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center shrink-0">
-                    <Heart className="w-5 h-5 fill-pink-500" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-100">Supervivencia (3 Vidas)</h4>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Todos empiezan con 3 vidas. Cada error resta 1 vida. ¡Gana el último en pie!
-                    </p>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setVariant('race')}
-                  className={`w-full p-3 sm:p-4 rounded-2xl border text-left flex items-start gap-3 sm:gap-4 transition-all focus:outline-none focus:ring-4 focus:ring-cyan-500 ${
-                    variant === 'race'
-                      ? 'border-cyan-500 bg-cyan-950/40 glow-cyan'
-                      : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-cyan-500/20 text-cyan-400 flex items-center justify-center shrink-0">
-                    <Trophy className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h4 className="font-bold text-sm text-slate-100">Carrera (Meta de 10 Cartas)</h4>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      Gana el primer jugador en acumular 10 canciones ordenadas cronológicamente.
-                    </p>
-                  </div>
-                </button>
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-pink-400">Paso 1</span>
+                  <h3 className="text-lg sm:text-xl font-black text-slate-100 mt-0.5">Modalidad de Juego</h3>
+                </div>
+                <span className="text-[11px] font-bold text-pink-300 bg-pink-500/20 border border-pink-500/40 px-2.5 py-1 rounded-full">
+                  {getRumbleModeMeta(variant).shortLabel}
+                </span>
               </div>
+
+              <RumbleModeSelector
+                selectedVariant={variant}
+                onSelectVariant={setVariant}
+                tvMode={true}
+              />
             </div>
           </div>
 
@@ -418,7 +392,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                 ERASPIN TV
               </h1>
               <span className="text-[10px] sm:text-xs text-slate-400 font-semibold">
-                Sala de Fiesta • {room.rumbleVariant === 'survival' ? 'Supervivencia (3 Vidas)' : 'Carrera (10 Cartas)'}
+                Sala de Fiesta (Hasta 16 jugadores) • {getRumbleModeMeta(room.rumbleVariant).shortLabel}
               </span>
             </div>
           </div>
@@ -546,7 +520,9 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
             <h2 className="text-lg sm:text-xl font-black tracking-wider text-slate-100 leading-tight">
               ERASPIN TV
             </h2>
-            <span className="text-[10px] sm:text-xs text-cyan-400 font-mono">Sala: {roomCode}</span>
+            <span className="text-[10px] sm:text-xs text-cyan-400 font-mono">
+              Sala: {roomCode} • {getRumbleModeMeta(room?.rumbleVariant).shortLabel}
+            </span>
           </div>
         </div>
 
@@ -576,6 +552,26 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       <div className="flex flex-col lg:grid lg:grid-cols-12 gap-4 lg:gap-8 my-auto w-full max-w-7xl mx-auto z-10 items-center py-4">
         {/* Left Side: Giant Vinyl, Timer or Revealed Song Card */}
         <div className="w-full lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-3xl p-5 sm:p-8 flex flex-col items-center justify-center shadow-2xl backdrop-blur-md relative min-h-[340px] sm:min-h-[440px]">
+          {/* Cursed Decade TV Banner */}
+          {room?.rumbleVariant === 'cursed_decade' && room.cursedDecade && (
+            <div className="w-full mb-3 py-2 px-4 rounded-2xl bg-gradient-to-r from-purple-950/90 via-rose-950/90 to-purple-950/90 border-2 border-rose-500/80 flex items-center justify-between shadow-xl glow-pink">
+              <div className="flex items-center gap-2.5">
+                <ShieldAlert className="w-6 h-6 text-rose-400 animate-pulse shrink-0" />
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-widest text-purple-300 block leading-none">
+                    🚨 DÉCADA PROHIBIDA DE ESTA RONDA
+                  </span>
+                  <span className="text-base sm:text-lg font-black text-rose-300">
+                    {room.cursedDecade.name} ({room.cursedDecade.badge})
+                  </span>
+                </div>
+              </div>
+              <span className="text-[10px] sm:text-xs font-bold text-rose-200 bg-rose-600/30 px-2.5 py-1 rounded-full border border-rose-400/50">
+                ¡Pulsen SABOTAJE si suena esta era!
+              </span>
+            </div>
+          )}
+
           {isRoundResult && revealedSong ? (
             /* Revealed Song Showcase on TV */
             <motion.div
@@ -625,17 +621,31 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   </div>
                 </div>
 
-                {/* Big Countdown (25s Round / 25s Trivia Extra) */}
+                {/* Big Countdown (10s Bomb / 25s Round / 25s Trivia Extra) */}
                 {(isRoundActive || isTriviaExtra) && (
                   <motion.div
                     animate={{ scale: [1, 1.05, 1] }}
-                    transition={{ repeat: Infinity, duration: 1 }}
+                    transition={{ repeat: Infinity, duration: room?.rumbleVariant === 'bomb' ? 0.5 : 1 }}
                     className={`absolute -bottom-3 sm:-bottom-4 bg-slate-900 border-2 px-4 sm:px-6 py-1.5 sm:py-2 rounded-2xl shadow-2xl flex items-center gap-2 sm:gap-3 ${
-                      isTriviaExtra ? 'border-amber-400 glow-amber' : 'border-cyan-400 glow-cyan'
+                      room?.rumbleVariant === 'bomb'
+                        ? 'border-red-500 glow-pink bg-red-950/90'
+                        : isTriviaExtra
+                        ? 'border-amber-400 glow-amber'
+                        : 'border-cyan-400 glow-cyan'
                     }`}
                   >
-                    <Clock className={`w-5 h-5 sm:w-6 sm:h-6 animate-pulse ${isTriviaExtra ? 'text-amber-400' : 'text-cyan-400'}`} />
-                    <span className={`text-2xl sm:text-3xl font-black font-mono ${isTriviaExtra ? 'text-amber-300' : 'text-cyan-300'}`}>
+                    {room?.rumbleVariant === 'bomb' ? (
+                      <Bomb className="w-5 h-5 sm:w-6 sm:h-6 text-red-400 animate-bounce" />
+                    ) : (
+                      <Clock className={`w-5 h-5 sm:w-6 sm:h-6 animate-pulse ${isTriviaExtra ? 'text-amber-400' : 'text-cyan-400'}`} />
+                    )}
+                    <span className={`text-2xl sm:text-3xl font-black font-mono ${
+                      room?.rumbleVariant === 'bomb'
+                        ? 'text-red-300'
+                        : isTriviaExtra
+                        ? 'text-amber-300'
+                        : 'text-cyan-300'
+                    }`}>
                       {roundTimeLeft}s
                     </span>
                   </motion.div>
@@ -644,7 +654,13 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
 
               <p className="text-xs sm:text-sm font-semibold text-slate-300 mt-4 sm:mt-6">
                 {isRoundActive
-                  ? '🎵 Escucha con atención y ubica la canción en tu celular'
+                  ? room?.rumbleVariant === 'bomb'
+                    ? '💣 ¡SPEEDRUN DE 10 SEGUNDOS! Ubiquen rápido antes de que explote'
+                    : room?.rumbleVariant === 'quantum_jump'
+                    ? '⏳ Años ocultos (???) — ¡Confíen en su memoria musical!'
+                    : room?.rumbleVariant === 'coop_partners'
+                    ? '🎪 ¡Equipos coordinen pistas y coloquen en sus celulares!'
+                    : '🎵 Escucha con atención y ubica la canción en tu celular'
                   : isTriviaExtra
                   ? '⏱️ ¡Tiempo Extra! Adivinen Canción y Artista en sus celulares (+1 🎸)'
                   : 'Presiona "Reproducir Ronda" para comenzar la música'}
@@ -662,7 +678,9 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                 Marcador en Vivo
               </span>
               <span className="text-[11px] sm:text-xs font-mono text-slate-400">
-                {room?.rumbleVariant === 'survival' ? 'Vidas Restantes' : 'Meta: 10 Cartas'}
+                {room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb'
+                  ? 'Vidas Restantes'
+                  : `Meta: ${room?.targetCards || 10} Cartas`}
               </span>
             </div>
 
@@ -680,7 +698,14 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   <div className="flex items-center gap-2.5 sm:gap-3">
                     <span className="text-xl sm:text-2xl">{p.avatar}</span>
                     <div>
-                      <h4 className="font-bold text-xs sm:text-sm text-slate-100">{p.nickname}</h4>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="font-bold text-xs sm:text-sm text-slate-100">{p.nickname}</h4>
+                        {p.teamName && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-bold">
+                            {p.teamName}
+                          </span>
+                        )}
+                      </div>
                       {(isRoundActive || isTriviaExtra) && (
                         <span
                           className={`text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full inline-block mt-0.5 ${
@@ -689,20 +714,20 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                               : 'bg-amber-950 text-amber-400 border border-amber-700/50 animate-pulse'
                           }`}
                         >
-                          {p.hasGuessedThisRound ? '✓ Listo' : '🤔 Pensando...'}
+                          {p.sabotageTriggered ? '🚨 Sabotaje' : p.hasGuessedThisRound ? '✓ Listo' : '🤔 Pensando...'}
                         </span>
                       )}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 font-mono font-bold text-sm sm:text-base">
-                    {room?.rumbleVariant === 'survival' ? (
+                    {room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb' ? (
                       <div className="flex items-center gap-1 text-pink-400">
                         <Heart className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-pink-500" />
                         <span>{p.lives}</span>
                       </div>
                     ) : (
-                      <span className="text-cyan-400">{p.timeline.length}/10</span>
+                      <span className="text-cyan-400">{p.timeline.length}/{room?.targetCards || 10}</span>
                     )}
                   </div>
                 </div>

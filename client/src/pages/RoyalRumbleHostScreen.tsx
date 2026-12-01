@@ -18,7 +18,10 @@ import {
   Disc3,
   Flame,
   RotateCcw,
-  FastForward
+  FastForward,
+  Bomb,
+  Swords,
+  ShieldAlert
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
@@ -29,6 +32,8 @@ import { RoomState, RumbleVariant, Genre, Song } from '../types';
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
+import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeSelector';
+import { StealCardModal } from '../components/StealCardModal';
 
 interface RoyalRumbleHostScreenProps {
   socket: Socket | null;
@@ -61,6 +66,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   const [hostSlotIndex, setHostSlotIndex] = useState<number | null>(null);
   const [hostLockedIn, setHostLockedIn] = useState(false);
   const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
+  const [isStealModalOpen, setIsStealModalOpen] = useState(false);
+  const [isYearsIlluminated, setIsYearsIlluminated] = useState(false);
 
   // Host Audio Player
   const { isPlaying, progress, currentTime, playSong, stop } = useAudioPlayer();
@@ -239,7 +246,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   // 1. CREATE ROOM FORM
   if (isCreating) {
     return (
-      <MobileContainer className="px-5 py-6 justify-between">
+      <MobileContainer className="px-5 py-6 justify-between overflow-y-auto">
         <header className="flex items-center justify-between pb-3 border-b border-slate-800">
           <button
             onClick={onBackToHome}
@@ -251,54 +258,26 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
             <h2 className="font-bold text-sm text-cyan-400 uppercase tracking-wider">
               Crear Sala Royal Rumble
             </h2>
-            <span className="text-[10px] text-slate-400">Modo Anfitrión (Host)</span>
+            <span className="text-[10px] text-slate-400">Hasta 16 jugadores • Todos los modos</span>
           </div>
           <div className="w-8" />
         </header>
 
-        <div className="my-auto flex flex-col gap-4 py-2">
-          {/* Variant Selector */}
+        <div className="my-auto flex flex-col gap-4 py-2 overflow-y-auto max-h-[72vh] no-scrollbar">
+          {/* Variant Selector (All 7 Modes) */}
           <div>
-            <label className="text-xs font-bold text-slate-300 block mb-2">
-              Modalidad de Juego
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setVariant('survival')}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
-                  variant === 'survival'
-                    ? 'border-pink-500 bg-pink-950/40 glow-pink'
-                    : 'border-slate-800 bg-slate-900/60 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs font-bold text-pink-400">
-                  <Heart className="w-4 h-4 fill-pink-500 text-pink-500" />
-                  Supervivencia
-                </div>
-                <p className="text-[10px] text-slate-400 mt-1 leading-tight">
-                  3 vidas por jugador. Fallar resta 1 vida. Gana el último en pie.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setVariant('race')}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
-                  variant === 'race'
-                    ? 'border-cyan-500 bg-cyan-950/40 glow-cyan'
-                    : 'border-slate-800 bg-slate-900/60 hover:border-slate-700'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 text-xs font-bold text-cyan-400">
-                  <Trophy className="w-4 h-4 text-cyan-400" />
-                  Carrera
-                </div>
-                <p className="text-[10px] text-slate-400 mt-1 leading-tight">
-                  Gana el primer jugador en colocar 10 canciones correctamente.
-                </p>
-              </button>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-bold text-slate-300">
+                Modalidad de Juego
+              </label>
+              <span className="text-[10px] font-bold text-pink-400">
+                {getRumbleModeMeta(variant).shortLabel}
+              </span>
             </div>
+            <RumbleModeSelector
+              selectedVariant={variant}
+              onSelectVariant={setVariant}
+            />
           </div>
 
           {/* Genre Filter */}
@@ -499,32 +478,75 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           isPlaying={isPlaying}
           progress={progress}
           currentTime={currentTime}
-          duration={30}
+          duration={room?.rumbleVariant === 'bomb' ? 10 : 30}
           showPlayButton={false}
         />
       </div>
+
+      {/* Mode Badge / Cursed Decade Banner / Bomb Ticker */}
+      {room?.rumbleVariant === 'cursed_decade' && room.cursedDecade && (
+        <div className="w-full px-1 my-1">
+          <div className="w-full py-1.5 px-3 rounded-2xl bg-gradient-to-r from-purple-950/90 via-rose-950/80 to-purple-950/90 border border-rose-500/60 flex items-center justify-between shadow-lg">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+              <div>
+                <span className="text-[9px] text-purple-300 font-bold uppercase block leading-none">
+                  Década Maldita:
+                </span>
+                <span className="text-xs font-black text-rose-300">
+                  {room.cursedDecade.name} ({room.cursedDecade.badge})
+                </span>
+              </div>
+            </div>
+            {isRoundActive && !hostLockedIn && (
+              <button
+                onClick={() => {
+                  socket?.emit('trigger_sabotage', { code: room.code }, () => {
+                    setHostLockedIn(true);
+                  });
+                }}
+                className="px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-black text-[10px] uppercase active:scale-95"
+              >
+                🚨 ¡Sabotaje!
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Timer Badge during active round / trivia extra */}
       {isRoundActive && (
         <div className="w-full flex items-center justify-center py-1">
           <div
             className={`flex items-center gap-2 px-3 py-1 rounded-full border shadow-sm ${
-              isTriviaExtra
+              room?.rumbleVariant === 'bomb'
+                ? 'bg-red-950/90 border-red-500/70 glow-pink animate-pulse'
+                : isTriviaExtra
                 ? 'bg-amber-950/90 border-amber-500/50 glow-amber'
                 : 'bg-slate-900/90 border-cyan-500/40 glow-cyan'
             }`}
           >
-            <Clock
-              className={`w-3.5 h-3.5 animate-pulse ${
-                isTriviaExtra ? 'text-amber-400' : 'text-cyan-400'
-              }`}
-            />
+            {room?.rumbleVariant === 'bomb' ? (
+              <Bomb className="w-3.5 h-3.5 text-red-400 animate-bounce" />
+            ) : (
+              <Clock
+                className={`w-3.5 h-3.5 animate-pulse ${
+                  isTriviaExtra ? 'text-amber-400' : 'text-cyan-400'
+                }`}
+              />
+            )}
             <span
               className={`text-xs font-mono font-black ${
-                isTriviaExtra ? 'text-amber-300' : 'text-cyan-300'
+                room?.rumbleVariant === 'bomb'
+                  ? 'text-red-300'
+                  : isTriviaExtra
+                  ? 'text-amber-300'
+                  : 'text-cyan-300'
               }`}
             >
-              {isTriviaExtra
+              {room?.rumbleVariant === 'bomb'
+                ? `💣 ¡BOMBA ACTIVA!: ${roundTimeLeft}s`
+                : isTriviaExtra
                 ? `⏳ Tiempo Extra de Trivia: ${roundTimeLeft}s`
                 : `Tiempo para responder: ${roundTimeLeft}s`}
             </span>
@@ -564,8 +586,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       {/* Live Player Status Board */}
       <div className="w-full bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 max-h-36 overflow-y-auto no-scrollbar">
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-          <span>Jugadores ({joinedClients.length})</span>
-          <span>{room?.rumbleVariant === 'survival' ? 'Vidas' : 'Cartas'}</span>
+          <span>Jugadores ({joinedClients.length}/16) • {getRumbleModeMeta(room?.rumbleVariant).shortLabel}</span>
+          <span>{room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb' ? 'Vidas' : 'Cartas'}</span>
         </div>
 
         <div className="space-y-1">
@@ -578,29 +600,34 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
                   : 'bg-slate-800/60 text-slate-200'
               }`}
             >
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <span>{p.avatar}</span>
-                <span className="font-semibold truncate max-w-[120px]">{p.nickname}</span>
+                <span className="font-semibold truncate max-w-[100px]">{p.nickname}</span>
+                {p.teamName && (
+                  <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/50 font-bold shrink-0">
+                    {p.teamName}
+                  </span>
+                )}
                 {isRoundActive && (
                   <span
-                    className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
+                    className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
                       p.hasGuessedThisRound
                         ? 'bg-emerald-950 text-emerald-400 border border-emerald-700/50'
                         : 'bg-amber-950 text-amber-400 animate-pulse'
                     }`}
                   >
-                    {p.hasGuessedThisRound ? 'Listo' : 'Pensando...'}
+                    {p.sabotageTriggered ? '🚨 Sabotaje' : p.hasGuessedThisRound ? 'Listo' : 'Pensando...'}
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-1 font-mono font-bold">
-                {room?.rumbleVariant === 'survival' ? (
+              <div className="flex items-center gap-1 font-mono font-bold shrink-0">
+                {room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb' ? (
                   <span className="flex items-center gap-0.5 text-pink-400">
                     <Heart className="w-3 h-3 fill-pink-500" /> {p.lives}
                   </span>
                 ) : (
-                  <span className="text-cyan-400">{p.timeline.length}/10</span>
+                  <span className="text-cyan-400">{p.timeline.length}/{room?.targetCards || 10}</span>
                 )}
               </div>
             </div>
@@ -608,12 +635,71 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         </div>
       </div>
 
+      {/* Host Steal Card Modal */}
+      {hostPlayer && room && (
+        <StealCardModal
+          isOpen={isStealModalOpen}
+          onClose={() => setIsStealModalOpen(false)}
+          activePlayer={{
+            id: hostPlayer.socketId,
+            name: hostPlayer.nickname,
+            avatar: hostPlayer.avatar,
+            score: hostPlayer.score,
+            timeline: hostPlayer.timeline,
+            instruments: hostPlayer.instruments || [],
+          }}
+          rivals={joinedClients.map((p) => ({
+            id: p.socketId,
+            name: p.nickname,
+            avatar: p.avatar,
+            score: p.score,
+            timeline: p.timeline,
+            instruments: p.instruments || [],
+          }))}
+          onStealCard={(targetSocketId, cardIndex) => {
+            socket?.emit('steal_card', { code: room.code, targetSocketId, cardIndex }, () => {
+              setIsStealModalOpen(false);
+            });
+          }}
+        />
+      )}
+
       {/* Host's Own Interactive Timeline Track */}
       {hostPlayer && (
         <div className="w-full bg-slate-900/80 border-t border-slate-800 rounded-t-2xl pt-1 backdrop-blur-md">
+          {room?.rumbleVariant === 'quantum_jump' && (
+            <div className="px-3 pt-1 flex justify-end">
+              <button
+                onClick={() => {
+                  socket?.emit('use_illuminate', { code: room.code }, (res: any) => {
+                    if (res?.success) {
+                      setIsYearsIlluminated(true);
+                      setTimeout(() => setIsYearsIlluminated(false), 6000);
+                    }
+                  });
+                }}
+                disabled={(hostPlayer.instruments?.length || 0) < 1 || isYearsIlluminated}
+                className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-950 text-purple-300 border border-purple-500 disabled:opacity-50"
+              >
+                💡 {isYearsIlluminated ? '¡Iluminado!' : 'Iluminar Años (1 🎷)'}
+              </button>
+            </div>
+          )}
+          {room?.rumbleVariant === 'steal' && hostPlayer.canSteal && (
+            <div className="px-3 pt-1 flex justify-center">
+              <button
+                onClick={() => setIsStealModalOpen(true)}
+                className="text-[11px] font-black px-3 py-1 rounded-full bg-cyan-500 text-slate-950 glow-cyan flex items-center gap-1 animate-pulse"
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>⚔️ ¡Robar Carta a un Rival!</span>
+              </button>
+            </div>
+          )}
           <TimelineTrack
             timeline={hostPlayer.timeline || []}
             selectedIndex={hostSlotIndex}
+            hideYears={room?.rumbleVariant === 'quantum_jump' && !isYearsIlluminated}
             onSelectSlot={(idx) => {
               if (isRoundActive && !hostLockedIn) {
                 setHostSlotIndex(idx);

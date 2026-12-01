@@ -1976,7 +1976,7 @@ CREATE TABLE `rooms` (
   `id` int NOT NULL AUTO_INCREMENT,
   `code` varchar(6) NOT NULL,
   `game_mode` enum('pass_and_play','royal_rumble') NOT NULL,
-  `rumble_variant` enum('survival','race') DEFAULT 'survival',
+  `rumble_variant` varchar(40) DEFAULT 'survival',
   `max_players` tinyint DEFAULT '16',
   `initial_lives` tinyint DEFAULT '3',
   `target_cards` tinyint DEFAULT '10',

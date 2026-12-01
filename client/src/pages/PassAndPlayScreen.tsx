@@ -22,7 +22,7 @@ interface PassAndPlayScreenProps {
   onBackToHome: () => void;
 }
 
-const AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥'];
+const AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥', '🎺', '🎻', '🪩', '⚡', '👑', '🌟', '🚀', '🦄'];
 
 const CURSED_DECADES = [
   { name: 'Años 60s & 70s', start: 1960, end: 1979, badge: '60s-70s 🎸' },
@@ -130,7 +130,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
 
   // Add player
   const addPlayer = () => {
-    if (playerNames.length < 8) {
+    if (playerNames.length < 16) {
       const nextIdx = playerNames.length;
       setPlayerNames([...playerNames, `Jugador ${nextIdx + 1}`]);
       setSelectedAvatars([...selectedAvatars, AVATARS[nextIdx % AVATARS.length]]);
@@ -683,11 +683,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
           </div>
 
           <div className="text-center pt-1">
-            <span className="text-xl font-black text-slate-100">Jugadores</span>
+            <span className="text-xl font-black text-slate-100">Jugadores ({playerNames.length}/16)</span>
             <p className="text-[11px] text-slate-400 mt-0.5">
               {gameMode === 'coop_partners' 
-                ? 'Jugarán en parejas alternando pistas y colocación'
-                : 'De 2 a 8 participantes que se irán pasando el teléfono'}
+                ? 'Hasta 16 jugadores en parejas alternando pistas y colocación'
+                : 'De 2 a 16 participantes que se irán pasando el teléfono'}
             </p>
           </div>
 
@@ -743,12 +743,12 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
           </div>
 
           {/* Add player button */}
-          {playerNames.length < 8 && (
+          {playerNames.length < 16 && (
             <button
               onClick={addPlayer}
               className="w-full py-2.5 rounded-xl border border-dashed border-slate-700 text-xs font-semibold text-slate-400 hover:border-pink-500/60 hover:text-pink-400 transition-colors flex items-center justify-center gap-2"
             >
-              + Agregar otro jugador
+              + Agregar otro jugador ({playerNames.length}/16)
             </button>
           )}
 

@@ -32,6 +32,17 @@ export interface Player {
   instruments?: string[];
   hasGuessedThisRound?: boolean;
   lastGuessCorrect?: boolean;
+  canSteal?: boolean;
+  sabotageTriggered?: boolean;
+  teamName?: string;
+  coopRole?: 'giver' | 'guesser';
+}
+
+export interface CursedDecadeInfo {
+  name: string;
+  start: number;
+  end: number;
+  badge: string;
 }
 
 export type GameMode = 'pass_and_play' | 'royal_rumble';
@@ -43,7 +54,14 @@ export type PartyGameMode =
   | 'coop_partners'
   | 'quantum_jump';
 
-export type RumbleVariant = 'survival' | 'race' | 'bomb' | 'cursed_decade' | 'quantum_jump';
+export type RumbleVariant =
+  | 'survival'
+  | 'race'
+  | 'bomb'
+  | 'steal'
+  | 'cursed_decade'
+  | 'coop_partners'
+  | 'quantum_jump';
 export type RoomStatus = 'waiting' | 'playing' | 'round_active' | 'round_trivia_extra' | 'round_result' | 'finished';
 
 export interface RoomState {
@@ -57,6 +75,7 @@ export interface RoomState {
   status: RoomStatus;
   currentRound: number;
   currentSong: (Song & { preview_url: string; cover_url: string }) | null;
+  cursedDecade?: CursedDecadeInfo | null;
   roundTimeLeft: number;
   players: Record<string, Player>; // keyed by player nickname or id
   hostSocketId?: string;

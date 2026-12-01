@@ -1,6 +1,6 @@
 import { Server, Socket } from 'socket.io';
 import { pool } from '../config/db.js';
-import { RoomState, Player, TimelineCard, Song } from '../types/index.js';
+import { RoomState, Player, TimelineCard, Song, RumbleVariant, CursedDecadeInfo } from '../types/index.js';
 import { generateRoomCode, isValidTimelinePlacement, insertCardIntoTimeline, isFuzzyMatch } from '../services/gameEngine.js';
 import { fetchTrackFromiTunes, isAudioUrlAlive } from '../services/itunes.js';
 
@@ -8,14 +8,28 @@ import { fetchTrackFromiTunes, isAudioUrlAlive } from '../services/itunes.js';
 const activeRooms = new Map<string, RoomState>();
 const roomTimers = new Map<string, NodeJS.Timeout>();
 
+const CURSED_DECADES: CursedDecadeInfo[] = [
+  { name: 'Años 60s & 70s', start: 1960, end: 1979, badge: '60s-70s 🎸' },
+  { name: 'Años 80s', start: 1980, end: 1989, badge: '80s 🕹️' },
+  { name: 'Años 90s', start: 1990, end: 1999, badge: '90s 📼' },
+  { name: 'Años 2000s', start: 2000, end: 2009, badge: '2000s 💿' },
+  { name: 'Años 2010s', start: 2010, end: 2019, badge: '2010s 📱' },
+  { name: 'Años 2020s+', start: 2020, end: 2030, badge: '2020s+ ⚡' },
+];
+
 export function setupGameSockets(io: Server) {
+  // Ensure MySQL rooms.rumble_variant supports all party modes seamlessly
+  pool
+    .query("ALTER TABLE rooms MODIFY COLUMN rumble_variant VARCHAR(40) DEFAULT 'survival'")
+    .catch((err) => console.warn('[DB Migration] rumble_variant alter skipped/handled:', err.message));
+
   io.on('connection', (socket: Socket) => {
     console.log(`[Socket] Connected: ${socket.id}`);
 
     // HOST: Create a new room
     socket.on('create_room', async (payload: {
       gameMode?: 'royal_rumble';
-      rumbleVariant?: 'survival' | 'race';
+      rumbleVariant?: RumbleVariant;
       initialLives?: number;
       targetCards?: number;
       selectedGenreId?: number | null;
@@ -24,20 +38,31 @@ export function setupGameSockets(io: Server) {
     }, callback) => {
       try {
         const code = generateRoomCode();
-        const rumbleVariant = payload.rumbleVariant || 'survival';
+        const rumbleVariant: RumbleVariant = payload.rumbleVariant || 'survival';
         const initialLives = payload.initialLives || 3;
         const targetCards = payload.targetCards || 10;
         const selectedGenreId = payload.selectedGenreId || null;
         const hostNickname = payload.hostNickname || 'Host';
         const hostAvatar = payload.avatar || '👑';
 
-        // Insert into MySQL
-        const [res]: any = await pool.query(
-          `INSERT INTO rooms (code, game_mode, rumble_variant, initial_lives, target_cards, selected_genre_id, status)
-           VALUES (?, 'royal_rumble', ?, ?, ?, ?, 'waiting')`,
-          [code, rumbleVariant, initialLives, targetCards, selectedGenreId]
-        );
-        const roomId = res.insertId;
+        // Insert into MySQL (fallback to survival if column is still strict ENUM)
+        let roomId = 0;
+        try {
+          const [res]: any = await pool.query(
+            `INSERT INTO rooms (code, game_mode, rumble_variant, initial_lives, target_cards, selected_genre_id, status)
+             VALUES (?, 'royal_rumble', ?, ?, ?, ?, 'waiting')`,
+            [code, rumbleVariant, initialLives, targetCards, selectedGenreId]
+          );
+          roomId = res.insertId;
+        } catch (dbErr) {
+          const dbFallbackVariant = rumbleVariant === 'race' ? 'race' : 'survival';
+          const [res]: any = await pool.query(
+            `INSERT INTO rooms (code, game_mode, rumble_variant, initial_lives, target_cards, selected_genre_id, status)
+             VALUES (?, 'royal_rumble', ?, ?, ?, ?, 'waiting')`,
+            [code, dbFallbackVariant, initialLives, targetCards, selectedGenreId]
+          );
+          roomId = res.insertId;
+        }
 
         const hostPlayer: Player = {
           id: `host_${socket.id}`,
@@ -49,6 +74,7 @@ export function setupGameSockets(io: Server) {
           score: 0,
           isEliminated: false,
           timeline: [],
+          instruments: [],
         };
 
         const roomState: RoomState = {
@@ -62,7 +88,8 @@ export function setupGameSockets(io: Server) {
           status: 'waiting',
           currentRound: 0,
           currentSong: null,
-          roundTimeLeft: 25,
+          cursedDecade: null,
+          roundTimeLeft: rumbleVariant === 'bomb' ? 10 : 25,
           players: { [socket.id]: hostPlayer },
           hostSocketId: socket.id,
           playedSongIds: [],
@@ -133,6 +160,12 @@ export function setupGameSockets(io: Server) {
           return callback && callback({ success: false, error: 'La partida ya comenzó' });
         }
 
+        // Enforce 16-player limit for joined players
+        const joinedPlayersCount = Object.values(roomState.players).filter(p => !p.isHost).length;
+        if (joinedPlayersCount >= (roomState.maxPlayers || 16)) {
+          return callback && callback({ success: false, error: 'La sala alcanzó el límite máximo de 16 jugadores' });
+        }
+
         // Add player
         const player: Player = {
           id: socket.id,
@@ -144,6 +177,7 @@ export function setupGameSockets(io: Server) {
           score: 0,
           isEliminated: false,
           timeline: [],
+          instruments: [],
         };
 
         roomState.players[socket.id] = player;
@@ -190,6 +224,20 @@ export function setupGameSockets(io: Server) {
             cover_url: starter.cover_url
           }];
           room.playedSongIds.push(starter.id);
+        }
+
+        // In Co-op Partners mode, automatically assign players into teams of 2 (up to 8 teams = 16 players)
+        if (room.rumbleVariant === 'coop_partners') {
+          const competingPlayers = Object.values(room.players).filter(
+            (p) => !(p.isHost && p.nickname === 'EraSpin TV')
+          );
+          const teamColors = ['🟢', '🔵', '🟣', '🟠', '🟡', '🔴', '🩵', '🩷'];
+          competingPlayers.forEach((p, idx) => {
+            const teamNum = Math.floor(idx / 2) + 1;
+            const color = teamColors[(teamNum - 1) % teamColors.length];
+            p.teamName = `${color} Equipo ${teamNum}`;
+            p.coopRole = idx % 2 === 0 ? 'giver' : 'guesser';
+          });
         }
 
         room.status = 'playing';
@@ -254,24 +302,41 @@ export function setupGameSockets(io: Server) {
           }
         }
 
+        const isBombMode = room.rumbleVariant === 'bomb';
+        const roundDuration = isBombMode ? 10 : 25;
+
         room.currentSong = song;
         room.currentRound += 1;
         room.status = 'round_active';
-        room.roundTimeLeft = 25;
+        room.roundTimeLeft = roundDuration;
+
+        // Pick a random Cursed Decade each round in 'cursed_decade' mode
+        if (room.rumbleVariant === 'cursed_decade') {
+          room.cursedDecade = CURSED_DECADES[Math.floor(Math.random() * CURSED_DECADES.length)];
+        } else {
+          room.cursedDecade = null;
+        }
 
         // Reset round guess status for all players
         for (const p of Object.values(room.players)) {
           p.hasGuessedThisRound = false;
+          p.sabotageTriggered = false;
+          p.canSteal = false;
           (p as any).guessedTitleThisRound = false;
           (p as any).guessedArtistThisRound = false;
           delete p.lastGuessCorrect;
           (p as any).currentGuessIndex = undefined;
+
+          // Alternate roles between giver/guesser each round in Co-op Partners
+          if (room.rumbleVariant === 'coop_partners' && room.currentRound > 1 && p.coopRole) {
+            p.coopRole = p.coopRole === 'giver' ? 'guesser' : 'giver';
+          }
         }
 
         // Send audio ONLY to Host socket with fallback song info
         socket.emit('play_audio_host', {
           previewUrl: song.preview_url,
-          duration: 30,
+          duration: isBombMode ? 10 : 30,
           title: song.title,
           artist: song.artist,
         });
@@ -279,14 +344,16 @@ export function setupGameSockets(io: Server) {
         // Broadcast to all players that round started (WITHOUT song title/year/cover)
         io.to(room.code).emit('round_started', {
           roundNumber: room.currentRound,
-          duration: 25,
+          duration: roundDuration,
+          rumbleVariant: room.rumbleVariant,
+          cursedDecade: room.cursedDecade,
           mysterySong: {
             id: song.id
           }
         });
         io.to(room.code).emit('room_updated', room);
 
-        // Start 25s Countdown
+        // Start Countdown (10s in Bomb mode, 25s in other modes)
         if (roomTimers.has(room.code)) {
           clearInterval(roomTimers.get(room.code)!);
         }
@@ -295,15 +362,22 @@ export function setupGameSockets(io: Server) {
           room.roundTimeLeft -= 1;
           io.to(room.code).emit('timer_tick', { timeLeft: room.roundTimeLeft });
 
-          // Check if time up or all active players guessed
-          const activePlayers = Object.values(room.players).filter(p => !p.isEliminated);
-          const allGuessed = activePlayers.every(p => p.hasGuessedThisRound);
+          // Check if time up or all active competing players guessed
+          const activePlayers = Object.values(room.players).filter(
+            (p) => !p.isEliminated && !(p.isHost && p.nickname === 'EraSpin TV')
+          );
+          const allGuessed = activePlayers.length > 0 && activePlayers.every(p => p.hasGuessedThisRound);
 
-          if (room.roundTimeLeft <= 0 || (allGuessed && activePlayers.length > 0)) {
+          if (room.roundTimeLeft <= 0 || allGuessed) {
             clearInterval(timer);
             roomTimers.delete(room.code);
-            // Move into Trivia Extra Time (+25s) before final reveal!
-            startTriviaExtraPhase(io, room);
+            if (isBombMode) {
+              // Bomb mode has NO extra trivia time — evaluate immediately!
+              evaluateRound(io, room);
+            } else {
+              // Move into Trivia Extra Time (+25s) before final reveal!
+              startTriviaExtraPhase(io, room);
+            }
           }
         }, 1000);
 
@@ -377,6 +451,9 @@ export function setupGameSockets(io: Server) {
           if (!player.instruments) player.instruments = [];
           const gained = INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)];
           player.instruments.push(gained);
+          if (room.rumbleVariant === 'steal') {
+            player.canSteal = true;
+          }
 
           // Broadcast announcement to entire room!
           io.to(room.code).emit('instrument_awarded', {
@@ -416,6 +493,9 @@ export function setupGameSockets(io: Server) {
           if (!player.instruments) player.instruments = [];
           const gained = INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)];
           player.instruments.push(gained);
+          if (room.rumbleVariant === 'steal') {
+            player.canSteal = true;
+          }
 
           // Broadcast announcement to entire room!
           io.to(room.code).emit('instrument_awarded', {
@@ -513,6 +593,108 @@ export function setupGameSockets(io: Server) {
       return callback && callback({ success: true, hint });
     });
 
+    // PLAYER: Trigger Sabotage in Cursed Decade mode
+    socket.on('trigger_sabotage', (payload: { code: string }, callback) => {
+      const room = activeRooms.get(payload.code);
+      if (!room || room.rumbleVariant !== 'cursed_decade' || (room.status !== 'round_active' && room.status !== ('round_trivia_extra' as any))) {
+        return callback && callback({ success: false, error: 'Sabotaje no disponible en este momento' });
+      }
+      const player = room.players[socket.id];
+      if (!player || player.isEliminated) {
+        return callback && callback({ success: false, error: 'Jugador no disponible' });
+      }
+
+      player.sabotageTriggered = true;
+      player.hasGuessedThisRound = true;
+      (player as any).currentGuessIndex = undefined;
+
+      io.to(room.code).emit('player_locked_in', { nickname: player.nickname, socketId: socket.id });
+      io.to(room.code).emit('room_updated', room);
+      return callback && callback({ success: true, message: '🚨 ¡Sabotaje enviado! Se evaluará al final de la ronda.' });
+    });
+
+    // PLAYER: Steal a card from a rival in Robo de Épocas mode
+    socket.on('steal_card', (payload: { code: string; targetSocketId: string; cardIndex: number }, callback) => {
+      const room = activeRooms.get(payload.code);
+      if (!room || room.rumbleVariant !== 'steal') {
+        return callback && callback({ success: false, error: 'El modo Robo de Épocas no está activo' });
+      }
+
+      const attacker = room.players[socket.id];
+      const target = room.players[payload.targetSocketId];
+      if (!attacker || !attacker.canSteal || attacker.isEliminated) {
+        return callback && callback({ success: false, error: 'No tienes un token de robo disponible' });
+      }
+      if (!target || target.socketId === attacker.socketId || target.timeline.length === 0) {
+        return callback && callback({ success: false, error: 'Rival no válido para robar' });
+      }
+
+      attacker.canSteal = false;
+
+      // Rival Shield check!
+      if (target.instruments && target.instruments.length > 0) {
+        const shieldUsed = target.instruments[0];
+        target.instruments = target.instruments.slice(1);
+
+        io.to(room.code).emit('instrument_awarded', {
+          playerName: target.nickname,
+          avatar: target.avatar,
+          type: 'shield',
+          typeName: '🛡️ ¡Escudo Activado!',
+          instrument: '🛡️',
+          matchedAnswer: `¡Bloqueó el robo de ${attacker.nickname} usando su ${shieldUsed}!`,
+        });
+        io.to(room.code).emit('room_updated', room);
+        return callback && callback({ success: true, blocked: true, message: `🛡️ ${target.nickname} bloqueó tu robo con un Escudo de Instrumento.` });
+      }
+
+      // Steal card!
+      const [stolenCard] = target.timeline.splice(payload.cardIndex, 1);
+      if (!stolenCard) {
+        return callback && callback({ success: false, error: 'Carta no encontrada' });
+      }
+
+      let insertIdx = 0;
+      while (insertIdx < attacker.timeline.length && attacker.timeline[insertIdx].year <= stolenCard.year) {
+        insertIdx++;
+      }
+      attacker.timeline.splice(insertIdx, 0, stolenCard);
+      attacker.score += 100;
+
+      io.to(room.code).emit('instrument_awarded', {
+        playerName: attacker.nickname,
+        avatar: attacker.avatar,
+        type: 'steal',
+        typeName: '⚔️ ¡Robo Exitoso!',
+        instrument: '⚔️',
+        matchedAnswer: `¡Le robó "${stolenCard.title}" a ${target.nickname}!`,
+      });
+
+      if (attacker.timeline.length >= room.targetCards) {
+        room.status = 'finished';
+        room.winner = attacker;
+      }
+
+      io.to(room.code).emit('room_updated', room);
+      return callback && callback({ success: true, blocked: false, message: `⚔️ ¡Robaste "${stolenCard.title}" con éxito!` });
+    });
+
+    // PLAYER: Illuminate Hidden Years in Quantum Jump mode (costs 1 instrument)
+    socket.on('use_illuminate', (payload: { code: string }, callback) => {
+      const room = activeRooms.get(payload.code);
+      if (!room || room.rumbleVariant !== 'quantum_jump') {
+        return callback && callback({ success: false, error: 'Solo disponible en El Salto Cuántico' });
+      }
+      const player = room.players[socket.id];
+      if (!player || !player.instruments || player.instruments.length < 1) {
+        return callback && callback({ success: false, error: 'Necesitas al menos 1 instrumento para iluminar los años' });
+      }
+
+      player.instruments = player.instruments.slice(1);
+      io.to(room.code).emit('room_updated', room);
+      return callback && callback({ success: true, message: '✨ ¡Años iluminados durante 6 segundos!' });
+    });
+
     // Disconnect
     socket.on('disconnect', () => {
       console.log(`[Socket] Disconnected: ${socket.id}`);
@@ -578,6 +760,12 @@ function evaluateRound(io: Server, room: RoomState) {
   room.status = 'round_result';
   const song = room.currentSong;
 
+  const isActuallyCursed =
+    room.rumbleVariant === 'cursed_decade' &&
+    !!room.cursedDecade &&
+    song.release_year >= room.cursedDecade.start &&
+    song.release_year <= room.cursedDecade.end;
+
   const playerResults: Array<{
     socketId: string;
     nickname: string;
@@ -585,23 +773,48 @@ function evaluateRound(io: Server, room: RoomState) {
     lives: number;
     timelineCount: number;
     isEliminated: boolean;
+    reason?: 'sabotage_success' | 'sabotage_false_alarm' | 'cursed_trap' | 'bomb_exploded';
   }> = [];
 
   for (const player of Object.values(room.players)) {
     if (player.isEliminated) continue;
+    if (player.isHost && player.nickname === 'EraSpin TV') continue;
 
     const guessIndex = (player as any).currentGuessIndex;
     let isCorrect = false;
+    let reason: 'sabotage_success' | 'sabotage_false_alarm' | 'cursed_trap' | 'bomb_exploded' | undefined;
+    let shouldAddCard = false;
 
-    if (player.hasGuessedThisRound && typeof guessIndex === 'number') {
-      isCorrect = isValidTimelinePlacement(player.timeline, guessIndex, song.release_year);
+    if (room.rumbleVariant === 'cursed_decade') {
+      if (player.sabotageTriggered) {
+        if (isActuallyCursed) {
+          isCorrect = true;
+          reason = 'sabotage_success';
+          player.score += 200;
+          if (!player.instruments) player.instruments = [];
+          player.instruments.push('🎷');
+        } else {
+          isCorrect = false;
+          reason = 'sabotage_false_alarm';
+        }
+      } else if (isActuallyCursed) {
+        isCorrect = false;
+        reason = 'cursed_trap';
+      } else if (player.hasGuessedThisRound && typeof guessIndex === 'number') {
+        isCorrect = isValidTimelinePlacement(player.timeline, guessIndex, song.release_year);
+        shouldAddCard = isCorrect;
+      }
+    } else {
+      if (player.hasGuessedThisRound && typeof guessIndex === 'number') {
+        isCorrect = isValidTimelinePlacement(player.timeline, guessIndex, song.release_year);
+        shouldAddCard = isCorrect;
+      }
     }
 
     player.lastGuessCorrect = isCorrect;
 
-    if (isCorrect) {
+    if (shouldAddCard && typeof guessIndex === 'number') {
       player.score += 100;
-      // Add card to player's timeline
       const newCard: TimelineCard = {
         song_id: song.id,
         title: song.title,
@@ -610,9 +823,27 @@ function evaluateRound(io: Server, room: RoomState) {
         cover_url: song.cover_url
       };
       player.timeline = insertCardIntoTimeline(player.timeline, guessIndex, newCard);
-    } else {
-      if (room.rumbleVariant === 'survival') {
+
+      // In Steal mode, correct timeline placement unlocks Steal token!
+      if (room.rumbleVariant === 'steal') {
+        player.canSteal = true;
+      }
+
+      // In Co-op Partners mode, reward teammate bonus points too
+      if (room.rumbleVariant === 'coop_partners' && player.teamName) {
+        const teammate = Object.values(room.players).find(
+          (other) => other.socketId !== player.socketId && other.teamName === player.teamName
+        );
+        if (teammate) {
+          teammate.score += 50;
+        }
+      }
+    } else if (!isCorrect) {
+      if (room.rumbleVariant === 'survival' || room.rumbleVariant === 'bomb') {
         player.lives = Math.max(0, player.lives - 1);
+        if (room.rumbleVariant === 'bomb') {
+          reason = 'bomb_exploded';
+        }
         if (player.lives === 0) {
           player.isEliminated = true;
         }
@@ -625,24 +856,36 @@ function evaluateRound(io: Server, room: RoomState) {
       correct: isCorrect,
       lives: player.lives,
       timelineCount: player.timeline.length,
-      isEliminated: player.isEliminated
+      isEliminated: player.isEliminated,
+      reason,
     });
   }
 
   // Check Game Over Conditions
-  const activePlayers = Object.values(room.players).filter(p => !p.isEliminated);
+  const competingPlayers = Object.values(room.players).filter(
+    (p) => !(p.isHost && p.nickname === 'EraSpin TV')
+  );
+  const activePlayers = competingPlayers.filter((p) => !p.isEliminated);
 
   let winner: Player | null = null;
-  if (room.rumbleVariant === 'survival') {
-    if (activePlayers.length === 1 && Object.values(room.players).length > 1) {
+  if (room.rumbleVariant === 'survival' || room.rumbleVariant === 'bomb') {
+    if (activePlayers.length === 1 && competingPlayers.length > 1) {
       winner = activePlayers[0];
       room.status = 'finished';
       room.winner = winner;
-    } else if (activePlayers.length === 0) {
+    } else if (activePlayers.length === 0 && competingPlayers.length > 0) {
       room.status = 'finished';
+    } else if (room.rumbleVariant === 'bomb') {
+      const reachedTarget = competingPlayers.find((p) => p.timeline.length >= room.targetCards);
+      if (reachedTarget) {
+        winner = reachedTarget;
+        room.status = 'finished';
+        room.winner = winner;
+      }
     }
-  } else if (room.rumbleVariant === 'race') {
-    const reachedTarget = Object.values(room.players).find(p => p.timeline.length >= room.targetCards);
+  } else {
+    // race, steal, cursed_decade, coop_partners, quantum_jump
+    const reachedTarget = competingPlayers.find((p) => p.timeline.length >= room.targetCards);
     if (reachedTarget) {
       winner = reachedTarget;
       room.status = 'finished';
@@ -659,6 +902,8 @@ function evaluateRound(io: Server, room: RoomState) {
       year: song.release_year,
       cover_url: song.cover_url
     },
+    cursedDecade: room.cursedDecade,
+    isActuallyCursed,
     results: playerResults,
     roomState: room,
     isGameOver: room.status === 'finished',

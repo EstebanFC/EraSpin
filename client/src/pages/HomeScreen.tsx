@@ -37,7 +37,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 ERASPIN
               </span>
               <span className="text-[8px] bg-pink-500/10 border border-pink-500/30 text-pink-300 font-mono font-bold px-1.5 py-0.2 rounded">
-                v0.1.9 beta
+                v0.2.0 beta
               </span>
             </div>
             <span className="text-[10px] text-pink-400 font-bold block -mt-1 tracking-widest uppercase">
@@ -120,7 +120,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   <span className="bg-white/20 text-[10px] px-1.5 py-0.5 rounded-full uppercase">1 Celular</span>
                 </div>
                 <div className="text-[11px] text-pink-100">
-                  2 a 8 amigos pasándose el dispositivo
+                  2 a 16 amigos pasándose el dispositivo
                 </div>
               </div>
             </div>

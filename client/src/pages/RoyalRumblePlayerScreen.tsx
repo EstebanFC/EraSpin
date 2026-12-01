@@ -13,7 +13,10 @@ import {
   Skull,
   Wand2,
   Lightbulb,
-  Music2
+  Music2,
+  Bomb,
+  Swords,
+  ShieldAlert
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
@@ -21,6 +24,8 @@ import { TimelineTrack } from '../components/TimelineTrack';
 import { RoomState, RemotePlayer, TimelineCard } from '../types';
 import { Socket } from 'socket.io-client';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
+import { StealCardModal } from '../components/StealCardModal';
+import { getRumbleModeMeta } from '../components/RumbleModeSelector';
 
 interface RoyalRumblePlayerScreenProps {
   socket: Socket | null;
@@ -28,7 +33,7 @@ interface RoyalRumblePlayerScreenProps {
   onBackToHome: () => void;
 }
 
-const AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥'];
+const AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥', '🎺', '🎻', '🪩', '⚡', '👑', '🌟', '🚀', '🦄'];
 
 export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = ({
   socket,
@@ -58,6 +63,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   const [triviaMsg, setTriviaMsg] = useState<{ success: boolean; text: string } | null>(null);
   const [activeHint, setActiveHint] = useState<string | null>(null);
   const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
+  const [isStealModalOpen, setIsStealModalOpen] = useState(false);
+  const [isYearsIlluminated, setIsYearsIlluminated] = useState(false);
 
   // Round evaluation state
   const [revealedSong, setRevealedSong] = useState<{
@@ -71,6 +78,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     correct: boolean;
     lives: number;
     timelineCount: number;
+    reason?: 'sabotage_success' | 'sabotage_false_alarm' | 'cursed_trap' | 'bomb_exploded';
   } | null>(null);
 
   const isEliminated = !!player?.isEliminated;
@@ -98,7 +106,16 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     });
 
     socket.on('round_started', (payload: any) => {
-      setRoom((prev) => prev ? { ...prev, status: 'round_active', currentRound: payload.roundNumber } : prev);
+      setRoom((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: 'round_active',
+              currentRound: payload.roundNumber,
+              cursedDecade: payload.cursedDecade ?? prev.cursedDecade,
+            }
+          : prev
+      );
       setRoundTimeLeft(payload.duration || 25);
       setRevealedSong(null);
       setTurnResult(null);
@@ -272,6 +289,39 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     });
   };
 
+  const handleTriggerSabotage = () => {
+    if (!socket || !room || hasLockedIn || isEliminated) return;
+    socket.emit('trigger_sabotage', { code: room.code }, (res: any) => {
+      if (res?.success) {
+        setHasLockedIn(true);
+      } else if (res?.error) {
+        alert(res.error);
+      }
+    });
+  };
+
+  const handleIlluminateYears = () => {
+    if (!socket || !room || isYearsIlluminated) return;
+    socket.emit('use_illuminate', { code: room.code }, (res: any) => {
+      if (res?.success) {
+        setIsYearsIlluminated(true);
+        setTimeout(() => setIsYearsIlluminated(false), 6000);
+      } else if (res?.error) {
+        alert(res.error);
+      }
+    });
+  };
+
+  const handleStealCard = (targetSocketId: string, cardIndex: number) => {
+    if (!socket || !room) return;
+    socket.emit('steal_card', { code: room.code, targetSocketId, cardIndex }, (res: any) => {
+      setIsStealModalOpen(false);
+      if (res?.success && !res.blocked) {
+        confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
+      }
+    });
+  };
+
   // 1. JOIN ROOM FORM
   if (!isJoined) {
     return (
@@ -384,9 +434,13 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           <h2 className="text-2xl font-black text-slate-100">{player?.nickname}</h2>
           <span className="text-xs text-cyan-400 font-semibold mt-0.5">¡Estás conectado!</span>
 
-          <div className="mt-6 p-4 rounded-2xl bg-slate-900/90 border border-slate-800 max-w-[280px]">
+          <div className="mt-3 px-3 py-1 rounded-full bg-pink-500/20 border border-pink-500/40 text-xs font-bold text-pink-300">
+            Modo: {getRumbleModeMeta(room.rumbleVariant).shortLabel}
+          </div>
+
+          <div className="mt-4 p-4 rounded-2xl bg-slate-900/90 border border-slate-800 max-w-[280px]">
             <p className="text-xs text-slate-300 leading-relaxed">
-              El anfitrión iniciará la partida en breve. Prepárate para escuchar la música desde su dispositivo.
+              {getRumbleModeMeta(room.rumbleVariant).tagline}. El anfitrión iniciará la partida en breve.
             </p>
           </div>
         </div>
@@ -400,7 +454,21 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
 
   // 3. IN-GAME PLAYER VIEW
   const isRoundResult = (room?.status === 'round_result') || !!revealedSong;
-  const isRoundActive = !isRoundResult && (room?.status === 'round_active' || (room?.status === 'playing' && roundTimeLeft < 25));
+  const isTriviaExtra = room?.status === ('round_trivia_extra' as any);
+  const isRoundActive = !isRoundResult && (room?.status === 'round_active' || isTriviaExtra);
+
+  const onlineRivals = room
+    ? Object.values(room.players)
+        .filter((p) => p.socketId !== player?.socketId && !(p.isHost && p.nickname === 'EraSpin TV') && !p.isEliminated)
+        .map((p) => ({
+          id: p.socketId,
+          name: p.nickname,
+          avatar: p.avatar,
+          score: p.score,
+          timeline: p.timeline,
+          instruments: p.instruments || [],
+        }))
+    : [];
 
   return (
     <MobileContainer className="justify-between px-3 pt-3 pb-8 overflow-y-auto">
@@ -410,57 +478,172 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         onDismiss={() => setAwardNotification(null)}
       />
 
+      {/* Steal Card Modal for Robo de Épocas */}
+      {player && room?.rumbleVariant === 'steal' && (
+        <StealCardModal
+          isOpen={isStealModalOpen}
+          onClose={() => setIsStealModalOpen(false)}
+          activePlayer={{
+            id: player.socketId,
+            name: player.nickname,
+            avatar: player.avatar,
+            score: player.score,
+            timeline: player.timeline,
+            instruments: player.instruments || [],
+          }}
+          rivals={onlineRivals}
+          onStealCard={handleStealCard}
+        />
+      )}
+
       {/* Top Header */}
       <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80">
         <div className="flex items-center gap-2">
           <span className="text-xl">{player?.avatar}</span>
           <div>
-            <h3 className="font-bold text-xs text-slate-100 leading-none">
-              {player?.nickname}
-            </h3>
+            <div className="flex items-center gap-1.5">
+              <h3 className="font-bold text-xs text-slate-100 leading-none">
+                {player?.nickname}
+              </h3>
+              {player?.teamName && (
+                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-bold">
+                  {player.teamName}
+                </span>
+              )}
+            </div>
             <span className="text-[10px] text-cyan-400 font-medium">
-              Cartas: {player?.timeline.length}
+              {getRumbleModeMeta(room?.rumbleVariant).shortLabel} • Cartas: {player?.timeline.length}
             </span>
           </div>
         </div>
 
         {/* Lives or target indicator */}
-        <div className="flex items-center gap-2">
-          {room?.rumbleVariant === 'survival' ? (
-            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 px-2.5 py-0.5 rounded-full text-xs font-bold text-pink-400">
+        <div className="flex items-center gap-1.5">
+          {room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb' ? (
+            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-full text-xs font-bold text-pink-400">
               <Heart className="w-3.5 h-3.5 fill-pink-500" />
               <span>{player?.lives}</span>
             </div>
           ) : (
-            <div className="bg-slate-900 border border-slate-800 px-2.5 py-0.5 rounded-full text-xs font-bold text-cyan-400">
+            <div className="bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-full text-xs font-bold text-cyan-400">
               {player?.timeline.length}/{room?.targetCards}
             </div>
           )}
 
-          <div className="bg-slate-900 border border-slate-800 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold text-slate-300">
-            Ronda {room?.currentRound}
+          <div className="bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-full text-xs font-mono font-bold text-slate-300">
+            R{room?.currentRound}
           </div>
         </div>
       </header>
 
       {/* Host Audio Notification & Timer */}
       <div className="w-full my-1">
-        <div className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 flex items-center justify-between shadow-lg">
+        <div
+          className={`w-full rounded-2xl p-2.5 flex items-center justify-between shadow-lg border ${
+            room?.rumbleVariant === 'bomb' && isRoundActive
+              ? 'bg-gradient-to-r from-red-950/90 via-amber-950/80 to-red-950/90 border-red-500/70 animate-pulse'
+              : 'bg-slate-900/90 border-slate-800'
+          }`}
+        >
           <div className="flex items-center gap-2">
-            <Volume2 className="w-4 h-4 text-pink-400 animate-pulse" />
-            <span className="text-[11px] font-semibold text-slate-300">
-              {isRoundActive ? 'Escuchando pista en Host' : 'Esperando ronda...'}
+            {room?.rumbleVariant === 'bomb' && isRoundActive ? (
+              <Bomb className="w-4 h-4 text-red-400 animate-bounce" />
+            ) : (
+              <Volume2 className="w-4 h-4 text-pink-400 animate-pulse" />
+            )}
+            <span className={`text-[11px] font-semibold ${room?.rumbleVariant === 'bomb' && isRoundActive ? 'text-red-200 font-black uppercase' : 'text-slate-300'}`}>
+              {isRoundActive
+                ? room?.rumbleVariant === 'bomb'
+                  ? '¡BOMBA DE TIEMPO! Responde rápido'
+                  : 'Escuchando pista en Host'
+                : 'Esperando ronda...'}
             </span>
           </div>
 
           {isRoundActive && (
-            <div className="flex items-center gap-1 font-mono text-xs font-black text-pink-400">
+            <div className={`flex items-center gap-1 font-mono text-xs font-black ${room?.rumbleVariant === 'bomb' ? 'text-red-300 text-sm' : 'text-pink-400'}`}>
               <Clock className="w-3.5 h-3.5" />
               <span>{roundTimeLeft}s</span>
             </div>
           )}
         </div>
       </div>
+
+      {/* Mode Specific Banners */}
+      {/* 1. Cursed Decade Banner & Sabotage Button */}
+      {!isEliminated && room?.rumbleVariant === 'cursed_decade' && room.cursedDecade && (
+        <div className="w-full my-1">
+          <div className="w-full py-1.5 px-3 rounded-2xl bg-gradient-to-r from-purple-950/90 via-rose-950/80 to-purple-950/90 border border-rose-500/60 flex items-center justify-between shadow-lg">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+              <div>
+                <span className="text-[9px] text-purple-300 font-bold uppercase block leading-none">
+                  Década Maldita:
+                </span>
+                <span className="text-xs font-black text-rose-300">
+                  {room.cursedDecade.name} ({room.cursedDecade.badge})
+                </span>
+              </div>
+            </div>
+            {isRoundActive && !hasLockedIn && (
+              <button
+                onClick={handleTriggerSabotage}
+                className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-[10px] uppercase shadow-md active:scale-95"
+              >
+                🚨 ¡Sabotaje!
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 2. Steal Token Button (Robo de Épocas) */}
+      {!isEliminated && room?.rumbleVariant === 'steal' && player?.canSteal && (
+        <div className="w-full my-1">
+          <button
+            onClick={() => setIsStealModalOpen(true)}
+            className="w-full py-2 px-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-black text-xs shadow-lg glow-cyan flex items-center justify-center gap-1.5 animate-pulse active:scale-95"
+          >
+            <Swords className="w-4 h-4" />
+            <span>⚔️ ¡Tienes Token de Robo! Robar Carta a un Rival</span>
+          </button>
+        </div>
+      )}
+
+      {/* 3. Co-op Partners Role Banner */}
+      {!isEliminated && room?.rumbleVariant === 'coop_partners' && player?.teamName && (
+        <div className="w-full my-1">
+          <div className="w-full py-1.5 px-3 rounded-2xl bg-emerald-950/70 border border-emerald-500/40 text-[11px] text-emerald-200 flex items-center justify-between">
+            <span>
+              {player.coopRole === 'giver'
+                ? '👂 Eres el Cómplice: ¡Tararea o dale pistas a tu pareja!'
+                : '🎯 Eres el Colocador: ¡Coordina con tu pareja y ubica la carta!'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Quantum Jump Illuminate Perk */}
+      {!isEliminated && room?.rumbleVariant === 'quantum_jump' && (
+        <div className="w-full my-1 flex items-center justify-between px-3 py-1.5 rounded-2xl bg-indigo-950/70 border border-indigo-500/40">
+          <span className="text-[10px] font-bold text-indigo-200">
+            ⏳ Años Ocultos (???)
+          </span>
+          <button
+            onClick={handleIlluminateYears}
+            disabled={(player?.instruments?.length || 0) < 1 || isYearsIlluminated}
+            className={`text-[10px] font-bold px-2.5 py-1 rounded-full border transition-all ${
+              isYearsIlluminated
+                ? 'bg-amber-400 text-slate-950 border-amber-300 glow-amber'
+                : (player?.instruments?.length || 0) >= 1
+                ? 'bg-purple-600 text-white border-purple-400 active:scale-95'
+                : 'bg-slate-900 text-slate-500 border-slate-700 opacity-60'
+            }`}
+          >
+            💡 {isYearsIlluminated ? '¡Iluminado (6s)!' : 'Iluminar Años (1 🎷)'}
+          </button>
+        </div>
+      )}
 
       {/* Instruments & Trivia Bar */}
       {!isEliminated && isRoundActive && (
@@ -642,21 +825,41 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
                   initial={{ scale: 0.8, opacity: 0 }}
                   animate={{ scale: 1, opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className={`mt-2 px-3.5 py-2 rounded-2xl border flex items-center gap-2 text-xs font-black shadow-lg ${
+                  className={`mt-2 px-3.5 py-2 rounded-2xl border flex items-center gap-2 text-xs font-black shadow-lg text-center ${
                     turnResult.correct
                       ? 'bg-emerald-950/90 border-emerald-500 text-emerald-300 glow-cyan'
                       : 'bg-rose-950/90 border-rose-500 text-rose-300 glow-pink'
                   }`}
                 >
-                  {turnResult.correct ? (
+                  {turnResult.reason === 'bomb_exploded' ? (
                     <>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      <Bomb className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>💥 ¡BOOM! La bomba explotó (-1 Vida)</span>
+                    </>
+                  ) : turnResult.reason === 'cursed_trap' ? (
+                    <>
+                      <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>🚨 ¡Caíste en la Década Prohibida! No suma carta</span>
+                    </>
+                  ) : turnResult.reason === 'sabotage_success' ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <span>🎯 ¡Sabotaje Exitoso! +200 pts y +1 🎷</span>
+                    </>
+                  ) : turnResult.reason === 'sabotage_false_alarm' ? (
+                    <>
+                      <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>❌ ¡Falsa Alarma! No era de la Década Prohibida</span>
+                    </>
+                  ) : turnResult.correct ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                       <span>¡Acertaste! Se suma a tu timeline</span>
                     </>
                   ) : (
                     <>
-                      <XCircle className="w-4 h-4 text-rose-400" />
-                      <span>¡Fallaste! {room?.rumbleVariant === 'survival' ? '-1 Vida' : ''}</span>
+                      <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      <span>¡Fallaste! {room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb' ? '-1 Vida' : ''}</span>
                     </>
                   )}
                 </motion.div>
@@ -671,6 +874,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         <TimelineTrack
           timeline={player?.timeline || []}
           selectedIndex={selectedSlotIndex}
+          hideYears={room?.rumbleVariant === 'quantum_jump' && !isYearsIlluminated}
           onSelectSlot={(idx) => {
             if (isRoundActive && !hasLockedIn && !isEliminated) {
               handleSelectSlot(idx);
