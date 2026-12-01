@@ -17,7 +17,8 @@ import {
   Check,
   Disc3,
   Flame,
-  RotateCcw
+  RotateCcw,
+  FastForward
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
@@ -110,6 +111,10 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       setHostLockedIn(false);
     });
 
+    socket.on('trivia_extra_started', (payload: any) => {
+      setRoundTimeLeft(payload.duration || 25);
+    });
+
     socket.on('timer_tick', (payload: { timeLeft: number }) => {
       setRoundTimeLeft(payload.timeLeft);
     });
@@ -157,6 +162,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       socket.off('game_started');
       socket.off('play_audio_host');
       socket.off('round_started');
+      socket.off('trivia_extra_started');
       socket.off('timer_tick');
       socket.off('player_locked_in');
       socket.off('instrument_awarded');
@@ -427,9 +433,37 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
   // 3. IN-GAME HOST SCREEN (Audio Master Controller & Realtime Monitor)
   const isRoundResult = (room?.status === 'round_result') || !!revealedSong;
-  const isRoundActive = !isRoundResult && (room?.status === 'round_active' || (room?.status === 'playing' && roundTimeLeft < 25));
+  const isTriviaExtra = room?.status === 'round_trivia_extra';
+  const isRoundActive = !isRoundResult && (room?.status === 'round_active' || isTriviaExtra || (room?.status === 'playing' && roundTimeLeft < 25));
   const isFinished = room?.status === 'finished';
   const hostPlayer = socket?.id && room?.players ? room.players[socket.id] : null;
+
+  // Auto-submit host position if entered trivia extra phase and not yet locked in
+  useEffect(() => {
+    if (isTriviaExtra && hostSlotIndex !== null && !hostLockedIn && socket && room) {
+      socket.emit('submit_guess', {
+        code: room.code,
+        targetIndex: hostSlotIndex,
+      });
+      setHostLockedIn(true);
+    }
+  }, [isTriviaExtra, hostSlotIndex, hostLockedIn, socket, room]);
+
+  const handleHostConfirmPlacement = () => {
+    if (hostSlotIndex !== null && socket && room) {
+      socket.emit('submit_guess', {
+        code: room.code,
+        targetIndex: hostSlotIndex,
+      });
+      setHostLockedIn(true);
+    }
+  };
+
+  const handleSkipToEvaluate = () => {
+    if (socket && room) {
+      socket.emit('skip_to_evaluate', { code: room.code });
+    }
+  };
 
   return (
     <MobileContainer className="justify-between px-3 py-3 overflow-hidden">
@@ -470,13 +504,29 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         />
       </div>
 
-      {/* Timer Badge during active round */}
+      {/* Timer Badge during active round / trivia extra */}
       {isRoundActive && (
         <div className="w-full flex items-center justify-center py-1">
-          <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-900/90 border border-cyan-500/40 glow-cyan">
-            <Clock className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
-            <span className="text-xs font-mono font-black text-cyan-300">
-              Tiempo para responder: {roundTimeLeft}s
+          <div
+            className={`flex items-center gap-2 px-3 py-1 rounded-full border shadow-sm ${
+              isTriviaExtra
+                ? 'bg-amber-950/90 border-amber-500/50 glow-amber'
+                : 'bg-slate-900/90 border-cyan-500/40 glow-cyan'
+            }`}
+          >
+            <Clock
+              className={`w-3.5 h-3.5 animate-pulse ${
+                isTriviaExtra ? 'text-amber-400' : 'text-cyan-400'
+              }`}
+            />
+            <span
+              className={`text-xs font-mono font-black ${
+                isTriviaExtra ? 'text-amber-300' : 'text-cyan-300'
+              }`}
+            >
+              {isTriviaExtra
+                ? `⏳ Tiempo Extra de Trivia: ${roundTimeLeft}s`
+                : `Tiempo para responder: ${roundTimeLeft}s`}
             </span>
           </div>
         </div>
@@ -567,24 +617,27 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
             onSelectSlot={(idx) => {
               if (isRoundActive && !hostLockedIn) {
                 setHostSlotIndex(idx);
-                if (socket && room) {
-                  socket.emit('submit_guess', {
-                    code: room.code,
-                    targetIndex: idx,
-                  });
-                  setHostLockedIn(true);
-                }
               }
             }}
             disabled={!isRoundActive || hostLockedIn}
           />
 
           {isRoundActive && !hostLockedIn && (
-            <div className="px-3 pb-2 pt-0.5">
-              <div className="w-full py-2 px-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px] font-bold text-center flex items-center justify-center gap-1 shadow-inner">
-                <span className="text-cyan-400">🎯</span>
-                <span>Toca un espacio <strong className="text-cyan-300">(+)</strong> para colocar tu carta (Host)</span>
-              </div>
+            <div className="px-3 pb-2 pt-1 flex flex-col gap-1.5">
+              {hostSlotIndex !== null ? (
+                <button
+                  onClick={handleHostConfirmPlacement}
+                  className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 text-xs font-black shadow-md flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                >
+                  <Check className="w-4 h-4 stroke-[3]" />
+                  Confirmar Posición Ahora (o espera a que termine el tiempo)
+                </button>
+              ) : (
+                <div className="w-full py-1.5 px-3 rounded-xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-[11px] font-bold text-center flex items-center justify-center gap-1 shadow-inner">
+                  <span className="text-cyan-400">🎯</span>
+                  <span>Toca un espacio <strong className="text-cyan-300">(+)</strong> para colocar tu carta (puedes cambiarlo libremente)</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -598,6 +651,16 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
       {/* Host Controls */}
       <div className="w-full pt-2">
+        {isTriviaExtra && (
+          <button
+            onClick={handleSkipToEvaluate}
+            className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-xl glow-amber active:scale-[0.98] flex items-center justify-center gap-2 mb-2"
+          >
+            <FastForward className="w-4 h-4 fill-slate-950" />
+            Terminar Trivia Extra & Revelar Resultados Ahora
+          </button>
+        )}
+
         {room?.status === 'playing' && (
           <button
             onClick={handlePlayRound}

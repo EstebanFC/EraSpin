@@ -14,6 +14,7 @@ interface TriviaInstrumentModalProps {
   onUseClue: () => void;
   onUseWildcard: () => void;
   disabled?: boolean;
+  alwaysOpen?: boolean;
 }
 
 export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
@@ -23,8 +24,9 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
   onUseClue,
   onUseWildcard,
   disabled = false,
+  alwaysOpen = true,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(alwaysOpen);
   const [guessTitle, setGuessTitle] = useState('');
   const [guessArtist, setGuessArtist] = useState('');
 

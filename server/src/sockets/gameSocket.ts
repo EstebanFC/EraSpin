@@ -302,7 +302,8 @@ export function setupGameSockets(io: Server) {
           if (room.roundTimeLeft <= 0 || (allGuessed && activePlayers.length > 0)) {
             clearInterval(timer);
             roomTimers.delete(room.code);
-            evaluateRound(io, room);
+            // Move into Trivia Extra Time (+25s) before final reveal!
+            startTriviaExtraPhase(io, room);
           }
         }, 1000);
 
@@ -315,10 +316,21 @@ export function setupGameSockets(io: Server) {
       }
     });
 
-    // PLAYER: Submit chronological guess
+    // HOST/TV: Skip directly to evaluate round (skip extra trivia countdown)
+    socket.on('skip_to_evaluate', (payload: { code: string }) => {
+      const room = activeRooms.get(payload.code);
+      if (!room || (room.status !== 'round_active' && room.status !== ('round_trivia_extra' as any))) return;
+      if (roomTimers.has(room.code)) {
+        clearInterval(roomTimers.get(room.code)!);
+        roomTimers.delete(room.code);
+      }
+      evaluateRound(io, room);
+    });
+
+    // PLAYER: Submit chronological guess (can be updated repeatedly before evaluation)
     socket.on('submit_guess', (payload: { code: string; targetIndex: number }) => {
       const room = activeRooms.get(payload.code);
-      if (!room || room.status !== 'round_active') return;
+      if (!room || (room.status !== 'round_active' && room.status !== ('round_trivia_extra' as any))) return;
 
       const player = room.players[socket.id];
       if (!player || player.isEliminated) return;
@@ -331,22 +343,13 @@ export function setupGameSockets(io: Server) {
         nickname: player.nickname,
         socketId: socket.id
       });
-
-      // If all active players have guessed, evaluate early
-      const activePlayers = Object.values(room.players).filter(p => !p.isEliminated);
-      if (activePlayers.every(p => p.hasGuessedThisRound)) {
-        if (roomTimers.has(room.code)) {
-          clearInterval(roomTimers.get(room.code)!);
-          roomTimers.delete(room.code);
-        }
-        evaluateRound(io, room);
-      }
+      io.to(room.code).emit('room_updated', room);
     });
 
     // PLAYER: Guess Trivia (Title or Artist with 95% individual tolerance) to gain instruments
     socket.on('guess_trivia', (payload: { code: string; type?: 'title' | 'artist'; guess?: string; title?: string; artist?: string }, callback) => {
       const room = activeRooms.get(payload.code);
-      if (!room || !room.currentSong || room.status !== 'round_active') {
+      if (!room || !room.currentSong || (room.status !== 'round_active' && room.status !== ('round_trivia_extra' as any))) {
         return callback && callback({ success: false, error: 'Ronda no activa' });
       }
       const player = room.players[socket.id] as any;
@@ -540,6 +543,32 @@ export function setupGameSockets(io: Server) {
       }
     });
   });
+}
+
+// Transition to Trivia Extra Time phase (+25s) before final reveal
+function startTriviaExtraPhase(io: Server, room: RoomState) {
+  room.status = 'round_trivia_extra' as any;
+  room.roundTimeLeft = 25; // 25s extra time for typing title & artist
+
+  io.to(room.code).emit('trivia_extra_started', { duration: 25 });
+  io.to(room.code).emit('room_updated', room);
+
+  if (roomTimers.has(room.code)) {
+    clearInterval(roomTimers.get(room.code)!);
+  }
+
+  const extraTimer = setInterval(() => {
+    room.roundTimeLeft -= 1;
+    io.to(room.code).emit('timer_tick', { timeLeft: room.roundTimeLeft });
+
+    if (room.roundTimeLeft <= 0) {
+      clearInterval(extraTimer);
+      roomTimers.delete(room.code);
+      evaluateRound(io, room);
+    }
+  }, 1000);
+
+  roomTimers.set(room.code, extraTimer);
 }
 
 // Evaluate round results and broadcast revealed song & scores

@@ -210,6 +210,8 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       if (e.key === 'Enter' || e.key === ' ') {
         if (room && room.status === 'waiting') {
           handleStartGame();
+        } else if (room && room.status === ('round_trivia_extra' as any)) {
+          socket?.emit('skip_to_evaluate', { code: room.code });
         } else if (room && (room.status === 'playing' || room.status === 'round_result')) {
           handlePlayRound();
         }
@@ -247,6 +249,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
   const playersList = room ? Object.values(room.players) : [];
   const joinedClients = playersList.filter((p) => !p.isHost);
   const isRoundActive = room?.status === 'round_active';
+  const isTriviaExtra = room?.status === ('round_trivia_extra' as any);
   const isRoundResult = room?.status === 'round_result' || !!revealedSong;
   const isFinished = room?.status === 'finished';
 
@@ -622,15 +625,17 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   </div>
                 </div>
 
-                {/* Big 25-Second Floating Countdown */}
-                {isRoundActive && (
+                {/* Big Countdown (25s Round / 25s Trivia Extra) */}
+                {(isRoundActive || isTriviaExtra) && (
                   <motion.div
                     animate={{ scale: [1, 1.05, 1] }}
                     transition={{ repeat: Infinity, duration: 1 }}
-                    className="absolute -bottom-3 sm:-bottom-4 bg-slate-900 border-2 border-cyan-400 px-4 sm:px-6 py-1.5 sm:py-2 rounded-2xl shadow-2xl glow-cyan flex items-center gap-2 sm:gap-3"
+                    className={`absolute -bottom-3 sm:-bottom-4 bg-slate-900 border-2 px-4 sm:px-6 py-1.5 sm:py-2 rounded-2xl shadow-2xl flex items-center gap-2 sm:gap-3 ${
+                      isTriviaExtra ? 'border-amber-400 glow-amber' : 'border-cyan-400 glow-cyan'
+                    }`}
                   >
-                    <Clock className="w-5 h-5 sm:w-6 sm:h-6 text-cyan-400 animate-pulse" />
-                    <span className="text-2xl sm:text-3xl font-black font-mono text-cyan-300">
+                    <Clock className={`w-5 h-5 sm:w-6 sm:h-6 animate-pulse ${isTriviaExtra ? 'text-amber-400' : 'text-cyan-400'}`} />
+                    <span className={`text-2xl sm:text-3xl font-black font-mono ${isTriviaExtra ? 'text-amber-300' : 'text-cyan-300'}`}>
                       {roundTimeLeft}s
                     </span>
                   </motion.div>
@@ -640,6 +645,8 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
               <p className="text-xs sm:text-sm font-semibold text-slate-300 mt-4 sm:mt-6">
                 {isRoundActive
                   ? '🎵 Escucha con atención y ubica la canción en tu celular'
+                  : isTriviaExtra
+                  ? '⏱️ ¡Tiempo Extra! Adivinen Canción y Artista en sus celulares (+1 🎸)'
                   : 'Presiona "Reproducir Ronda" para comenzar la música'}
               </p>
             </div>
@@ -674,7 +681,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                     <span className="text-xl sm:text-2xl">{p.avatar}</span>
                     <div>
                       <h4 className="font-bold text-xs sm:text-sm text-slate-100">{p.nickname}</h4>
-                      {isRoundActive && (
+                      {(isRoundActive || isTriviaExtra) && (
                         <span
                           className={`text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full inline-block mt-0.5 ${
                             p.hasGuessedThisRound
@@ -712,6 +719,16 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
               >
                 <Play className="w-4 h-4 sm:w-5 sm:h-5 fill-white" />
                 Reproducir Ronda (Audio en TV)
+              </button>
+            )}
+
+            {isTriviaExtra && (
+              <button
+                onClick={() => socket?.emit('skip_to_evaluate', { code: room.code })}
+                className="w-full py-3.5 sm:py-4 rounded-2xl text-sm sm:text-base font-black bg-gradient-to-r from-amber-500 via-pink-600 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white shadow-2xl glow-pink active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-pink-400 flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                Revelar Resultados Ahora (Enter)
               </button>
             )}
 

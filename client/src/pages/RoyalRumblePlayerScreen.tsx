@@ -49,8 +49,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
   const [hasLockedIn, setHasLockedIn] = useState(false);
 
-  // Trivia & Instrument State
-  const [triviaOpen, setTriviaOpen] = useState(false);
+  // Trivia & Instrument State (Open & visible by default)
+  const [triviaOpen, setTriviaOpen] = useState(true);
   const [guessTitle, setGuessTitle] = useState('');
   const [guessArtist, setGuessArtist] = useState('');
   const [hasGuessedTitle, setHasGuessedTitle] = useState(false);
@@ -72,6 +72,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     lives: number;
     timelineCount: number;
   } | null>(null);
+
+  const isEliminated = !!player?.isEliminated;
 
   // Socket event listeners
   useEffect(() => {
@@ -102,7 +104,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       setTurnResult(null);
       setHasLockedIn(false);
       setSelectedSlotIndex(null);
-      setTriviaOpen(false);
+      setTriviaOpen(true);
       setTriviaMsg(null);
       setGuessTitle('');
       setGuessArtist('');
@@ -188,17 +190,34 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     );
   };
 
-  // Instant One-Click Guess on timeline slot!
+  // Select slot in timeline (does not lock immediately; allows changing mind freely)
   const handleSelectSlot = (slotIndex: number) => {
-    if (!socket || !room || hasLockedIn || !isRoundActive || isEliminated) return;
-
+    if (hasLockedIn || isEliminated) return;
     setSelectedSlotIndex(slotIndex);
+  };
+
+  // Explicit confirmation if 100% sure and doesn't want to wait for timer
+  const handleConfirmPlacement = () => {
+    if (!socket || !room || hasLockedIn || selectedSlotIndex === null || isEliminated) return;
+
     socket.emit('submit_guess', {
       code: room.code,
-      targetIndex: slotIndex,
+      targetIndex: selectedSlotIndex,
     });
     setHasLockedIn(true);
   };
+
+  // Auto-submit selected slot when round transitions to trivia extra or round ends
+  useEffect(() => {
+    if (!socket || !room || hasLockedIn || isEliminated || selectedSlotIndex === null) return;
+    if (room.status === ('round_trivia_extra' as any)) {
+      socket.emit('submit_guess', {
+        code: room.code,
+        targetIndex: selectedSlotIndex,
+      });
+      setHasLockedIn(true);
+    }
+  }, [socket, room?.status, hasLockedIn, selectedSlotIndex, isEliminated]);
 
   // Check Title individually (95% threshold)
   const handleGuessTitle = (e: React.FormEvent) => {
@@ -382,7 +401,6 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   // 3. IN-GAME PLAYER VIEW
   const isRoundResult = (room?.status === 'round_result') || !!revealedSong;
   const isRoundActive = !isRoundResult && (room?.status === 'round_active' || (room?.status === 'playing' && roundTimeLeft < 25));
-  const isEliminated = player?.isEliminated;
 
   return (
     <MobileContainer className="justify-between px-3 py-3 overflow-hidden">
@@ -666,16 +684,31 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           {!isEliminated && (
             <>
               {isRoundActive && !hasLockedIn && (
-                <div className="w-full py-2.5 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
-                  <span className="text-cyan-400 animate-pulse">🎯</span>
-                  <span>Toca directamente un espacio <strong className="text-cyan-300 font-black">(+)</strong> para enviar tu posición</span>
+                selectedSlotIndex === null ? (
+                  <div className="w-full py-2.5 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
+                    <span className="text-cyan-400 animate-pulse">🎯</span>
+                    <span>Toca un espacio <strong className="text-cyan-300 font-black">(+)</strong> donde crees que va la canción</span>
+                  </div>
+                ) : (
+                  <button
+                    onClick={handleConfirmPlacement}
+                    className="w-full py-3 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+                  >
+                    <span>✓ Confirmar Posición Ahora (o espera al temporizador)</span>
+                  </button>
+                )
+              )}
+
+              {room?.status === ('round_trivia_extra' as any) && (
+                <div className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-amber-950/80 via-purple-950/80 to-pink-950/80 border border-amber-500/60 text-amber-300 text-xs font-black text-center flex items-center justify-center gap-2 shadow-xl glow-amber animate-pulse">
+                  <span>⏱️ ¡Tiempo Extra ({roundTimeLeft}s)! Adivina Canción y Artista</span>
                 </div>
               )}
 
-              {isRoundActive && hasLockedIn && (
-                <div className="w-full py-3 rounded-2xl bg-emerald-950/70 border border-emerald-500/80 text-emerald-300 text-xs font-black text-center flex items-center justify-center gap-2 shadow-xl glow-cyan animate-pulse">
+              {isRoundActive && hasLockedIn && room?.status !== ('round_trivia_extra' as any) && (
+                <div className="w-full py-2.5 rounded-2xl bg-emerald-950/70 border border-emerald-500/80 text-emerald-300 text-xs font-bold text-center flex items-center justify-center gap-2 shadow-xl glow-cyan">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>¡Posición enviada! Esperando al fin de ronda...</span>
+                  <span>Posición fijada. Tienes tiempo para adivinar el Título y Artista (+1 🎸)</span>
                 </div>
               )}
 

@@ -36,7 +36,7 @@ export interface Player {
 
 export type GameMode = 'pass_and_play' | 'royal_rumble';
 export type RumbleVariant = 'survival' | 'race';
-export type RoomStatus = 'waiting' | 'playing' | 'round_active' | 'round_result' | 'finished';
+export type RoomStatus = 'waiting' | 'playing' | 'round_active' | 'round_trivia_extra' | 'round_result' | 'finished';
 
 export interface RoomState {
   code: string;

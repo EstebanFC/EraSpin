@@ -47,6 +47,10 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     artist: string;
   } | null>(null);
 
+  // Turn Phase: 'music' (listening & picking slot) -> 'trivia_extra' (+30s extra time to guess title/artist) -> 'revealed'
+  const [turnPhase, setTurnPhase] = useState<'music' | 'trivia_extra' | 'revealed'>('music');
+  const [triviaExtraTimeLeft, setTriviaExtraTimeLeft] = useState(30);
+
   // Winner state
   const [winner, setWinner] = useState<LocalPlayer | null>(null);
 
@@ -155,26 +159,72 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
   const startTurn = () => {
     setIsHandoff(false);
     setIsRevealed(false);
+    setTurnPhase('music');
     setTurnResult(null);
     setSelectedSlotIndex(null);
+    setTriviaExtraTimeLeft(30);
 
     if (currentSong) {
       playSong(currentSong.preview_url || '', currentSong.title, currentSong.artist);
     }
   };
 
-  // Instant One-Click Placement: Clicking a slot immediately evaluates without confirmation!
-  const handlePlaceCardAtSlot = (slotIndex: number) => {
-    if (isRevealed || !currentSong) return;
+  // Transition to Trivia Extra Time (+30s)
+  const handleTransitionToTriviaExtra = () => {
+    stop();
+    setTurnPhase('trivia_extra');
+    setTriviaExtraTimeLeft(30);
+  };
 
-    setSelectedSlotIndex(slotIndex);
-    stop(); // stop audio
+  // When 30s music ends naturally during 'music' phase, auto-transition to Trivia Extra (+30s)!
+  useEffect(() => {
+    if (turnPhase === 'music' && progress >= 100) {
+      handleTransitionToTriviaExtra();
+    }
+  }, [turnPhase, progress]);
 
+  // 30s Countdown timer during Trivia Extra Time
+  useEffect(() => {
+    if (turnPhase !== 'trivia_extra') return;
+
+    const interval = setInterval(() => {
+      setTriviaExtraTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          handleEvaluateFinal();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [turnPhase, selectedSlotIndex, currentSong, players, activePlayerIndex]);
+
+  // Final evaluation of timeline placement
+  const handleEvaluateFinal = () => {
+    if (!currentSong || turnPhase === 'revealed') return;
+    stop();
+    setTurnPhase('revealed');
+    setIsRevealed(true);
+
+    const slotIndex = selectedSlotIndex;
     const activePlayer = players[activePlayerIndex];
     const timeline = activePlayer.timeline;
     const year = currentSong.release_year;
 
-    // Validation rule: timeline is ordered chronologically
+    // If no slot was chosen before time ran out, it's a miss
+    if (slotIndex === null) {
+      setTurnResult({
+        correct: false,
+        actualYear: year,
+        title: currentSong.title,
+        artist: currentSong.artist,
+      });
+      return;
+    }
+
+    // Chronological validation
     let isCorrect = true;
     if (slotIndex > 0) {
       if (timeline[slotIndex - 1].year > year) isCorrect = false;
@@ -183,7 +233,6 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
       if (timeline[slotIndex].year < year) isCorrect = false;
     }
 
-    setIsRevealed(true);
     setTurnResult({
       correct: isCorrect,
       actualYear: year,
@@ -191,11 +240,10 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
       artist: currentSong.artist,
     });
 
-    // Update player timeline and score if correct
     if (isCorrect) {
       confetti({
-        particleCount: 50,
-        spread: 60,
+        particleCount: 60,
+        spread: 70,
         origin: { y: 0.7 },
       });
 
@@ -218,13 +266,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
       };
       setPlayers(updatedPlayers);
 
-      // Check win condition
       if (updatedTimeline.length >= targetCards) {
         setTimeout(() => {
           setWinner(updatedPlayers[activePlayerIndex]);
-          confetti({ particleCount: 150, spread: 90 });
+          confetti({ particleCount: 160, spread: 90 });
         }, 1200);
-        return;
       }
     }
   };
@@ -612,19 +658,38 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
         </div>
       </header>
 
-      {/* Audio progress bar */}
+      {/* Audio progress bar or Extra Trivia Countdown */}
       <div className="w-full px-1 my-1">
-        <AudioBar
-          isPlaying={isPlaying}
-          progress={progress}
-          currentTime={currentTime}
-          duration={30}
-          onTogglePlay={toggle}
-          showPlayButton={!isRevealed}
-        />
+        {turnPhase === 'music' ? (
+          <AudioBar
+            isPlaying={isPlaying}
+            progress={progress}
+            currentTime={currentTime}
+            duration={30}
+            onTogglePlay={toggle}
+            showPlayButton={true}
+          />
+        ) : turnPhase === 'trivia_extra' ? (
+          <div className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-amber-950/80 via-purple-950/80 to-pink-950/80 border border-amber-500/60 shadow-xl glow-amber flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-xl animate-pulse">⏱️</span>
+              <div>
+                <h4 className="text-xs font-black text-amber-300 uppercase tracking-wider">
+                  ¡Tiempo Extra de Trivia!
+                </h4>
+                <p className="text-[10px] text-slate-300">
+                  Adivina Canción y Artista antes de revelar
+                </p>
+              </div>
+            </div>
+            <div className="px-3 py-1 rounded-xl bg-slate-950/80 border border-amber-400 font-mono font-black text-amber-300 text-sm">
+              {triviaExtraTimeLeft}s
+            </div>
+          </div>
+        ) : null}
       </div>
 
-      {/* Trivia & Instrument Deck */}
+      {/* Trivia & Instrument Deck (Always Open & Prominent) */}
       <div className="w-full px-1 mb-1">
         <TriviaInstrumentModal
           currentSong={currentSong}
@@ -632,7 +697,8 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
           onAddInstrument={handleAddInstrument}
           onUseClue={handleUseClue}
           onUseWildcard={handleUseWildcard}
-          disabled={isRevealed}
+          disabled={turnPhase === 'revealed'}
+          alwaysOpen={true}
         />
       </div>
 
@@ -644,12 +710,12 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
           artist={currentSong?.artist}
           year={currentSong?.release_year}
           coverUrl={currentSong?.cover_url}
-          isRevealed={isRevealed}
+          isRevealed={turnPhase === 'revealed'}
         />
 
         {/* Turn evaluation banner */}
         <AnimatePresence>
-          {turnResult && (
+          {turnResult && turnPhase === 'revealed' && (
             <motion.div
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
@@ -688,18 +754,37 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
           timeline={activePlayer?.timeline || []}
           selectedIndex={selectedSlotIndex}
           onSelectSlot={(idx) => {
-            if (!isRevealed) handlePlaceCardAtSlot(idx);
+            if (turnPhase === 'music') {
+              setSelectedSlotIndex(idx);
+            }
           }}
-          disabled={isRevealed}
+          disabled={turnPhase !== 'music'}
         />
 
         {/* Action / Helper bar */}
         <div className="px-4 pb-2 pt-1">
-          {!isRevealed ? (
-            <div className="w-full py-2.5 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
-              <span className="text-cyan-400 animate-pulse">🎯</span>
-              <span>Toca directamente un espacio <strong className="text-cyan-300 font-black">(+)</strong> para colocar la canción</span>
-            </div>
+          {turnPhase === 'music' ? (
+            selectedSlotIndex === null ? (
+              <div className="w-full py-2.5 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
+                <span className="text-cyan-400 animate-pulse">🎯</span>
+                <span>Toca un espacio <strong className="text-cyan-300 font-black">(+)</strong> donde crees que va la canción</span>
+              </div>
+            ) : (
+              <button
+                onClick={handleTransitionToTriviaExtra}
+                className="w-full py-3 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+              >
+                <span>✓ Confirmar Posición Ahora (o espera los 30s)</span>
+              </button>
+            )
+          ) : turnPhase === 'trivia_extra' ? (
+            <button
+              onClick={handleEvaluateFinal}
+              className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-amber-500 via-pink-600 to-purple-600 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+            >
+              <span>Terminé de Adivinar • Revelar Resultado Ahora</span>
+              <CheckCircle2 className="w-4 h-4" />
+            </button>
           ) : (
             <button
               onClick={nextTurn}
