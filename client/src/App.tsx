@@ -7,6 +7,7 @@ import { TvScreen } from './pages/TvScreen';
 import { useSocket } from './hooks/useSocket';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
+import { PartyGameMode } from './types';
 
 type AppScreen = 'home' | 'pass_and_play' | 'royal_rumble_host' | 'royal_rumble_player' | 'tv';
 
@@ -32,6 +33,7 @@ export function App() {
     return 'home';
   });
   const [joinCode, setJoinCode] = useState<string>('');
+  const [selectedPartyMode, setSelectedPartyMode] = useState<PartyGameMode>('classic');
   const { socket } = useSocket();
 
   // Check URL query parameters on load for QR-code direct joins (?join=A4X9)
@@ -100,7 +102,10 @@ export function App() {
     <div className="w-full h-full">
       {screen === 'home' && (
         <HomeScreen
-          onSelectPassAndPlay={() => setScreen('pass_and_play')}
+          onSelectPassAndPlay={(mode) => {
+            setSelectedPartyMode(mode || 'classic');
+            setScreen('pass_and_play');
+          }}
           onSelectHostRoom={() => setScreen('royal_rumble_host')}
           onSelectJoinRoom={(code) => {
             if (code) setJoinCode(code);
@@ -111,7 +116,10 @@ export function App() {
       )}
 
       {screen === 'pass_and_play' && (
-        <PassAndPlayScreen onBackToHome={() => setScreen('home')} />
+        <PassAndPlayScreen
+          initialMode={selectedPartyMode}
+          onBackToHome={() => setScreen('home')}
+        />
       )}
 
       {screen === 'royal_rumble_host' && (

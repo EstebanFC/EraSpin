@@ -51,7 +51,15 @@ export interface Genre {
 }
 
 export type GameMode = 'pass_and_play' | 'royal_rumble';
-export type RumbleVariant = 'survival' | 'race';
+export type PartyGameMode = 
+  | 'classic'          // 💿 Clásico
+  | 'bomb'             // 💣 Bomba de Tiempo (Speedrun 10s / Explota si fallas)
+  | 'steal'            // ⚔️ Robo de Épocas (Duelos y robo de cartas)
+  | 'cursed_decade'    // 🎯 La Década Prohibida (Sabotaje / botón especial)
+  | 'coop_partners'    // 🎪 Pistas Cómplices (Co-op por Parejas)
+  | 'quantum_jump';    // ⏳ El Salto Cuántico (Años ocultos / Memoria relativa)
+
+export type RumbleVariant = 'survival' | 'race' | 'bomb' | 'cursed_decade' | 'quantum_jump';
 export type RoomStatus = 'waiting' | 'playing' | 'round_active' | 'round_trivia_extra' | 'round_result' | 'finished';
 
 export interface RoomState {

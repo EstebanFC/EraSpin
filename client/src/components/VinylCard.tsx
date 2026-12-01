@@ -6,6 +6,7 @@ interface VinylCardProps {
   title?: string;
   artist?: string;
   year?: number;
+  displayYear?: string;
   coverUrl?: string | null;
   isRevealed?: boolean;
   size?: 'normal' | 'compact';
@@ -18,6 +19,7 @@ export const VinylCard: React.FC<VinylCardProps> = ({
   title = '???',
   artist = 'Artista Misterioso',
   year,
+  displayYear,
   coverUrl,
   isRevealed = false,
   size = 'normal',
@@ -105,7 +107,7 @@ export const VinylCard: React.FC<VinylCardProps> = ({
               Año
             </span>
             <span className="bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-sm px-2.5 py-0.5 rounded-md shadow-md tracking-wider">
-              {year || '????'}
+              {displayYear !== undefined ? displayYear : (year || '????')}
             </span>
           </div>
 

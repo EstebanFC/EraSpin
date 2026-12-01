@@ -1,7 +1,10 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
-import { ArrowLeft, Users, Trophy, Sparkles, CheckCircle2, XCircle, RotateCcw, Volume2 } from 'lucide-react';
+import { 
+  ArrowLeft, Users, Trophy, Sparkles, CheckCircle2, XCircle, RotateCcw, Volume2, 
+  Bomb, Swords, ShieldAlert, EyeOff, Heart, Flame, Shield, HelpCircle
+} from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
 import { TimelineTrack } from '../components/TimelineTrack';
@@ -9,18 +12,31 @@ import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { TriviaInstrumentModal } from '../components/TriviaInstrumentModal';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
-import { LocalPlayer, Song, TimelineCard, Genre } from '../types';
+import { GameModeSelector } from '../components/GameModeSelector';
+import { StealCardModal } from '../components/StealCardModal';
+import { LocalPlayer, Song, TimelineCard, Genre, PartyGameMode } from '../types';
 import { getApiUrl } from '../config/api';
 
 interface PassAndPlayScreenProps {
+  initialMode?: PartyGameMode;
   onBackToHome: () => void;
 }
 
 const AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥'];
 
-export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHome }) => {
+const CURSED_DECADES = [
+  { name: 'Años 60s & 70s', start: 1960, end: 1979, badge: '60s-70s 🎸' },
+  { name: 'Años 80s', start: 1980, end: 1989, badge: '80s 🕹️' },
+  { name: 'Años 90s', start: 1990, end: 1999, badge: '90s 📼' },
+  { name: 'Años 2000s', start: 2000, end: 2009, badge: '2000s 💿' },
+  { name: 'Años 2010s', start: 2010, end: 2019, badge: '2010s 📱' },
+  { name: 'Años 2020s+', start: 2020, end: 2030, badge: '2020s+ ⚡' },
+];
+
+export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMode = 'classic', onBackToHome }) => {
   // Game setup state
   const [isSettingUp, setIsSettingUp] = useState(true);
+  const [gameMode, setGameMode] = useState<PartyGameMode>(initialMode);
   const [playerNames, setPlayerNames] = useState<string[]>(['Jugador 1', 'Jugador 2']);
   const [selectedAvatars, setSelectedAvatars] = useState<string[]>(['🎵', '🎸']);
   const [targetCards, setTargetCards] = useState<number>(6); // First to 6 cards wins
@@ -37,6 +53,26 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
   const [songsDeck, setSongsDeck] = useState<Song[]>([]);
   const [currentSongIndex, setCurrentSongIndex] = useState(0);
   const [currentSong, setCurrentSong] = useState<Song | null>(null);
+
+  // Mode Specific States
+  // 1. Bomba de tiempo
+  const [bombSecondsLeft, setBombSecondsLeft] = useState(10);
+  const [bombExploded, setBombExploded] = useState(false);
+
+  // 2. Robo de épocas
+  const [canSteal, setCanSteal] = useState(false);
+  const [isStealModalOpen, setIsStealModalOpen] = useState(false);
+
+  // 3. Década prohibida
+  const [cursedDecade, setCursedDecade] = useState<typeof CURSED_DECADES[0] | null>(null);
+  const [cursedTrapTriggered, setCursedTrapTriggered] = useState(false);
+  const [sabotageSuccess, setSabotageSuccess] = useState<boolean | null>(null);
+
+  // 4. Pistas Cómplices
+  const [coopStep, setCoopStep] = useState<'giver' | 'guesser'>('giver');
+
+  // 5. Salto Cuántico
+  const [isYearsIlluminated, setIsYearsIlluminated] = useState(false);
 
   // Round turn evaluation state
   const [isRevealed, setIsRevealed] = useState(false);
@@ -113,7 +149,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
   const startGame = () => {
     if (songsDeck.length === 0) return;
 
-    // Shuffle deck thoroughly so every single game starts with completely unpredictable songs
+    // Shuffle deck thoroughly
     const activeDeck = [...songsDeck];
     for (let i = activeDeck.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -134,6 +170,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
         name: name.trim() || `Jugador ${i + 1}`,
         avatar: selectedAvatars[i] || '🎵',
         score: 0,
+        lives: 3,
         instruments: [],
         timeline: [
           {
@@ -163,6 +200,18 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     setTurnResult(null);
     setSelectedSlotIndex(null);
     setTriviaExtraTimeLeft(30);
+    setBombExploded(false);
+    setCursedTrapTriggered(false);
+    setSabotageSuccess(null);
+    setBombSecondsLeft(10);
+    setCanSteal(false);
+    setCoopStep('giver');
+
+    // Pick Cursed Decade for this turn if in cursed_decade mode
+    if (gameMode === 'cursed_decade') {
+      const randomDecade = CURSED_DECADES[Math.floor(Math.random() * CURSED_DECADES.length)];
+      setCursedDecade(randomDecade);
+    }
 
     if (currentSong) {
       playSong(currentSong.preview_url || '', currentSong.title, currentSong.artist);
@@ -171,6 +220,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
 
   // Transition to Trivia Extra Time (+30s)
   const handleTransitionToTriviaExtra = () => {
+    if (gameMode === 'bomb') {
+      // In bomb mode, no extra trivia time: it explodes on timeout!
+      handleBombExplode('timeout');
+      return;
+    }
     stop();
     setTurnPhase('trivia_extra');
     setTriviaExtraTimeLeft(30);
@@ -178,10 +232,98 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
 
   // When 30s music ends naturally during 'music' phase, auto-transition to Trivia Extra (+30s)!
   useEffect(() => {
-    if (turnPhase === 'music' && progress >= 100) {
+    if (turnPhase === 'music' && progress >= 100 && gameMode !== 'bomb') {
       handleTransitionToTriviaExtra();
     }
-  }, [turnPhase, progress]);
+  }, [turnPhase, progress, gameMode]);
+
+  // 10s Countdown Timer for Bomba de Tiempo
+  useEffect(() => {
+    if (gameMode !== 'bomb' || turnPhase !== 'music' || isHandoff || isSettingUp || !currentSong) return;
+
+    const interval = setInterval(() => {
+      setBombSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(interval);
+          handleBombExplode('timeout');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [gameMode, turnPhase, isHandoff, isSettingUp, currentSong, players, activePlayerIndex]);
+
+  // Handle Bomb Explosion (Timeout or Wrong Placement in Bomb mode)
+  const handleBombExplode = (reason: 'timeout' | 'wrong_placement') => {
+    stop();
+    setBombExploded(true);
+    setTurnPhase('revealed');
+    setIsRevealed(true);
+
+    const updatedPlayers = [...players];
+    const p = { ...updatedPlayers[activePlayerIndex] };
+    p.lives = Math.max(0, (p.lives ?? 3) - 1);
+    updatedPlayers[activePlayerIndex] = p;
+    setPlayers(updatedPlayers);
+
+    setTurnResult({
+      correct: false,
+      actualYear: currentSong?.release_year || 0,
+      title: currentSong?.title || '',
+      artist: currentSong?.artist || '',
+    });
+
+    // Check survivors
+    const survivors = updatedPlayers.filter((pl) => (pl.lives ?? 0) > 0);
+    if (survivors.length === 1 && updatedPlayers.length > 1) {
+      setTimeout(() => {
+        setWinner(survivors[0]);
+        confetti({ particleCount: 180, spread: 100 });
+      }, 1500);
+    }
+  };
+
+  // Handle Sabotage button in Cursed Decade mode
+  const handleSabotage = () => {
+    if (!currentSong || !cursedDecade || turnPhase === 'revealed') return;
+    stop();
+
+    const year = currentSong.release_year;
+    const isActuallyCursed = year >= cursedDecade.start && year <= cursedDecade.end;
+
+    setTurnPhase('revealed');
+    setIsRevealed(true);
+
+    if (isActuallyCursed) {
+      // Detected the trap correctly!
+      setSabotageSuccess(true);
+      const updated = [...players];
+      const p = updated[activePlayerIndex];
+      p.score += 200;
+      p.instruments = [...(p.instruments || []), '🎷'];
+      setPlayers(updated);
+
+      setTurnResult({
+        correct: true,
+        actualYear: year,
+        title: currentSong.title,
+        artist: currentSong.artist,
+      });
+
+      confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
+    } else {
+      // False alarm! Song was not cursed
+      setSabotageSuccess(false);
+      setTurnResult({
+        correct: false,
+        actualYear: year,
+        title: currentSong.title,
+        artist: currentSong.artist,
+      });
+    }
+  };
 
   // 30s Countdown timer during Trivia Extra Time
   useEffect(() => {
@@ -205,16 +347,34 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
   const handleEvaluateFinal = () => {
     if (!currentSong || turnPhase === 'revealed') return;
     stop();
-    setTurnPhase('revealed');
-    setIsRevealed(true);
 
     const slotIndex = selectedSlotIndex;
     const activePlayer = players[activePlayerIndex];
     const timeline = activePlayer.timeline;
     const year = currentSong.release_year;
 
-    // If no slot was chosen before time ran out, it's a miss
+    // Check if Cursed Decade trap was stepped into
+    if (gameMode === 'cursed_decade' && cursedDecade && (year >= cursedDecade.start && year <= cursedDecade.end)) {
+      setCursedTrapTriggered(true);
+      setTurnPhase('revealed');
+      setIsRevealed(true);
+      setTurnResult({
+        correct: false,
+        actualYear: year,
+        title: currentSong.title,
+        artist: currentSong.artist,
+      });
+      return;
+    }
+
+    // If no slot was chosen before time ran out, it's a miss (or bomb explodes)
     if (slotIndex === null) {
+      if (gameMode === 'bomb') {
+        handleBombExplode('timeout');
+        return;
+      }
+      setTurnPhase('revealed');
+      setIsRevealed(true);
       setTurnResult({
         correct: false,
         actualYear: year,
@@ -233,6 +393,13 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
       if (timeline[slotIndex].year < year) isCorrect = false;
     }
 
+    if (!isCorrect && gameMode === 'bomb') {
+      handleBombExplode('wrong_placement');
+      return;
+    }
+
+    setTurnPhase('revealed');
+    setIsRevealed(true);
     setTurnResult({
       correct: isCorrect,
       actualYear: year,
@@ -241,6 +408,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     });
 
     if (isCorrect) {
+      // In Steal mode, unlock ability to steal a card!
+      if (gameMode === 'steal') {
+        setCanSteal(true);
+      }
+
       confetti({
         particleCount: 60,
         spread: 70,
@@ -282,6 +454,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     p.instruments = [...(p.instruments || []), inst];
     setPlayers(updated);
 
+    // In steal mode, hitting trivia also unlocks steal token!
+    if (gameMode === 'steal') {
+      setCanSteal(true);
+    }
+
     // Trigger visual celebration banner!
     setAwardNotification({
       id: Date.now().toString(),
@@ -296,6 +473,96 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     setTimeout(() => {
       setAwardNotification((curr) => curr?.instrument === inst ? null : curr);
     }, 4500);
+  };
+
+  // Steal Card Action
+  const handleStealCard = (targetPlayerId: string, cardIndex: number) => {
+    const updatedPlayers = [...players];
+    const targetIdx = updatedPlayers.findIndex((p) => p.id === targetPlayerId);
+    if (targetIdx === -1) return;
+
+    const targetPlayer = updatedPlayers[targetIdx];
+    const activePlayer = updatedPlayers[activePlayerIndex];
+
+    // Check if target has an instrument shield!
+    if (targetPlayer.instruments && targetPlayer.instruments.length > 0) {
+      const shieldUsed = targetPlayer.instruments[0];
+      targetPlayer.instruments = targetPlayer.instruments.slice(1);
+      setPlayers(updatedPlayers);
+      setIsStealModalOpen(false);
+      setCanSteal(false);
+
+      setAwardNotification({
+        id: Date.now().toString(),
+        playerName: targetPlayer.name,
+        avatar: targetPlayer.avatar,
+        typeName: '🛡️ ¡Escudo Activado!',
+        instrument: '🛡️',
+        matchedAnswer: `¡Bloqueó el robo de ${activePlayer.name} usando su ${shieldUsed}!`,
+      });
+      return;
+    }
+
+    // Steal successful! Remove from target
+    const [stolenCard] = targetPlayer.timeline.splice(cardIndex, 1);
+    if (!stolenCard) return;
+
+    // Insert into active player's timeline in chronological order
+    let insertIdx = 0;
+    while (
+      insertIdx < activePlayer.timeline.length &&
+      activePlayer.timeline[insertIdx].year <= stolenCard.year
+    ) {
+      insertIdx++;
+    }
+    activePlayer.timeline.splice(insertIdx, 0, stolenCard);
+    activePlayer.score += 100;
+
+    setPlayers(updatedPlayers);
+    setIsStealModalOpen(false);
+    setCanSteal(false);
+
+    setAwardNotification({
+      id: Date.now().toString(),
+      playerName: activePlayer.name,
+      avatar: activePlayer.avatar,
+      typeName: '⚔️ ¡Robo Exitoso!',
+      instrument: '⚔️',
+      matchedAnswer: `¡Le arrebató "${stolenCard.title}" a ${targetPlayer.name}!`,
+    });
+
+    confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+
+    if (activePlayer.timeline.length >= targetCards) {
+      setTimeout(() => {
+        setWinner(activePlayer);
+        confetti({ particleCount: 160, spread: 90 });
+      }, 1200);
+    }
+  };
+
+  // Quantum Jump: Illuminate Years Perk (costs 1 instrument)
+  const handleIlluminateYears = () => {
+    const activePlayer = players[activePlayerIndex];
+    if (!activePlayer.instruments || activePlayer.instruments.length < 1 || isYearsIlluminated) return;
+
+    const updated = [...players];
+    updated[activePlayerIndex].instruments = activePlayer.instruments.slice(1);
+    setPlayers(updated);
+
+    setIsYearsIlluminated(true);
+    setTimeout(() => {
+      setIsYearsIlluminated(false);
+    }, 6000);
+
+    setAwardNotification({
+      id: Date.now().toString(),
+      playerName: activePlayer.name,
+      avatar: activePlayer.avatar,
+      typeName: '💡 ¡Salto Cuántico!',
+      instrument: '✨',
+      matchedAnswer: '¡Años iluminados en el timeline por 6 segundos!',
+    });
   };
 
   const handleUseClue = () => {
@@ -360,21 +627,36 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     setCurrentSongIndex(nextSongIdx);
     setCurrentSong(songsDeck[nextSongIdx]);
 
-    const nextPIdx = (activePlayerIndex + 1) % players.length;
+    let nextPIdx = (activePlayerIndex + 1) % players.length;
+    // In bomb mode, skip eliminated players
+    if (gameMode === 'bomb') {
+      let checks = 0;
+      while ((players[nextPIdx]?.lives ?? 0) <= 0 && checks < players.length) {
+        nextPIdx = (nextPIdx + 1) % players.length;
+        checks++;
+      }
+    }
     setActivePlayerIndex(nextPIdx);
 
     setIsRevealed(false);
     setTurnResult(null);
     setSelectedSlotIndex(null);
+    setBombExploded(false);
+    setCursedTrapTriggered(false);
+    setSabotageSuccess(null);
+    setCanSteal(false);
     setIsHandoff(true);
   };
 
   const activePlayer = players[activePlayerIndex];
+  const partnerPlayer = gameMode === 'coop_partners' && players.length > 1
+    ? players[(activePlayerIndex + 1) % players.length]
+    : null;
 
   // 1. SETUP SCREEN
   if (isSettingUp) {
     return (
-      <MobileContainer className="px-5 py-6 justify-between">
+      <MobileContainer className="px-5 py-6 justify-between overflow-y-auto">
         <header className="flex items-center justify-between pb-3 border-b border-slate-800">
           <button
             onClick={onBackToHome}
@@ -392,10 +674,20 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
         </header>
 
         <div className="flex flex-col gap-4 my-auto overflow-y-auto max-h-[70vh] py-2 no-scrollbar">
-          <div className="text-center">
-            <span className="text-2xl font-black text-slate-100">Configura los Jugadores</span>
-            <p className="text-xs text-slate-400 mt-1">
-              De 2 a 8 participantes que se irán pasando el teléfono
+          {/* Game Mode Selector */}
+          <div className="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl">
+            <GameModeSelector
+              selectedMode={gameMode}
+              onSelectMode={setGameMode}
+            />
+          </div>
+
+          <div className="text-center pt-1">
+            <span className="text-xl font-black text-slate-100">Jugadores</span>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              {gameMode === 'coop_partners' 
+                ? 'Jugarán en parejas alternando pistas y colocación'
+                : 'De 2 a 8 participantes que se irán pasando el teléfono'}
             </p>
           </div>
 
@@ -490,7 +782,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
           )}
 
           {/* Target cards rule */}
-          <div className="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl flex items-center justify-between mt-2">
+          <div className="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl flex items-center justify-between">
             <div>
               <span className="text-xs font-bold text-slate-300 block">Meta para Ganar</span>
               <span className="text-[10px] text-slate-500">Cartas correctas en tu timeline</span>
@@ -516,7 +808,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
         <button
           onClick={startGame}
           disabled={songsDeck.length === 0}
-          className="w-full bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white font-bold py-3.5 rounded-2xl text-sm shadow-xl glow-pink transition-all active:scale-[0.98] disabled:opacity-50"
+          className="w-full bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white font-bold py-3.5 rounded-2xl text-sm shadow-xl glow-pink transition-all active:scale-[0.98] disabled:opacity-50 mt-3"
         >
           {songsDeck.length === 0 ? 'Cargando canciones...' : '¡Comenzar Partida!'}
         </button>
@@ -553,7 +845,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
             {winner.name}
           </h2>
           <p className="text-xs text-slate-400 mt-2">
-            ¡Ha completado {winner.timeline.length} canciones en orden cronológico perfecto!
+            ¡Ha conquistado la partida en el modo {gameMode.replace('_', ' ')}!
           </p>
 
           {/* Winner Timeline Showcase */}
@@ -591,7 +883,9 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
     return (
       <MobileContainer className="px-5 py-6 justify-between items-center text-center">
         <div className="w-full flex items-center justify-between text-xs text-slate-400">
-          <span>Ronda Activa</span>
+          <span className="font-mono uppercase font-bold text-pink-400">
+            Modo: {gameMode === 'bomb' ? '💣 Bomba' : gameMode === 'steal' ? '⚔️ Robo' : gameMode === 'cursed_decade' ? '🎯 Década Prohibida' : gameMode === 'coop_partners' ? '🎪 Parejas' : gameMode === 'quantum_jump' ? '⏳ Salto Cuántico' : '💿 Clásico'}
+          </span>
           <button onClick={onBackToHome} className="hover:text-red-400">
             Terminar
           </button>
@@ -602,19 +896,52 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
             initial={{ scale: 0.8 }}
             animate={{ scale: [1, 1.05, 1] }}
             transition={{ repeat: Infinity, duration: 2 }}
-            className="w-28 h-28 rounded-full bg-gradient-to-tr from-pink-600 to-purple-600 flex items-center justify-center text-5xl shadow-2xl glow-pink mb-4"
+            className={`w-28 h-28 rounded-full flex items-center justify-center text-5xl shadow-2xl mb-4 ${
+              gameMode === 'bomb' 
+                ? 'bg-gradient-to-tr from-amber-500 via-rose-600 to-red-600 glow-pink' 
+                : 'bg-gradient-to-tr from-pink-600 to-purple-600 glow-pink'
+            }`}
           >
             {activePlayer.avatar}
           </motion.div>
 
           <span className="text-xs uppercase font-bold tracking-widest text-pink-400">
-            ¡Es el turno de!
+            {gameMode === 'coop_partners' ? '¡Equipo en Turno!' : '¡Es el turno de!'}
           </span>
           <h2 className="text-3xl font-black text-slate-100 mt-1">
             {activePlayer.name}
           </h2>
-          <p className="text-xs text-slate-400 mt-2 max-w-[260px]">
-            Pásale el celular sin que los demás vean la pantalla para comenzar su turno.
+
+          {gameMode === 'bomb' && (
+            <div className="flex items-center gap-1.5 mt-2 bg-red-950/60 border border-red-500/40 px-3 py-1 rounded-full text-red-300 font-bold text-xs">
+              <span>Vidas:</span>
+              {Array.from({ length: 3 }).map((_, i) => (
+                <Heart
+                  key={i}
+                  className={`w-4 h-4 ${
+                    i < (activePlayer.lives ?? 3)
+                      ? 'text-red-500 fill-red-500'
+                      : 'text-slate-600'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+
+          {gameMode === 'coop_partners' && partnerPlayer && (
+            <div className="mt-3 px-3.5 py-2 rounded-2xl bg-slate-900 border border-emerald-500/40 text-xs text-slate-300 text-left space-y-1">
+              <div>👂 <strong>Cómplice (Oyente):</strong> {activePlayer.name}</div>
+              <div>🎯 <strong>Colocador:</strong> {partnerPlayer.name}</div>
+              <p className="text-[10px] text-slate-400 italic">
+                El cómplice escuchará la canción y dará pistas a su compañero.
+              </p>
+            </div>
+          )}
+
+          <p className="text-xs text-slate-400 mt-3 max-w-[280px]">
+            {gameMode === 'bomb'
+              ? '¡Cuidado! Solo tendrás 10 segundos para ubicar la canción antes de que la bomba explote.'
+              : 'Pásale el celular sin que los demás vean la pantalla para comenzar su turno.'}
           </p>
 
           <div className="mt-4 px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] text-slate-300">
@@ -624,10 +951,14 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
 
         <button
           onClick={startTurn}
-          className="w-full bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white font-bold py-3.5 rounded-2xl text-sm shadow-xl glow-pink transition-all active:scale-[0.98] flex items-center justify-center gap-2"
+          className={`w-full py-3.5 rounded-2xl text-sm font-bold shadow-xl transition-all active:scale-[0.98] flex items-center justify-center gap-2 text-white ${
+            gameMode === 'bomb'
+              ? 'bg-gradient-to-r from-red-600 to-amber-600 glow-pink'
+              : 'bg-gradient-to-r from-pink-600 to-purple-600 glow-pink hover:from-pink-500 hover:to-purple-500'
+          }`}
         >
-          <Volume2 className="w-4 h-4" />
-          ¡Tengo el teléfono, jugar!
+          {gameMode === 'bomb' ? <Bomb className="w-5 h-5 animate-bounce" /> : <Volume2 className="w-4 h-4" />}
+          {gameMode === 'bomb' ? '¡Iniciar Speedrun (10s)!' : '¡Tengo el teléfono, jugar!'}
         </button>
       </MobileContainer>
     );
@@ -641,31 +972,153 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
         <div className="flex items-center gap-2">
           <span className="text-xl">{activePlayer?.avatar}</span>
           <div>
-            <h3 className="font-bold text-xs text-slate-100 leading-none">
-              {activePlayer?.name}
-            </h3>
+            <div className="flex items-center gap-1.5">
+              <h3 className="font-bold text-xs text-slate-100 leading-none">
+                {activePlayer?.name}
+              </h3>
+              {gameMode === 'bomb' && (
+                <div className="flex items-center gap-0.5">
+                  {Array.from({ length: 3 }).map((_, i) => (
+                    <Heart
+                      key={i}
+                      className={`w-3 h-3 ${
+                        i < (activePlayer?.lives ?? 3)
+                          ? 'text-red-500 fill-red-500'
+                          : 'text-slate-600'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
             <span className="text-[10px] text-pink-400 font-medium">
               Meta: {activePlayer?.timeline.length}/{targetCards} cartas
             </span>
           </div>
         </div>
 
-        {/* Score and turn counter */}
+        {/* Mode & Score */}
         <div className="flex items-center gap-2">
+          {gameMode === 'steal' && canSteal && (
+            <button
+              onClick={() => setIsStealModalOpen(true)}
+              className="text-[10px] font-bold bg-cyan-600 text-slate-950 px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md glow-cyan animate-pulse"
+            >
+              <Swords className="w-3 h-3" />
+              <span>¡Robar Carta!</span>
+            </button>
+          )}
+
+          {gameMode === 'quantum_jump' && (
+            <button
+              onClick={handleIlluminateYears}
+              disabled={(activePlayer?.instruments.length ?? 0) < 1 || isYearsIlluminated}
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border transition-all ${
+                isYearsIlluminated
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 glow-amber'
+                  : (activePlayer?.instruments.length ?? 0) >= 1
+                  ? 'bg-purple-950 text-purple-300 border-purple-500 hover:bg-purple-900 cursor-pointer'
+                  : 'bg-slate-900 text-slate-600 border-slate-800 opacity-60'
+              }`}
+              title="Gasta 1 instrumento para ver los años por 6 segundos"
+            >
+              <span>💡</span>
+              <span>{isYearsIlluminated ? '¡Iluminado!' : 'Iluminar (1 🎷)'}</span>
+            </button>
+          )}
+
           <span className="text-[11px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded-full border border-slate-800">
             Pts: {activePlayer?.score}
           </span>
         </div>
       </header>
 
+      {/* Special Mode Banners */}
+      {/* 1. Bomba de tiempo ticker */}
+      {gameMode === 'bomb' && turnPhase === 'music' && (
+        <div className="w-full px-1 my-1">
+          <div className="w-full py-1.5 px-3 rounded-2xl bg-gradient-to-r from-red-950/90 via-amber-950/80 to-red-950/90 border border-red-500/60 shadow-lg glow-pink flex items-center justify-between animate-pulse">
+            <div className="flex items-center gap-2">
+              <Bomb className="w-4 h-4 text-red-400 animate-spin-slow" />
+              <span className="text-xs font-black text-red-200 uppercase tracking-wider">
+                ¡Bomba de Tiempo!
+              </span>
+            </div>
+            <div className="px-2.5 py-0.5 rounded-xl bg-red-900/80 border border-red-400 font-mono font-black text-red-200 text-sm">
+              {bombSecondsLeft}s
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Cursed Decade banner & Sabotage button */}
+      {gameMode === 'cursed_decade' && cursedDecade && (
+        <div className="w-full px-1 my-1">
+          <div className="w-full py-1.5 px-3 rounded-2xl bg-gradient-to-r from-purple-950/90 via-rose-950/80 to-purple-950/90 border border-purple-500/60 shadow-lg flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-rose-400" />
+              <div>
+                <span className="text-[10px] text-purple-300 font-bold block uppercase leading-none">
+                  Década Maldita:
+                </span>
+                <span className="text-xs font-black text-rose-300">
+                  {cursedDecade.name} ({cursedDecade.badge})
+                </span>
+              </div>
+            </div>
+            {turnPhase === 'music' && (
+              <button
+                onClick={handleSabotage}
+                className="px-2.5 py-1 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-[10px] uppercase shadow-md active:scale-95 transition-transform flex items-center gap-1"
+              >
+                <span>🚨</span>
+                <span>¡Sabotaje!</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Co-op Partners Step Indicator */}
+      {gameMode === 'coop_partners' && partnerPlayer && (
+        <div className="w-full px-1 my-1">
+          <div className="w-full py-1.5 px-3 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 text-[11px] text-emerald-200 flex items-center justify-between">
+            {coopStep === 'giver' ? (
+              <>
+                <div className="flex items-center gap-1.5">
+                  <span>👂</span>
+                  <span><strong>{activePlayer?.name}:</strong> Tararea o da pistas</span>
+                </div>
+                {turnPhase === 'music' && (
+                  <button
+                    onClick={() => {
+                      stop();
+                      setCoopStep('guesser');
+                    }}
+                    className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-[10px]"
+                  >
+                    Pasar al Colocador 👉
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <span>🎯</span>
+                <span><strong>{partnerPlayer.name}:</strong> Ubica la carta con las pistas</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Audio progress bar or Extra Trivia Countdown */}
       <div className="w-full px-1 my-1">
         {turnPhase === 'music' ? (
           <AudioBar
             isPlaying={isPlaying}
-            progress={progress}
+            progress={gameMode === 'bomb' ? ((10 - bombSecondsLeft) / 10) * 100 : progress}
             currentTime={currentTime}
-            duration={30}
+            duration={gameMode === 'bomb' ? 10 : 30}
             onTogglePlay={toggle}
             showPlayButton={true}
           />
@@ -709,6 +1162,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
           title={currentSong?.title}
           artist={currentSong?.artist}
           year={currentSong?.release_year}
+          displayYear={gameMode === 'quantum_jump' && turnPhase !== 'revealed' ? '???' : undefined}
           coverUrl={currentSong?.cover_url}
           isRevealed={turnPhase === 'revealed'}
         />
@@ -720,23 +1174,45 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ opacity: 0 }}
-              className={`mt-2 px-3 py-1.5 rounded-xl border flex items-center gap-2 text-xs font-bold shadow-lg ${
-                turnResult.correct
+              className={`mt-2 px-3 py-1.5 rounded-xl border flex flex-col items-center gap-1 text-xs font-bold shadow-lg text-center ${
+                sabotageSuccess === true || (turnResult.correct && !cursedTrapTriggered && !bombExploded)
                   ? 'bg-emerald-950/80 border-emerald-500 text-emerald-300'
                   : 'bg-rose-950/80 border-rose-500 text-rose-300'
               }`}
             >
-              {turnResult.correct ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>¡Acertaste! Se agrega a tu timeline</span>
-                </>
-              ) : (
-                <>
-                  <XCircle className="w-4 h-4 text-rose-400" />
-                  <span>¡Fallaste! Era de {turnResult.actualYear}</span>
-                </>
-              )}
+              <div className="flex items-center gap-1.5">
+                {bombExploded ? (
+                  <>
+                    <Bomb className="w-4 h-4 text-rose-400" />
+                    <span>¡BOOM! La bomba explotó. Pierdes 1 vida.</span>
+                  </>
+                ) : cursedTrapTriggered ? (
+                  <>
+                    <ShieldAlert className="w-4 h-4 text-rose-400" />
+                    <span>¡Caíste en la trampa! Era de la Década Prohibida ({cursedDecade?.name}).</span>
+                  </>
+                ) : sabotageSuccess === true ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>¡Sabotaje Exitoso! Detectaste la trampa (+200 pts y 1 instrumento).</span>
+                  </>
+                ) : sabotageSuccess === false ? (
+                  <>
+                    <XCircle className="w-4 h-4 text-rose-400" />
+                    <span>¡Falsa alarma! Era de {turnResult.actualYear}, no de la Década Prohibida.</span>
+                  </>
+                ) : turnResult.correct ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>¡Acertaste! Se agrega a tu timeline ({turnResult.actualYear})</span>
+                  </>
+                ) : (
+                  <>
+                    <XCircle className="w-4 h-4 text-rose-400" />
+                    <span>¡Fallaste! Era de {turnResult.actualYear}</span>
+                  </>
+                )}
+              </div>
             </motion.div>
           )}
         </AnimatePresence>
@@ -748,11 +1224,24 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
         onDismiss={() => setAwardNotification(null)}
       />
 
+      {/* Steal Card Modal (Robo de Épocas) */}
+      {activePlayer && (
+        <StealCardModal
+          isOpen={isStealModalOpen}
+          onClose={() => setIsStealModalOpen(false)}
+          activePlayer={activePlayer}
+          rivals={players.filter((p) => p.id !== activePlayer.id)}
+          onStealCard={handleStealCard}
+        />
+      )}
+
       {/* Bottom: Timeline Track */}
       <div className="w-full bg-slate-900/80 border-t border-slate-800/80 rounded-t-3xl pt-2 pb-2 backdrop-blur-md">
         <TimelineTrack
           timeline={activePlayer?.timeline || []}
           selectedIndex={selectedSlotIndex}
+          hideYears={gameMode === 'quantum_jump' && !isYearsIlluminated}
+          revealedCardIds={isYearsIlluminated ? (activePlayer?.timeline.map((c) => c.song_id) || []) : undefined}
           onSelectSlot={(idx) => {
             if (turnPhase === 'music') {
               setSelectedSlotIndex(idx);
@@ -775,7 +1264,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
                 className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>✓ Corroborar Posición Ahora (o espera a que termine la canción)</span>
+                <span>✓ Corroborar Posición Ahora</span>
               </button>
             )
           ) : turnPhase === 'trivia_extra' ? (
@@ -787,13 +1276,24 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
               <CheckCircle2 className="w-4 h-4" />
             </button>
           ) : (
-            <button
-              onClick={nextTurn}
-              className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-500 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
-            >
-              <span>Siguiente Turno</span>
-              <RotateCcw className="w-4 h-4" />
-            </button>
+            <div className="flex gap-2">
+              {gameMode === 'steal' && canSteal && (
+                <button
+                  onClick={() => setIsStealModalOpen(true)}
+                  className="flex-1 py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-1.5 transition-all uppercase tracking-wider"
+                >
+                  <Swords className="w-4 h-4" />
+                  <span>⚔️ Robar Carta</span>
+                </button>
+              )}
+              <button
+                onClick={nextTurn}
+                className="flex-1 py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-500 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+              >
+                <span>Siguiente Turno</span>
+                <RotateCcw className="w-4 h-4" />
+              </button>
+            </div>
           )}
         </div>
       </div>

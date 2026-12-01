@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Users, Wifi, Trophy, HelpCircle, ChevronRight, Play, Tv } from 'lucide-react';
+import { Disc3, Users, Wifi, Trophy, HelpCircle, ChevronRight, Play, Tv, Bomb, Swords, ShieldAlert, Sparkles, EyeOff } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
+import { PartyGameMode } from '../types';
 
 interface HomeScreenProps {
-  onSelectPassAndPlay: () => void;
+  onSelectPassAndPlay: (mode?: PartyGameMode) => void;
   onSelectHostRoom: () => void;
   onSelectJoinRoom: (code?: string) => void;
   onSelectTvMode?: () => void;
@@ -104,26 +105,52 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Game Mode Selection */}
       <div className="relative z-10 flex flex-col gap-3 w-full">
         {/* Pass & Play Mode */}
-        <button
-          onClick={onSelectPassAndPlay}
-          className="w-full bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-xl glow-pink transition-all active:scale-[0.98]"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center">
-              <Users className="w-5 h-5 text-white" />
-            </div>
-            <div className="text-left">
-              <div className="font-bold text-sm tracking-wide flex items-center gap-1.5">
-                Pass & Play
-                <span className="bg-white/20 text-[10px] px-1.5 py-0.5 rounded-full uppercase">1 Celular</span>
+        <div className="flex flex-col gap-2">
+          <button
+            onClick={() => onSelectPassAndPlay('classic')}
+            className="w-full bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white p-3.5 rounded-2xl flex items-center justify-between shadow-xl glow-pink transition-all active:scale-[0.98]"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center">
+                <Users className="w-5 h-5 text-white" />
               </div>
-              <div className="text-[11px] text-pink-100">
-                2 a 8 amigos pasándose el dispositivo
+              <div className="text-left">
+                <div className="font-bold text-sm tracking-wide flex items-center gap-1.5">
+                  Pass & Play
+                  <span className="bg-white/20 text-[10px] px-1.5 py-0.5 rounded-full uppercase">1 Celular</span>
+                </div>
+                <div className="text-[11px] text-pink-100">
+                  2 a 8 amigos pasándose el dispositivo
+                </div>
               </div>
             </div>
+            <ChevronRight className="w-5 h-5 text-white/70" />
+          </button>
+
+          {/* Quick Party Mode Launchers */}
+          <div className="grid grid-cols-5 gap-1.5 px-0.5">
+            {[
+              { id: 'bomb' as PartyGameMode, icon: Bomb, label: 'Bomba', color: 'text-amber-400 bg-amber-500/20 border-amber-500/40' },
+              { id: 'steal' as PartyGameMode, icon: Swords, label: 'Robo', color: 'text-cyan-400 bg-cyan-500/20 border-cyan-500/40' },
+              { id: 'cursed_decade' as PartyGameMode, icon: ShieldAlert, label: 'Trampa', color: 'text-rose-400 bg-rose-500/20 border-rose-500/40' },
+              { id: 'coop_partners' as PartyGameMode, icon: Sparkles, label: 'Parejas', color: 'text-emerald-400 bg-emerald-500/20 border-emerald-500/40' },
+              { id: 'quantum_jump' as PartyGameMode, icon: EyeOff, label: 'Ciego', color: 'text-indigo-400 bg-indigo-500/20 border-indigo-500/40' },
+            ].map((m) => {
+              const Icon = m.icon;
+              return (
+                <button
+                  key={m.id}
+                  onClick={() => onSelectPassAndPlay(m.id)}
+                  className={`py-2 px-1 rounded-xl border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${m.color}`}
+                  title={`Jugar directo en modo ${m.label}`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="text-[9px] font-bold leading-none">{m.label}</span>
+                </button>
+              );
+            })}
           </div>
-          <ChevronRight className="w-5 h-5 text-white/70" />
-        </button>
+        </div>
 
         {/* Royal Rumble Online Mode */}
         <div className="w-full bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex flex-col gap-3 shadow-xl backdrop-blur-md">

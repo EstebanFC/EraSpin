@@ -8,6 +8,8 @@ interface TimelineTrackProps {
   selectedIndex: number | null;
   onSelectSlot: (index: number) => void;
   disabled?: boolean;
+  hideYears?: boolean;
+  revealedCardIds?: number[];
 }
 
 export const TimelineTrack: React.FC<TimelineTrackProps> = ({
@@ -15,6 +17,8 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
   selectedIndex,
   onSelectSlot,
   disabled = false,
+  hideYears = false,
+  revealedCardIds = [],
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -96,7 +100,9 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
                   <Plus className="w-4 h-4 font-black" />
                 </div>
                 <span className="text-[9px] font-bold text-cyan-200 mt-2 uppercase tracking-tighter text-center leading-tight line-clamp-2 px-0.5">
-                  {idx === 0 ? `Antes ${card.year}` : `${timeline[idx - 1].year} ↔ ${card.year}`}
+                  {hideYears
+                    ? (idx === 0 ? 'Al Inicio' : `Entre ${idx} y ${idx + 1}`)
+                    : (idx === 0 ? `Antes ${card.year}` : `${timeline[idx - 1].year} ↔ ${card.year}`)}
                 </span>
               </button>
 
@@ -107,6 +113,7 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
                   title={card.title}
                   artist={card.artist}
                   year={card.year}
+                  displayYear={hideYears && !revealedCardIds.includes(card.song_id) ? '???' : undefined}
                   coverUrl={card.cover_url}
                   isRevealed={true}
                 />
@@ -127,7 +134,7 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
                 ? 'w-24 border-2 border-cyan-400 bg-cyan-950/70 glow-cyan ring-2 ring-cyan-400 scale-105'
                 : 'w-12 border-2 border-dashed border-cyan-500/30 bg-slate-900/40 hover:border-cyan-400 hover:w-20 hover:bg-cyan-950/30 active:scale-95'
             }`}
-            title={`Después de ${timeline[timeline.length - 1].year}`}
+            title={hideYears ? 'Al Final' : `Después de ${timeline[timeline.length - 1].year}`}
           >
             <div className={`rounded-full flex items-center justify-center transition-all ${
               selectedIndex === timeline.length ? 'w-8 h-8 bg-cyan-400 text-slate-950' : 'w-6 h-6 bg-cyan-500/20 text-cyan-400'
@@ -135,7 +142,7 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
               <Plus className="w-4 h-4 font-black" />
             </div>
             <span className="text-[9px] font-bold text-cyan-200 mt-2 uppercase tracking-tighter text-center leading-tight line-clamp-2 px-0.5">
-              {`Después ${timeline[timeline.length - 1].year}`}
+              {hideYears ? 'Al Final' : `Después ${timeline[timeline.length - 1].year}`}
             </span>
           </button>
         )}

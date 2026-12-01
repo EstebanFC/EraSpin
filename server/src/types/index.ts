@@ -35,7 +35,15 @@ export interface Player {
 }
 
 export type GameMode = 'pass_and_play' | 'royal_rumble';
-export type RumbleVariant = 'survival' | 'race';
+export type PartyGameMode = 
+  | 'classic'
+  | 'bomb'
+  | 'steal'
+  | 'cursed_decade'
+  | 'coop_partners'
+  | 'quantum_jump';
+
+export type RumbleVariant = 'survival' | 'race' | 'bomb' | 'cursed_decade' | 'quantum_jump';
 export type RoomStatus = 'waiting' | 'playing' | 'round_active' | 'round_trivia_extra' | 'round_result' | 'finished';
 
 export interface RoomState {
