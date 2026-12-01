@@ -635,7 +635,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
 
   // 4. ACTIVE GAMEPLAY SCREEN
   return (
-    <MobileContainer className="justify-between px-3 py-3 overflow-hidden">
+    <MobileContainer className="justify-between px-3 pt-3 pb-8 overflow-y-auto">
       {/* Top Status Bar */}
       <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80">
         <div className="flex items-center gap-2">
@@ -771,10 +771,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
               </div>
             ) : (
               <button
-                onClick={handleTransitionToTriviaExtra}
-                className="w-full py-3 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+                onClick={handleEvaluateFinal}
+                className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
               >
-                <span>✓ Confirmar Posición Ahora (o espera los 30s)</span>
+                <CheckCircle2 className="w-4 h-4" />
+                <span>✓ Corroborar Posición Ahora (o espera a que termine la canción)</span>
               </button>
             )
           ) : turnPhase === 'trivia_extra' ? (
@@ -782,7 +783,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ onBackToHo
               onClick={handleEvaluateFinal}
               className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-amber-500 via-pink-600 to-purple-600 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
             >
-              <span>Terminé de Adivinar • Revelar Resultado Ahora</span>
+              <span>Terminar Trivia y Revelar Resultado Ahora</span>
               <CheckCircle2 className="w-4 h-4" />
             </button>
           ) : (

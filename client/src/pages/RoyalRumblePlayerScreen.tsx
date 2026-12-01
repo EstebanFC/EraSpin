@@ -403,7 +403,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   const isRoundActive = !isRoundResult && (room?.status === 'round_active' || (room?.status === 'playing' && roundTimeLeft < 25));
 
   return (
-    <MobileContainer className="justify-between px-3 py-3 overflow-hidden">
+    <MobileContainer className="justify-between px-3 pt-3 pb-8 overflow-y-auto">
       {/* Real-time Instrument Celebration Announcement */}
       <TriviaAnnouncementBanner
         notification={awardNotification}
@@ -531,7 +531,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           )}
 
           {/* Trivia Input Accordion */}
-          {triviaOpen && (
+          {triviaOpen && !isRoundResult && (
             <div className="w-full bg-slate-900/95 border border-amber-500/40 rounded-2xl p-3 shadow-xl flex flex-col gap-2.5">
               <div className="flex items-center justify-between text-[11px] font-bold text-amber-300 pb-1 border-b border-slate-800">
                 <span className="flex items-center gap-1">

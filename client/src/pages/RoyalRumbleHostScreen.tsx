@@ -466,7 +466,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   };
 
   return (
-    <MobileContainer className="justify-between px-3 py-3 overflow-hidden">
+    <MobileContainer className="justify-between px-3 pt-3 pb-8 overflow-y-auto">
       {/* Live Instrument Announcement Banner */}
       <TriviaAnnouncementBanner
         notification={awardNotification}

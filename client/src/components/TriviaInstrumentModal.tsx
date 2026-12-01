@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import { Sparkles, Music2, Wand2, Lightbulb, Check, AlertCircle, User, Disc, Trophy } from 'lucide-react';
@@ -42,12 +42,22 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
 
   const [activeHint, setActiveHint] = useState<string | null>(null);
 
+  // Reset trivia fields whenever song changes
+  useEffect(() => {
+    setGuessTitle('');
+    setGuessArtist('');
+    setHasGuessedTitle(false);
+    setHasGuessedArtist(false);
+    setFeedback(null);
+    setActiveHint(null);
+  }, [currentSong?.id]);
+
   const canUsePerk = instruments.length >= 3;
 
   // Check Title individually (95% threshold)
   const handleCheckTitle = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentSong || hasGuessedTitle || !guessTitle.trim()) return;
+    if (!currentSong || disabled || hasGuessedTitle || !guessTitle.trim()) return;
 
     const res = isFuzzyMatch(guessTitle, currentSong.title, 0.95);
     if (res.isMatch) {
@@ -74,7 +84,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
   // Check Artist individually (95% threshold)
   const handleCheckArtist = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentSong || hasGuessedArtist || !guessArtist.trim()) return;
+    if (!currentSong || disabled || hasGuessedArtist || !guessArtist.trim()) return;
 
     const res = isFuzzyMatch(guessArtist, currentSong.artist, 0.95);
     if (res.isMatch) {
@@ -148,15 +158,18 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
         {/* Trivia Button */}
         <button
           type="button"
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => !disabled && setIsOpen(!isOpen)}
+          disabled={disabled}
           className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold transition-all flex items-center gap-1.5 ${
-            isOpen
+            disabled
+              ? 'bg-slate-800/40 border-slate-700/40 text-slate-500 cursor-not-allowed'
+              : isOpen
               ? 'bg-amber-500/30 border-amber-400 text-amber-200'
               : 'bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border-amber-500/40 text-amber-300 hover:bg-amber-500/30 active:scale-95'
           }`}
         >
           <Music2 className="w-3.5 h-3.5 text-amber-400" />
-          {isOpen ? 'Ocultar Trivia' : '¿Te la sabes? (+1 🎸)'}
+          {disabled ? '🔒 Trivia Cerrada' : isOpen ? 'Ocultar Trivia' : '¿Te la sabes? (+1 🎸)'}
         </button>
       </div>
 
@@ -184,7 +197,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
       </AnimatePresence>
 
       {/* 3-Instrument Perks Bar */}
-      {canUsePerk && (
+      {canUsePerk && !disabled && (
         <motion.div
           initial={{ scale: 0.95, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
@@ -223,7 +236,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
 
       {/* Trivia Input Modal / Accordion */}
       <AnimatePresence>
-        {isOpen && (
+        {isOpen && !disabled && (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
@@ -277,7 +290,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    disabled={hasGuessedTitle}
+                    disabled={disabled || hasGuessedTitle}
                     placeholder="Escribe el nombre de la canción..."
                     value={guessTitle}
                     onChange={(e) => setGuessTitle(e.target.value)}
@@ -285,7 +298,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
                   />
                   <button
                     type="submit"
-                    disabled={hasGuessedTitle || !guessTitle.trim()}
+                    disabled={disabled || hasGuessedTitle || !guessTitle.trim()}
                     className="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/60 text-cyan-200 disabled:opacity-40 transition-all active:scale-95 whitespace-nowrap"
                   >
                     {hasGuessedTitle ? 'Listo' : 'Adivinar'}
@@ -309,7 +322,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    disabled={hasGuessedArtist}
+                    disabled={disabled || hasGuessedArtist}
                     placeholder="Escribe el nombre del artista..."
                     value={guessArtist}
                     onChange={(e) => setGuessArtist(e.target.value)}
@@ -317,7 +330,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
                   />
                   <button
                     type="submit"
-                    disabled={hasGuessedArtist || !guessArtist.trim()}
+                    disabled={disabled || hasGuessedArtist || !guessArtist.trim()}
                     className="px-3 py-2 rounded-xl text-xs font-bold bg-pink-600/30 hover:bg-pink-600/50 border border-pink-500/60 text-pink-200 disabled:opacity-40 transition-all active:scale-95 whitespace-nowrap"
                   >
                     {hasGuessedArtist ? 'Listo' : 'Adivinar'}
