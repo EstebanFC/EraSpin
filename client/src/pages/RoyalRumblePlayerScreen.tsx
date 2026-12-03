@@ -58,8 +58,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   const [triviaOpen, setTriviaOpen] = useState(true);
   const [guessTitle, setGuessTitle] = useState('');
   const [guessArtist, setGuessArtist] = useState('');
-  const [hasGuessedTitle, setHasGuessedTitle] = useState(false);
-  const [hasGuessedArtist, setHasGuessedArtist] = useState(false);
+  const [hasWonInstrument, setHasWonInstrument] = useState(false);
   const [triviaMsg, setTriviaMsg] = useState<{ success: boolean; text: string } | null>(null);
   const [activeHint, setActiveHint] = useState<string | null>(null);
   const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
@@ -125,8 +124,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       setTriviaMsg(null);
       setGuessTitle('');
       setGuessArtist('');
-      setHasGuessedTitle(false);
-      setHasGuessedArtist(false);
+      setHasWonInstrument(false);
       setActiveHint(null);
     });
 
@@ -135,19 +133,20 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     });
 
     socket.on('instrument_awarded', (payload: any) => {
+      const notifId = payload.id || `${Date.now()}_${payload.playerName}_${Math.random()}`;
       setAwardNotification({
-        id: `${Date.now()}_${payload.playerName}`,
+        id: notifId,
         playerName: payload.playerName,
         avatar: payload.avatar,
         typeName: payload.typeName,
         instrument: payload.instrument,
         matchedAnswer: payload.matchedAnswer,
       });
-      confetti({ particleCount: 40, spread: 60, origin: { y: 0.2 } });
+      confetti({ particleCount: 45, spread: 65, origin: { y: 0.2 } });
 
       setTimeout(() => {
-        setAwardNotification((curr) => curr?.id.includes(payload.playerName) ? null : curr);
-      }, 4500);
+        setAwardNotification((curr) => (curr?.id === notifId ? null : curr));
+      }, 5000);
     });
 
     socket.on('round_evaluated', (payload: any) => {
@@ -236,34 +235,30 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     }
   }, [socket, room?.status, hasLockedIn, selectedSlotIndex, isEliminated]);
 
-  // Check Title individually (95% threshold)
-  const handleGuessTitle = (e: React.FormEvent) => {
+  // Check BOTH Title AND Artist together (95% each — ALL OR NOTHING for 1 instrument!)
+  const handleGuessBoth = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!socket || !room || hasGuessedTitle || !guessTitle.trim()) return;
+    if (!socket || !room || hasWonInstrument) return;
+    if (!guessTitle.trim() || !guessArtist.trim()) {
+      setTriviaMsg({
+        success: false,
+        text: 'Debes escribir tanto el nombre de la canción como el del artista (los 2 o nada).',
+      });
+      return;
+    }
 
-    socket.emit('guess_trivia', { code: room.code, type: 'title', guess: guessTitle.trim() }, (res: any) => {
-      if (res.matched) {
-        setHasGuessedTitle(true);
-        setTriviaMsg({ success: true, text: res.message });
-      } else {
-        setTriviaMsg({ success: false, text: res.message });
+    socket.emit(
+      'guess_trivia',
+      { code: room.code, title: guessTitle.trim(), artist: guessArtist.trim() },
+      (res: any) => {
+        if (res.matched) {
+          setHasWonInstrument(true);
+          setTriviaMsg({ success: true, text: res.message });
+        } else {
+          setTriviaMsg({ success: false, text: res.message || res.error || 'No coincide' });
+        }
       }
-    });
-  };
-
-  // Check Artist individually (95% threshold)
-  const handleGuessArtist = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!socket || !room || hasGuessedArtist || !guessArtist.trim()) return;
-
-    socket.emit('guess_trivia', { code: room.code, type: 'artist', guess: guessArtist.trim() }, (res: any) => {
-      if (res.matched) {
-        setHasGuessedArtist(true);
-        setTriviaMsg({ success: true, text: res.message });
-      } else {
-        setTriviaMsg({ success: false, text: res.message });
-      }
-    });
+    );
   };
 
   const handleUseClue = () => {
@@ -471,7 +466,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     : [];
 
   return (
-    <MobileContainer className="justify-between px-3 pt-3 pb-8 overflow-y-auto">
+    <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
       {/* Real-time Instrument Celebration Announcement */}
       <TriviaAnnouncementBanner
         notification={awardNotification}
@@ -715,14 +710,14 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
 
           {/* Trivia Input Accordion */}
           {triviaOpen && !isRoundResult && (
-            <div className="w-full bg-slate-900/95 border border-amber-500/40 rounded-2xl p-3 shadow-xl flex flex-col gap-2.5">
+            <div className="w-full bg-slate-900/95 border border-amber-500/40 rounded-2xl p-3 shadow-xl flex flex-col gap-2">
               <div className="flex items-center justify-between text-[11px] font-bold text-amber-300 pb-1 border-b border-slate-800">
                 <span className="flex items-center gap-1">
                   <Music2 className="w-3.5 h-3.5" />
-                  Adivina Canción o Artista (95% individual)
+                  Adivina Canción + Artista (95% c/u)
                 </span>
                 <span className="text-[9px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-mono font-bold">
-                  +1 🎸 cada acierto
+                  +1 🎸 (los 2 o nada)
                 </span>
               </div>
 
@@ -737,58 +732,39 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
                 </div>
               )}
 
-              {/* Form 1: Canción */}
-              <form onSubmit={handleGuessTitle} className="flex flex-col gap-1">
-                <div className="flex items-center justify-between text-[10px] font-bold text-slate-300">
-                  <span>🎵 Nombre de la Canción</span>
-                  {hasGuessedTitle && (
-                    <span className="text-emerald-400 font-bold">¡Acierto! (+1 🎸)</span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
+              {/* Combined Form: Title AND Artist together */}
+              <form onSubmit={handleGuessBoth} className="flex flex-col gap-1.5">
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px] font-bold text-slate-300">🎵 Nombre de la Canción</span>
                   <input
                     type="text"
-                    disabled={hasGuessedTitle}
+                    disabled={hasWonInstrument}
                     placeholder="Título de la canción..."
                     value={guessTitle}
                     onChange={(e) => setGuessTitle(e.target.value)}
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
                   />
-                  <button
-                    type="submit"
-                    disabled={hasGuessedTitle || !guessTitle.trim()}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/60 text-cyan-200 disabled:opacity-40 transition-all active:scale-95 whitespace-nowrap"
-                  >
-                    {hasGuessedTitle ? 'Listo' : 'Adivinar'}
-                  </button>
                 </div>
-              </form>
 
-              {/* Form 2: Artista */}
-              <form onSubmit={handleGuessArtist} className="flex flex-col gap-1 pt-1 border-t border-slate-800/80">
-                <div className="flex items-center justify-between text-[10px] font-bold text-slate-300">
-                  <span>🎤 Nombre del Artista / Banda</span>
-                  {hasGuessedArtist && (
-                    <span className="text-emerald-400 font-bold">¡Acierto! (+1 🎸)</span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-col gap-1">
+                  <span className="text-[10px] font-bold text-slate-300">🎤 Nombre del Artista / Banda</span>
                   <input
                     type="text"
-                    disabled={hasGuessedArtist}
+                    disabled={hasWonInstrument}
                     placeholder="Nombre del artista..."
                     value={guessArtist}
                     onChange={(e) => setGuessArtist(e.target.value)}
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-pink-400 disabled:opacity-50"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-pink-400 disabled:opacity-50"
                   />
-                  <button
-                    type="submit"
-                    disabled={hasGuessedArtist || !guessArtist.trim()}
-                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-pink-600/30 hover:bg-pink-600/50 border border-pink-500/60 text-pink-200 disabled:opacity-40 transition-all active:scale-95 whitespace-nowrap"
-                  >
-                    {hasGuessedArtist ? 'Listo' : 'Adivinar'}
-                  </button>
                 </div>
+
+                <button
+                  type="submit"
+                  disabled={hasWonInstrument || !guessTitle.trim() || !guessArtist.trim()}
+                  className="w-full mt-1 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-md glow-amber disabled:opacity-40 transition-all active:scale-95"
+                >
+                  {hasWonInstrument ? '✓ ¡Instrumento Ganado en esta ronda!' : '🎸 Verificar Ambos (+1 Instrumento)'}
+                </button>
               </form>
             </div>
           )}

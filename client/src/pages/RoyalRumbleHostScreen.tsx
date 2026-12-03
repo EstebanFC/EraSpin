@@ -138,8 +138,9 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     });
 
     socket.on('instrument_awarded', (payload: any) => {
+      const notifId = payload.id || `${Date.now()}_${payload.playerName}_${Math.random()}`;
       setAwardNotification({
-        id: `${Date.now()}_${payload.playerName}`,
+        id: notifId,
         playerName: payload.playerName,
         avatar: payload.avatar,
         typeName: payload.typeName,
@@ -149,8 +150,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       confetti({ particleCount: 50, spread: 60, origin: { y: 0.2 } });
 
       setTimeout(() => {
-        setAwardNotification((curr) => curr?.id.includes(payload.playerName) ? null : curr);
-      }, 4500);
+        setAwardNotification((curr) => (curr?.id === notifId ? null : curr));
+      }, 5000);
     });
 
     socket.on('round_evaluated', (payload: any) => {
@@ -246,7 +247,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   // 1. CREATE ROOM FORM
   if (isCreating) {
     return (
-      <MobileContainer className="px-5 py-6 justify-between overflow-y-auto">
+      <MobileContainer className="px-5 py-6 justify-between gap-4 pb-10">
         <header className="flex items-center justify-between pb-3 border-b border-slate-800">
           <button
             onClick={onBackToHome}
@@ -263,7 +264,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           <div className="w-8" />
         </header>
 
-        <div className="my-auto flex flex-col gap-4 py-2 overflow-y-auto max-h-[72vh] no-scrollbar">
+        <div className="flex flex-col gap-4 py-2">
           {/* Variant Selector (All 7 Modes) */}
           <div>
             <div className="flex items-center justify-between mb-2">
@@ -445,7 +446,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   };
 
   return (
-    <MobileContainer className="justify-between px-3 pt-3 pb-8 overflow-y-auto">
+    <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
       {/* Live Instrument Announcement Banner */}
       <TriviaAnnouncementBanner
         notification={awardNotification}

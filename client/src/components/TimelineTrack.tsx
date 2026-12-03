@@ -51,7 +51,7 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
       <div
         ref={scrollRef}
         className="w-full overflow-x-auto pb-3 pt-1 px-3 flex items-center gap-2.5 no-scrollbar scroll-smooth"
-        style={{ scrollSnapType: 'x proximity' }}
+        style={{ scrollSnapType: 'x proximity', touchAction: 'pan-x pan-y' }}
       >
         {/* If timeline is empty */}
         {timeline.length === 0 && (

@@ -1,6 +1,6 @@
 {
   "name": "eraspin",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "EraSpin - Music Timeline Game (Hitster-like Social Game)",
   "scripts": {
     "server": "cd server && npm run dev",

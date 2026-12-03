@@ -448,7 +448,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
   };
 
   // Instrument Trivia Handlers with Live Announcement
-  const handleAddInstrument = (inst: string, matchedType: 'title' | 'artist', text: string) => {
+  const handleAddInstrument = (inst: string, _matchedType: 'both', text: string) => {
     const updated = [...players];
     const p = updated[activePlayerIndex];
     p.instruments = [...(p.instruments || []), inst];
@@ -459,19 +459,20 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       setCanSteal(true);
     }
 
+    const notifId = `${Date.now()}_${p.id}`;
     // Trigger visual celebration banner!
     setAwardNotification({
-      id: Date.now().toString(),
+      id: notifId,
       playerName: p.name,
       avatar: p.avatar,
-      typeName: matchedType === 'title' ? 'la Canción' : 'el Artista',
+      typeName: 'Canción y Artista',
       instrument: inst,
       matchedAnswer: text,
     });
 
     // Auto-dismiss after 4.5s
     setTimeout(() => {
-      setAwardNotification((curr) => curr?.instrument === inst ? null : curr);
+      setAwardNotification((curr) => (curr?.id === notifId ? null : curr));
     }, 4500);
   };
 
@@ -656,7 +657,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
   // 1. SETUP SCREEN
   if (isSettingUp) {
     return (
-      <MobileContainer className="px-5 py-6 justify-between overflow-y-auto">
+      <MobileContainer className="px-5 py-6 justify-between gap-4 pb-10">
         <header className="flex items-center justify-between pb-3 border-b border-slate-800">
           <button
             onClick={onBackToHome}
@@ -673,7 +674,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
           <div className="w-8" />
         </header>
 
-        <div className="flex flex-col gap-4 my-auto overflow-y-auto max-h-[70vh] py-2 no-scrollbar">
+        <div className="flex flex-col gap-4 py-2">
           {/* Game Mode Selector */}
           <div className="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl">
             <GameModeSelector
@@ -966,7 +967,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
 
   // 4. ACTIVE GAMEPLAY SCREEN
   return (
-    <MobileContainer className="justify-between px-3 pt-3 pb-8 overflow-y-auto">
+    <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
       {/* Top Status Bar */}
       <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80">
         <div className="flex items-center gap-2">

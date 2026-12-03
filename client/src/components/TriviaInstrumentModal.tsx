@@ -10,7 +10,7 @@ const INSTRUMENT_ICONS = ['🎸', '🥁', '🎷', '🎹', '🎺', '🪕', '🎤'
 interface TriviaInstrumentModalProps {
   currentSong: Song | null;
   instruments: string[];
-  onAddInstrument: (instrument: string, matchedType: 'title' | 'artist', text: string) => void;
+  onAddInstrument: (instrument: string, matchedType: 'both', text: string) => void;
   onUseClue: () => void;
   onUseWildcard: () => void;
   disabled?: boolean;
@@ -30,13 +30,11 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
   const [guessTitle, setGuessTitle] = useState('');
   const [guessArtist, setGuessArtist] = useState('');
 
-  // Track individual guess state for the current song
-  const [hasGuessedTitle, setHasGuessedTitle] = useState(false);
-  const [hasGuessedArtist, setHasGuessedArtist] = useState(false);
+  // Track if instrument has already been won for the current song (requires BOTH title & artist!)
+  const [hasWonInstrument, setHasWonInstrument] = useState(false);
 
   const [feedback, setFeedback] = useState<{
     success: boolean;
-    type: 'title' | 'artist';
     message: string;
   } | null>(null);
 
@@ -46,64 +44,43 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
   useEffect(() => {
     setGuessTitle('');
     setGuessArtist('');
-    setHasGuessedTitle(false);
-    setHasGuessedArtist(false);
+    setHasWonInstrument(false);
     setFeedback(null);
     setActiveHint(null);
   }, [currentSong?.id]);
 
   const canUsePerk = instruments.length >= 3;
 
-  // Check Title individually (95% threshold)
-  const handleCheckTitle = (e: React.FormEvent) => {
+  // Check BOTH Title AND Artist together (95% each — ALL OR NOTHING for 1 instrument!)
+  const handleCheckBoth = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentSong || disabled || hasGuessedTitle || !guessTitle.trim()) return;
-
-    const res = isFuzzyMatch(guessTitle, currentSong.title, 0.95);
-    if (res.isMatch) {
-      confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
-      const nextInstrument = INSTRUMENT_ICONS[Math.floor(Math.random() * INSTRUMENT_ICONS.length)];
-      setHasGuessedTitle(true);
-      onAddInstrument(nextInstrument, 'title', currentSong.title);
-      setFeedback({
-        success: true,
-        type: 'title',
-        message: `¡Excelente! Adivinaste la canción "${currentSong.title}" (${res.similarity}%). Ganaste un ${nextInstrument}`,
-      });
-    } else {
+    if (!currentSong || disabled || hasWonInstrument) return;
+    if (!guessTitle.trim() || !guessArtist.trim()) {
       setFeedback({
         success: false,
-        type: 'title',
-        message: res.similarity > 50
-          ? `Casi (${res.similarity}%). Se requiere al menos 95% individual.`
-          : `No coincide (${res.similarity}%). Revisa la ortografía.`,
+        message: 'Debes escribir tanto el nombre de la canción como el del artista (los 2 o nada).',
       });
+      return;
     }
-  };
 
-  // Check Artist individually (95% threshold)
-  const handleCheckArtist = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentSong || disabled || hasGuessedArtist || !guessArtist.trim()) return;
+    const titleRes = isFuzzyMatch(guessTitle, currentSong.title, 0.95);
+    const artistRes = isFuzzyMatch(guessArtist, currentSong.artist, 0.95);
 
-    const res = isFuzzyMatch(guessArtist, currentSong.artist, 0.95);
-    if (res.isMatch) {
-      confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+    if (titleRes.isMatch && artistRes.isMatch) {
+      confetti({ particleCount: 70, spread: 70, origin: { y: 0.6 } });
       const nextInstrument = INSTRUMENT_ICONS[Math.floor(Math.random() * INSTRUMENT_ICONS.length)];
-      setHasGuessedArtist(true);
-      onAddInstrument(nextInstrument, 'artist', currentSong.artist);
+      setHasWonInstrument(true);
+      onAddInstrument(nextInstrument, 'both', `${currentSong.title} — ${currentSong.artist}`);
       setFeedback({
         success: true,
-        type: 'artist',
-        message: `¡Brillante! Adivinaste el artista "${currentSong.artist}" (${res.similarity}%). Ganaste un ${nextInstrument}`,
+        message: `¡Brutal! Acertaste Canción (${titleRes.similarity}%) y Artista (${artistRes.similarity}%). ¡Ganaste un ${nextInstrument}!`,
       });
     } else {
+      const titleStatus = titleRes.isMatch ? `✓ ${titleRes.similarity}%` : `✗ ${titleRes.similarity}%`;
+      const artistStatus = artistRes.isMatch ? `✓ ${artistRes.similarity}%` : `✗ ${artistRes.similarity}%`;
       setFeedback({
         success: false,
-        type: 'artist',
-        message: res.similarity > 50
-          ? `Casi (${res.similarity}%). Se requiere al menos 95% individual.`
-          : `No coincide (${res.similarity}%). Revisa la ortografía.`,
+        message: `Canción: ${titleStatus} • Artista: ${artistStatus}. ¡Debes acertar AMBOS (≥95% c/u) para ganar 1 instrumento!`,
       });
     }
   };
@@ -247,10 +224,10 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
               <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                   <Music2 className="w-4 h-4" />
-                  Adivina Canción o Artista (95% individual)
+                  Adivina Canción + Artista (95% c/u)
                 </div>
-                <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-mono">
-                  +1 🎸 por cada acierto
+                <span className="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full font-mono font-bold">
+                  +1 🎸 (los 2 o nada)
                 </span>
               </div>
 
@@ -274,68 +251,45 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
                 </motion.div>
               )}
 
-              {/* Form 1: Canción (Title) */}
-              <form onSubmit={handleCheckTitle} className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300">
-                  <span className="flex items-center gap-1">
+              {/* Combined Form: Title AND Artist together */}
+              <form onSubmit={handleCheckBoth} className="flex flex-col gap-2">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
                     <Disc className="w-3.5 h-3.5 text-cyan-400" />
                     Nombre de la Canción
-                  </span>
-                  {hasGuessedTitle && (
-                    <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-0.5">
-                      <Check className="w-3 h-3" /> ¡Adivinada! (+1 Instrumento)
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
+                  </label>
                   <input
                     type="text"
-                    disabled={disabled || hasGuessedTitle}
+                    disabled={disabled || hasWonInstrument}
                     placeholder="Escribe el nombre de la canción..."
                     value={guessTitle}
                     onChange={(e) => setGuessTitle(e.target.value)}
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
                   />
-                  <button
-                    type="submit"
-                    disabled={disabled || hasGuessedTitle || !guessTitle.trim()}
-                    className="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/60 text-cyan-200 disabled:opacity-40 transition-all active:scale-95 whitespace-nowrap"
-                  >
-                    {hasGuessedTitle ? 'Listo' : 'Adivinar'}
-                  </button>
                 </div>
-              </form>
 
-              {/* Form 2: Artista (Artist) */}
-              <form onSubmit={handleCheckArtist} className="flex flex-col gap-1.5 pt-1 border-t border-slate-800/80">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300">
-                  <span className="flex items-center gap-1">
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
                     <User className="w-3.5 h-3.5 text-pink-400" />
                     Nombre del Artista / Banda
-                  </span>
-                  {hasGuessedArtist && (
-                    <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-0.5">
-                      <Check className="w-3 h-3" /> ¡Adivinado! (+1 Instrumento)
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
+                  </label>
                   <input
                     type="text"
-                    disabled={disabled || hasGuessedArtist}
+                    disabled={disabled || hasWonInstrument}
                     placeholder="Escribe el nombre del artista..."
                     value={guessArtist}
                     onChange={(e) => setGuessArtist(e.target.value)}
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-pink-400 disabled:opacity-50"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-pink-400 disabled:opacity-50"
                   />
-                  <button
-                    type="submit"
-                    disabled={disabled || hasGuessedArtist || !guessArtist.trim()}
-                    className="px-3 py-2 rounded-xl text-xs font-bold bg-pink-600/30 hover:bg-pink-600/50 border border-pink-500/60 text-pink-200 disabled:opacity-40 transition-all active:scale-95 whitespace-nowrap"
-                  >
-                    {hasGuessedArtist ? 'Listo' : 'Adivinar'}
-                  </button>
                 </div>
+
+                <button
+                  type="submit"
+                  disabled={disabled || hasWonInstrument || !guessTitle.trim() || !guessArtist.trim()}
+                  className="w-full mt-1 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-lg glow-amber disabled:opacity-40 transition-all active:scale-95"
+                >
+                  {hasWonInstrument ? '✓ ¡Instrumento Ganado en esta canción!' : '🎸 Verificar Ambos (+1 Instrumento)'}
+                </button>
               </form>
             </div>
           </motion.div>

@@ -322,6 +322,7 @@ export function setupGameSockets(io: Server) {
           p.hasGuessedThisRound = false;
           p.sabotageTriggered = false;
           p.canSteal = false;
+          (p as any).wonInstrumentThisRound = false;
           (p as any).guessedTitleThisRound = false;
           (p as any).guessedArtistThisRound = false;
           delete p.lastGuessCorrect;
@@ -420,8 +421,8 @@ export function setupGameSockets(io: Server) {
       io.to(room.code).emit('room_updated', room);
     });
 
-    // PLAYER: Guess Trivia (Title or Artist with 95% individual tolerance) to gain instruments
-    socket.on('guess_trivia', (payload: { code: string; type?: 'title' | 'artist'; guess?: string; title?: string; artist?: string }, callback) => {
+    // PLAYER: Guess Trivia (Requires BOTH Song Title AND Artist >= 95% each to win 1 instrument — ALL OR NOTHING!)
+    socket.on('guess_trivia', (payload: { code: string; title?: string; artist?: string }, callback) => {
       const room = activeRooms.get(payload.code);
       if (!room || !room.currentSong || (room.status !== 'round_active' && room.status !== ('round_trivia_extra' as any))) {
         return callback && callback({ success: false, error: 'Ronda no activa' });
@@ -431,100 +432,68 @@ export function setupGameSockets(io: Server) {
         return callback && callback({ success: false, error: 'Jugador no disponible' });
       }
 
-      const INSTRUMENTS = ['🎸', '🥁', '🎷', '🎹', '🎺', '🪕', '🎤'];
-
-      // Target to evaluate: 'title' or 'artist'
-      const targetType: 'title' | 'artist' = payload.type || (payload.title ? 'title' : 'artist');
-      const guessText = (payload.guess || (targetType === 'title' ? payload.title : payload.artist) || '').trim();
-
-      if (!guessText) {
-        return callback && callback({ success: false, error: 'Por favor escribe tu respuesta' });
+      if (player.wonInstrumentThisRound) {
+        return callback && callback({ success: false, error: 'Ya ganaste el instrumento de esta canción' });
       }
 
-      if (targetType === 'title') {
-        if (player.guessedTitleThisRound) {
-          return callback && callback({ success: false, error: 'Ya adivinaste el título de esta canción' });
-        }
-        const res = isFuzzyMatch(guessText, room.currentSong.title, 0.95);
-        if (res.isMatch) {
-          player.guessedTitleThisRound = true;
-          if (!player.instruments) player.instruments = [];
-          const gained = INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)];
-          player.instruments.push(gained);
-          if (room.rumbleVariant === 'steal') {
-            player.canSteal = true;
-          }
+      const titleText = (payload.title || '').trim();
+      const artistText = (payload.artist || '').trim();
 
-          // Broadcast announcement to entire room!
-          io.to(room.code).emit('instrument_awarded', {
-            playerName: player.nickname,
-            avatar: player.avatar,
-            type: 'title',
-            typeName: 'la Canción',
-            instrument: gained,
-            matchedAnswer: room.currentSong.title,
-          });
+      if (!titleText || !artistText) {
+        return callback && callback({
+          success: false,
+          error: 'Debes escribir tanto el nombre de la canción como el del artista (los 2 o nada).'
+        });
+      }
 
-          io.to(room.code).emit('room_updated', room);
-          return callback && callback({
-            success: true,
-            matched: true,
-            type: 'title',
-            instrument: gained,
-            similarity: res.similarity,
-            message: `¡Increíble! Adivinaste la canción con ${res.similarity}% de similitud. ¡Ganaste un ${gained}!`
-          });
-        } else {
-          return callback && callback({
-            success: true,
-            matched: false,
-            type: 'title',
-            similarity: res.similarity,
-            message: `Casi (${res.similarity}%). Se requiere al menos 95% individual.`
-          });
+      const INSTRUMENTS = ['🎸', '🥁', '🎷', '🎹', '🎺', '🪕', '🎤'];
+      const titleRes = isFuzzyMatch(titleText, room.currentSong.title, 0.95);
+      const artistRes = isFuzzyMatch(artistText, room.currentSong.artist, 0.95);
+
+      if (titleRes.isMatch && artistRes.isMatch) {
+        player.wonInstrumentThisRound = true;
+        player.guessedTitleThisRound = true;
+        player.guessedArtistThisRound = true;
+        if (!player.instruments) player.instruments = [];
+        const gained = INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)];
+        player.instruments.push(gained);
+
+        if (room.rumbleVariant === 'steal') {
+          player.canSteal = true;
         }
+
+        // Broadcast real-time announcement to ALL players, Host, and TV in the room (spoiler-free!)
+        io.to(room.code).emit('instrument_awarded', {
+          id: `${Date.now()}_${socket.id}`,
+          playerName: player.nickname,
+          avatar: player.avatar,
+          type: 'both',
+          typeName: 'Canción y Artista',
+          instrument: gained,
+          matchedAnswer: `¡${player.nickname} acertó ambos al 95%+ y ganó un ${gained}!`,
+        });
+
+        io.to(room.code).emit('room_updated', room);
+        return callback && callback({
+          success: true,
+          matched: true,
+          instrument: gained,
+          titleSimilarity: titleRes.similarity,
+          artistSimilarity: artistRes.similarity,
+          message: `¡Brutal! Acertaste Canción (${titleRes.similarity}%) y Artista (${artistRes.similarity}%). ¡Ganaste un ${gained}!`
+        });
       } else {
-        if (player.guessedArtistThisRound) {
-          return callback && callback({ success: false, error: 'Ya adivinaste el artista de esta canción' });
-        }
-        const res = isFuzzyMatch(guessText, room.currentSong.artist, 0.95);
-        if (res.isMatch) {
-          player.guessedArtistThisRound = true;
-          if (!player.instruments) player.instruments = [];
-          const gained = INSTRUMENTS[Math.floor(Math.random() * INSTRUMENTS.length)];
-          player.instruments.push(gained);
-          if (room.rumbleVariant === 'steal') {
-            player.canSteal = true;
-          }
-
-          // Broadcast announcement to entire room!
-          io.to(room.code).emit('instrument_awarded', {
-            playerName: player.nickname,
-            avatar: player.avatar,
-            type: 'artist',
-            typeName: 'el Artista',
-            instrument: gained,
-            matchedAnswer: room.currentSong.artist,
-          });
-
-          io.to(room.code).emit('room_updated', room);
-          return callback && callback({
-            success: true,
-            matched: true,
-            type: 'artist',
-            instrument: gained,
-            similarity: res.similarity,
-            message: `¡Exacto! Adivinaste el artista con ${res.similarity}% de similitud. ¡Ganaste un ${gained}!`
-          });
-        } else {
-          return callback && callback({
-            success: true,
-            matched: false,
-            type: 'artist',
-            similarity: res.similarity,
-            message: `Casi (${res.similarity}%). Se requiere al menos 95% individual.`
-          });
-        }
+        const titleStatus = titleRes.isMatch ? `✓ ${titleRes.similarity}%` : `✗ ${titleRes.similarity}%`;
+        const artistStatus = artistRes.isMatch ? `✓ ${artistRes.similarity}%` : `✗ ${artistRes.similarity}%`;
+        return callback && callback({
+          success: true,
+          matched: false,
+          titleMatch: titleRes.isMatch,
+          artistMatch: artistRes.isMatch,
+          titleSimilarity: titleRes.similarity,
+          artistSimilarity: artistRes.similarity,
+          message: `Canción: ${titleStatus} • Artista: ${artistStatus}. ¡Debes acertar AMBOS (≥95% c/u) para ganar 1 instrumento!`
+        });
       }
     });
 

@@ -99,7 +99,7 @@ export function App() {
   }, []);
 
   return (
-    <div className="w-full h-full">
+    <div className="w-full min-h-[100dvh]">
       {screen === 'home' && (
         <HomeScreen
           onSelectPassAndPlay={(mode) => {
