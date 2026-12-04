@@ -24,7 +24,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
   onUseClue,
   onUseWildcard,
   disabled = false,
-  alwaysOpen = true,
+  alwaysOpen = false,
 }) => {
   const [isOpen, setIsOpen] = useState(alwaysOpen);
   const [guessTitle, setGuessTitle] = useState('');
@@ -40,8 +40,9 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
 
   const [activeHint, setActiveHint] = useState<string | null>(null);
 
-  // Reset trivia fields whenever song changes
+  // Reset trivia fields and collapse form whenever song changes
   useEffect(() => {
+    setIsOpen(false);
     setGuessTitle('');
     setGuessArtist('');
     setHasWonInstrument(false);

@@ -1143,7 +1143,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         ) : null}
       </div>
 
-      {/* Trivia & Instrument Deck (Always Open & Prominent) */}
+      {/* Trivia & Instrument Deck (Collapsed until user taps "¿Te la sabes?") */}
       <div className="w-full px-1 mb-1">
         <TriviaInstrumentModal
           currentSong={currentSong}
@@ -1152,7 +1152,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
           onUseClue={handleUseClue}
           onUseWildcard={handleUseWildcard}
           disabled={turnPhase === 'revealed'}
-          alwaysOpen={true}
+          alwaysOpen={false}
         />
       </div>
 

@@ -31,29 +31,62 @@ const poolOptions: any = connectionUri
 
 export const pool = mysql.createPool(poolOptions);
 
+function findSchemaPath(): string | undefined {
+  const candidates = [
+    path.join(process.cwd(), 'schema.sql'),
+    path.join(process.cwd(), 'server', 'schema.sql'),
+    path.join(__dirname, '..', '..', 'schema.sql'),
+    path.join(__dirname, '..', 'schema.sql'),
+    path.join(__dirname, 'schema.sql'),
+  ];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
   try {
+    const schemaPath = findSchemaPath();
     const [rows]: any = await conn.query("SHOW TABLES LIKE 'genres'");
+
     if (rows.length === 0) {
       console.log('🔄 Fresh database detected. Auto-migrating tables and songs from schema.sql...');
-      const candidates = [
-        path.join(process.cwd(), 'schema.sql'),
-        path.join(process.cwd(), 'server', 'schema.sql'),
-        path.join(__dirname, '..', '..', 'schema.sql'),
-        path.join(__dirname, '..', 'schema.sql'),
-        path.join(__dirname, 'schema.sql'),
-      ];
-      const schemaPath = candidates.find((p) => fs.existsSync(p));
       if (schemaPath) {
         console.log(`Executing SQL dump from: ${schemaPath}`);
         const sql = fs.readFileSync(schemaPath, 'utf8');
         await conn.query(sql);
         console.log('✅ Auto-migration complete! Database populated with schema & initial songs.');
       } else {
-        console.warn('⚠️ schema.sql not found for auto-migration. Checked:', candidates);
+        console.warn('⚠️ schema.sql not found for auto-migration.');
       }
-    } else {
-      console.log('✅ Database tables verified.');
+      return;
+    }
+
+    console.log('✅ Database tables verified.');
+
+    // Incremental catalog sync: if schema.sql has newer genres/songs than DB, INSERT IGNORE them safely!
+    if (schemaPath) {
+      const sql = fs.readFileSync(schemaPath, 'utf8');
+      const songLines = sql.split('\n').filter((line) => line.startsWith('INSERT INTO `songs`'));
+      const genreLines = sql.split('\n').filter((line) => line.startsWith('INSERT INTO `genres`'));
+      const songGenreLines = sql.split('\n').filter((line) => line.startsWith('INSERT INTO `song_genres`'));
+
+      const [[dbSongCount]]: any = await conn.query('SELECT COUNT(*) as cnt FROM songs');
+      const [[dbGenreCount]]: any = await conn.query('SELECT COUNT(*) as cnt FROM genres');
+
+      if (songLines.length > dbSongCount.cnt || genreLines.length > dbGenreCount.cnt) {
+        console.log(
+          `🔄 Syncing catalog updates from schema.sql (DB: ${dbSongCount.cnt} songs / ${dbGenreCount.cnt} genres -> Dump: ${songLines.length} songs / ${genreLines.length} genres)...`
+        );
+        const batchSql = [
+          'SET FOREIGN_KEY_CHECKS = 0;',
+          ...genreLines.map((l) => l.replace(/^INSERT INTO /, 'INSERT IGNORE INTO ')),
+          ...songLines.map((l) => l.replace(/^INSERT INTO /, 'INSERT IGNORE INTO ')),
+          ...songGenreLines.map((l) => l.replace(/^INSERT INTO /, 'INSERT IGNORE INTO ')),
+          'SET FOREIGN_KEY_CHECKS = 1;',
+        ].join('\n');
+        await conn.query(batchSql);
+        const [[newCount]]: any = await conn.query('SELECT COUNT(*) as cnt FROM songs');
+        console.log(`✅ Catalog sync complete! Total songs now in DB: ${newCount.cnt}`);
+      }
     }
   } catch (err) {
     console.error('⚠️ Auto-migration check warning:', err);

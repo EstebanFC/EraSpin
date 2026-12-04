@@ -54,8 +54,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   const [selectedSlotIndex, setSelectedSlotIndex] = useState<number | null>(null);
   const [hasLockedIn, setHasLockedIn] = useState(false);
 
-  // Trivia & Instrument State (Open & visible by default)
-  const [triviaOpen, setTriviaOpen] = useState(true);
+  // Trivia & Instrument State (Hidden until user clicks "¿Te la sabes?")
+  const [triviaOpen, setTriviaOpen] = useState(false);
   const [guessTitle, setGuessTitle] = useState('');
   const [guessArtist, setGuessArtist] = useState('');
   const [hasWonInstrument, setHasWonInstrument] = useState(false);
@@ -120,7 +120,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       setTurnResult(null);
       setHasLockedIn(false);
       setSelectedSlotIndex(null);
-      setTriviaOpen(true);
+      setTriviaOpen(false);
       setTriviaMsg(null);
       setGuessTitle('');
       setGuessArtist('');
@@ -664,10 +664,14 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
             <button
               type="button"
               onClick={() => setTriviaOpen(!triviaOpen)}
-              className="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-[10px] font-bold text-amber-300 hover:bg-amber-500/30 flex items-center gap-1"
+              className={`px-2.5 py-1 rounded-xl border text-[10px] font-bold flex items-center gap-1 transition-all ${
+                triviaOpen
+                  ? 'bg-amber-500/30 border-amber-400 text-amber-200'
+                  : 'bg-amber-500/20 border-amber-500/40 text-amber-300 hover:bg-amber-500/30 active:scale-95'
+              }`}
             >
               <Music2 className="w-3 h-3" />
-              {triviaOpen ? 'Cerrar' : 'Trivia (+1 🎸)'}
+              {triviaOpen ? 'Ocultar Trivia' : '¿Te la sabes? (+1 🎸)'}
             </button>
           </div>
 
