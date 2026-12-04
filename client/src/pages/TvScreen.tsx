@@ -102,6 +102,16 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
     });
 
     socket.on('round_started', (payload: any) => {
+      setRoom((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: 'round_active',
+              currentRound: payload.roundNumber,
+              cursedDecade: payload.cursedDecade ?? prev.cursedDecade,
+            }
+          : prev
+      );
       setRoundTimeLeft(payload.duration || 25);
       setRevealedSong(null);
       setRoundResults([]);
@@ -277,7 +287,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   ERASPIN TV
                 </h1>
                 <span className="text-[9px] bg-purple-500/20 border border-purple-500/40 text-purple-300 font-mono font-bold px-2 py-0.5 rounded-full">
-                  v0.2.3 beta
+                  v0.2.4 beta
                 </span>
               </div>
               <span className="text-[10px] sm:text-xs text-pink-400 font-bold uppercase tracking-widest block -mt-1">
@@ -306,13 +316,13 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
         </header>
 
         {/* Center Config */}
-        <div className="max-w-5xl w-full mx-auto my-auto grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-8 z-10 py-4">
-          {/* Variant Card */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col justify-between">
+        <div className="max-w-6xl w-full mx-auto my-auto grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 z-10 py-3">
+          {/* Variant Card (All 7 Modes visible at once) */}
+          <div className="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center justify-between mb-2.5">
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-pink-400">Paso 1</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-pink-400">Paso 1 • 7 Modos Disponibles</span>
                   <h3 className="text-lg sm:text-xl font-black text-slate-100 mt-0.5">Modalidad de Juego</h3>
                 </div>
                 <span className="text-[11px] font-bold text-pink-300 bg-pink-500/20 border border-pink-500/40 px-2.5 py-1 rounded-full">
@@ -329,12 +339,12 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
           </div>
 
           {/* Genre Card */}
-          <div className="bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col justify-between">
+          <div className="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col justify-between">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">Paso 2</span>
-              <h3 className="text-lg sm:text-xl font-black text-slate-100 mt-1 mb-3">Catálogo de Canciones</h3>
+              <h3 className="text-lg sm:text-xl font-black text-slate-100 mt-0.5 mb-2.5">Catálogo de Canciones</h3>
 
-              <div className="grid grid-cols-2 gap-2 max-h-40 sm:max-h-52 overflow-y-auto no-scrollbar pr-1">
+              <div className="grid grid-cols-2 gap-1.5">
                 {genres.map((g) => (
                   <button
                     key={g.id}
@@ -703,7 +713,17 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                         <h4 className="font-bold text-xs sm:text-sm text-slate-100">{p.nickname}</h4>
                         {p.teamName && (
                           <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-bold">
-                            {p.teamName}
+                            {p.teamName} {p.coopRole === 'giver' ? '👂' : p.coopRole === 'guesser' ? '🎯' : ''}
+                          </span>
+                        )}
+                        {room?.rumbleVariant === 'steal' && p.canSteal && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-400/60 font-black animate-pulse">
+                            ⚔️ Robo listo
+                          </span>
+                        )}
+                        {(p.instruments?.length || 0) > 0 && (
+                          <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
+                            {room?.rumbleVariant === 'steal' ? '🛡️' : '🎸'} {p.instruments?.length}
                           </span>
                         )}
                       </div>

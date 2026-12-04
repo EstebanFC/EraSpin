@@ -102,7 +102,7 @@ export const RumbleModeSelector: React.FC<RumbleModeSelectorProps> = ({
   tvMode = false,
 }) => {
   return (
-    <div className={`grid gap-2 ${tvMode ? 'grid-cols-2 max-h-56 overflow-y-auto no-scrollbar pr-1' : 'grid-cols-2'}`}>
+    <div className={`grid gap-2 ${tvMode ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3' : 'grid-cols-2'}`}>
       {RUMBLE_MODES.map((mode) => {
         const isSelected = selectedVariant === mode.id;
         const Icon = mode.icon;
@@ -112,7 +112,7 @@ export const RumbleModeSelector: React.FC<RumbleModeSelectorProps> = ({
             key={mode.id}
             type="button"
             onClick={() => onSelectVariant(mode.id)}
-            className={`relative rounded-2xl p-2.5 text-left border transition-all flex flex-col justify-between focus:outline-none focus:ring-4 focus:ring-pink-400 ${
+            className={`relative rounded-2xl ${tvMode ? 'p-2' : 'p-2.5'} text-left border transition-all flex flex-col justify-between focus:outline-none focus:ring-4 focus:ring-pink-400 focus:scale-[1.03] ${
               isSelected
                 ? `${mode.borderActive} ring-1 ring-white/20`
                 : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
@@ -120,11 +120,11 @@ export const RumbleModeSelector: React.FC<RumbleModeSelectorProps> = ({
           >
             <div className="flex items-center justify-between gap-1 mb-1">
               <div
-                className={`w-7 h-7 rounded-xl bg-gradient-to-tr ${mode.color} flex items-center justify-center text-white shadow-md shrink-0`}
+                className={`w-6 h-6 sm:w-7 sm:h-7 rounded-xl bg-gradient-to-tr ${mode.color} flex items-center justify-center text-white shadow-md shrink-0`}
               >
                 <Icon className="w-3.5 h-3.5" />
               </div>
-              <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-slate-900/90 text-slate-300 border border-slate-700/80">
+              <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-slate-900/90 text-slate-300 border border-slate-700/80 truncate">
                 {mode.badge}
               </span>
               {isSelected && (
