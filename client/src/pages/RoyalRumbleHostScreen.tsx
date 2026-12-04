@@ -68,6 +68,9 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
   const [isStealModalOpen, setIsStealModalOpen] = useState(false);
   const [isYearsIlluminated, setIsYearsIlluminated] = useState(false);
+  const [showRematchModal, setShowRematchModal] = useState(false);
+  const [rematchVariant, setRematchVariant] = useState<RumbleVariant>('survival');
+  const [rematchGenreId, setRematchGenreId] = useState<number | null>(null);
 
   // Host Audio Player
   const { isPlaying, progress, currentTime, playSong, stop } = useAudioPlayer();
@@ -165,6 +168,19 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       }
     });
 
+    socket.on('room_restarted', (restartedRoom: RoomState) => {
+      stop();
+      setRoom({ ...restartedRoom });
+      setVariant(restartedRoom.rumbleVariant);
+      setSelectedGenreId(restartedRoom.selectedGenreId);
+      setRevealedSong(null);
+      setRoundResults([]);
+      setHostSlotIndex(null);
+      setHostLockedIn(false);
+      setRoundTimeLeft(restartedRoom.rumbleVariant === 'bomb' ? 10 : 25);
+      setShowRematchModal(false);
+    });
+
     return () => {
       socket.off('room_updated');
       socket.off('game_started');
@@ -175,6 +191,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       socket.off('player_locked_in');
       socket.off('instrument_awarded');
       socket.off('round_evaluated');
+      socket.off('room_restarted');
     };
   }, [socket, playSong, stop]);
 
@@ -445,6 +462,36 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     }
   };
 
+  const handleOpenRematch = () => {
+    if (room) {
+      setRematchVariant(room.rumbleVariant);
+      setRematchGenreId(room.selectedGenreId);
+    }
+    setShowRematchModal(true);
+  };
+
+  const handleRestartRoom = (immediateStart: boolean) => {
+    if (!socket || !room) return;
+    socket.emit(
+      'restart_room',
+      {
+        code: room.code,
+        rumbleVariant: rematchVariant,
+        selectedGenreId: rematchGenreId,
+        initialLives: 3,
+        targetCards: 10,
+        immediateStart,
+      },
+      (res: any) => {
+        if (res?.success) {
+          setShowRematchModal(false);
+        } else if (res?.error) {
+          alert('Error reiniciando sala: ' + res.error);
+        }
+      }
+    );
+  };
+
   return (
     <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
       {/* Live Instrument Announcement Banner */}
@@ -467,9 +514,19 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           </div>
         </div>
 
-        {/* Round number */}
-        <div className="bg-slate-900 border border-slate-800 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold text-pink-400">
-          Ronda {room?.currentRound}
+        {/* Round number & Rematch shortcut */}
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={handleOpenRematch}
+            className="bg-purple-950/80 border border-purple-500/50 px-2 py-0.5 rounded-full text-[10px] font-bold text-purple-200 flex items-center gap-1 active:scale-95"
+            title="Volver a jugar o cambiar modo con toda la sala"
+          >
+            <RotateCcw className="w-3 h-3" />
+            <span>Revancha</span>
+          </button>
+          <div className="bg-slate-900 border border-slate-800 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold text-pink-400">
+            Ronda {room?.currentRound}
+          </div>
         </div>
       </header>
 
@@ -758,7 +815,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           </button>
         )}
 
-        {isRoundResult && (
+        {isRoundResult && !isFinished && (
           <button
             onClick={handlePlayRound}
             className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2"
@@ -771,17 +828,97 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         {isFinished && (
           <div className="w-full flex flex-col gap-2">
             <div className="bg-amber-950/60 border border-amber-500 p-2.5 rounded-xl text-center text-xs font-bold text-amber-300">
-              🏆 ¡Partida Finalizada! {room.winner ? `Ganador: ${room.winner.nickname}` : 'Empate'}
+              🏆 ¡Partida Finalizada! {room.winner ? `Ganador: ${room.winner.avatar} ${room.winner.nickname}` : 'Empate'}
             </div>
             <button
-              onClick={onBackToHome}
-              className="w-full py-3 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold"
+              onClick={handleOpenRematch}
+              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 text-white text-xs font-black shadow-xl glow-pink flex items-center justify-center gap-2 active:scale-95"
             >
-              Volver al Menú Principal
+              <RotateCcw className="w-4 h-4" />
+              Volver a Jugar con Toda la Sala (Cambiar Modo)
+            </button>
+            <button
+              onClick={onBackToHome}
+              className="w-full py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold"
+            >
+              Salir al Menú Principal
             </button>
           </div>
         )}
       </div>
+
+      {/* Rematch / Change Game Mode Modal for Mobile Host */}
+      {showRematchModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-end sm:items-center justify-center p-3 overflow-y-auto">
+          <div className="w-full max-w-[420px] bg-slate-900 border border-purple-500/60 rounded-3xl p-4 shadow-2xl flex flex-col gap-3 max-h-[88vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <div>
+                <h3 className="text-sm font-black text-slate-100 flex items-center gap-1.5">
+                  <RotateCcw className="w-4 h-4 text-pink-400" />
+                  Revancha con Toda la Sala ({joinedClients.length})
+                </h3>
+                <p className="text-[10px] text-slate-400">
+                  Cambia de modo o género sin desconectar a nadie
+                </p>
+              </div>
+              <button
+                onClick={() => setShowRematchModal(false)}
+                className="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div>
+              <span className="text-[11px] font-bold text-pink-400 block mb-1.5">
+                1. Nuevo Modo de Juego
+              </span>
+              <RumbleModeSelector
+                selectedVariant={rematchVariant}
+                onSelectVariant={setRematchVariant}
+              />
+            </div>
+
+            <div>
+              <span className="text-[11px] font-bold text-cyan-400 block mb-1.5">
+                2. Catálogo Musical
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {genres.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setRematchGenreId(g.id === 1 ? null : g.id)}
+                    className={`p-2 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 ${
+                      rematchGenreId === g.id || (!rematchGenreId && g.slug === 'all')
+                        ? 'border-amber-400 bg-amber-950/50 text-amber-300'
+                        : 'border-slate-800 bg-slate-950/60 text-slate-400'
+                    }`}
+                  >
+                    <span>{g.icon}</span>
+                    <span className="truncate">{g.name}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 pt-2 border-t border-slate-800">
+              <button
+                onClick={() => handleRestartRoom(true)}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 text-white font-black text-xs shadow-xl glow-pink"
+              >
+                🚀 ¡Iniciar Revancha Ahora!
+              </button>
+              <button
+                onClick={() => handleRestartRoom(false)}
+                className="w-full py-2.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-xs"
+              >
+                Volver al Lobby (Mostrar QR)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </MobileContainer>
   );
 };

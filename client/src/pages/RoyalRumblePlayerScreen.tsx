@@ -171,6 +171,25 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       }
     });
 
+    socket.on('room_restarted', (restartedRoom: RoomState) => {
+      setRoom({ ...restartedRoom });
+      if (socket.id && restartedRoom.players[socket.id]) {
+        setPlayer({ ...restartedRoom.players[socket.id] });
+      }
+      setRevealedSong(null);
+      setTurnResult(null);
+      setHasLockedIn(false);
+      setSelectedSlotIndex(null);
+      setTriviaOpen(false);
+      setTriviaMsg(null);
+      setGuessTitle('');
+      setGuessArtist('');
+      setHasWonInstrument(false);
+      setActiveHint(null);
+      setIsStealModalOpen(false);
+      setIsYearsIlluminated(false);
+    });
+
     return () => {
       socket.off('room_updated');
       socket.off('game_started');
@@ -178,6 +197,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       socket.off('timer_tick');
       socket.off('instrument_awarded');
       socket.off('round_evaluated');
+      socket.off('room_restarted');
     };
   }, [socket]);
 
@@ -313,6 +333,17 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       setIsStealModalOpen(false);
       if (res?.success && !res.blocked) {
         confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
+      }
+    });
+  };
+
+  const handleUseExtraLife = () => {
+    if (!socket || !room) return;
+    socket.emit('use_extra_life', { code: room.code }, (res: any) => {
+      if (res?.success) {
+        confetti({ particleCount: 80, spread: 70, origin: { y: 0.5 } });
+      } else if (res?.error) {
+        alert(res.error);
       }
     });
   };
@@ -637,6 +668,38 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           >
             💡 {isYearsIlluminated ? '¡Iluminado (6s)!' : 'Iluminar Años (1 🎷)'}
           </button>
+        </div>
+      )}
+
+      {/* Survival / Bomb Extra Life Banner when holding 3+ instruments */}
+      {!isEliminated &&
+        (room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb') &&
+        (player?.instruments?.length || 0) >= 3 && (
+          <div className="w-full my-1">
+            <button
+              type="button"
+              onClick={handleUseExtraLife}
+              className="w-full py-2 px-3 rounded-2xl bg-gradient-to-r from-rose-600 via-pink-600 to-rose-500 text-white font-black text-xs shadow-lg glow-pink flex items-center justify-center gap-1.5 animate-pulse active:scale-95"
+            >
+              <Heart className="w-4 h-4 fill-white" />
+              <span>❤️ Canjear 3 Instrumentos por +1 Vida ({player?.lives} ❤️)</span>
+            </button>
+          </div>
+        )}
+
+      {/* Finished Match Banner — Waiting for Host Rematch */}
+      {room?.status === 'finished' && (
+        <div className="w-full my-2 p-4 rounded-2xl bg-gradient-to-r from-amber-950/90 via-purple-950/90 to-slate-950/90 border-2 border-amber-400/80 text-center shadow-2xl glow-amber">
+          <div className="text-3xl mb-1">🏆</div>
+          <h3 className="text-base font-black text-amber-300">
+            ¡Partida Finalizada!
+          </h3>
+          <p className="text-xs font-bold text-slate-100 mt-1">
+            {room.winner ? `Campeón: ${room.winner.avatar} ${room.winner.nickname}` : 'Empate'}
+          </p>
+          <p className="text-[11px] text-amber-200/80 mt-2">
+            🔄 No cierres esta pantalla: el Anfitrión / TV puede iniciar la revancha o cambiar el modo de juego con toda la sala.
+          </p>
         </div>
       )}
 

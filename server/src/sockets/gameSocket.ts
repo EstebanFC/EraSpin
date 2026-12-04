@@ -462,25 +462,52 @@ export function setupGameSockets(io: Server) {
           player.canSteal = true;
         }
 
+        // Survival / Bomb mode: reaching 3 instruments while missing a life automatically recovers +1 life!
+        let recoveredLife = false;
+        if (
+          (room.rumbleVariant === 'survival' || room.rumbleVariant === 'bomb') &&
+          player.instruments.length >= 3 &&
+          player.lives < room.initialLives
+        ) {
+          player.instruments = player.instruments.slice(3);
+          player.lives += 1;
+          recoveredLife = true;
+        }
+
         // Broadcast real-time announcement to ALL players, Host, and TV in the room (spoiler-free!)
-        io.to(room.code).emit('instrument_awarded', {
-          id: `${Date.now()}_${socket.id}`,
-          playerName: player.nickname,
-          avatar: player.avatar,
-          type: 'both',
-          typeName: 'Canción y Artista',
-          instrument: gained,
-          matchedAnswer: `¡${player.nickname} acertó ambos al 95%+ y ganó un ${gained}!`,
-        });
+        if (recoveredLife) {
+          io.to(room.code).emit('instrument_awarded', {
+            id: `${Date.now()}_heal_${socket.id}`,
+            playerName: player.nickname,
+            avatar: player.avatar,
+            type: 'heal',
+            typeName: '❤️ ¡+1 Vida Recuperada!',
+            instrument: '❤️',
+            matchedAnswer: `¡${player.nickname} juntó 3 instrumentos y recuperó 1 vida! (${player.lives} ❤️)`,
+          });
+        } else {
+          io.to(room.code).emit('instrument_awarded', {
+            id: `${Date.now()}_${socket.id}`,
+            playerName: player.nickname,
+            avatar: player.avatar,
+            type: 'both',
+            typeName: 'Canción y Artista',
+            instrument: gained,
+            matchedAnswer: `¡${player.nickname} acertó ambos al 95%+ y ganó un ${gained}!`,
+          });
+        }
 
         io.to(room.code).emit('room_updated', room);
         return callback && callback({
           success: true,
           matched: true,
           instrument: gained,
+          recoveredLife,
           titleSimilarity: titleRes.similarity,
           artistSimilarity: artistRes.similarity,
-          message: `¡Brutal! Acertaste Canción (${titleRes.similarity}%) y Artista (${artistRes.similarity}%). ¡Ganaste un ${gained}!`
+          message: recoveredLife
+            ? `¡Increíble! Acertaste ambos (${titleRes.similarity}% / ${artistRes.similarity}%), completaste 3 instrumentos y recuperaste +1 ❤️ (${player.lives} vidas)!`
+            : `¡Brutal! Acertaste Canción (${titleRes.similarity}%) y Artista (${artistRes.similarity}%). ¡Ganaste un ${gained}!`
         });
       } else {
         const titleStatus = titleRes.isMatch ? `✓ ${titleRes.similarity}%` : `✗ ${titleRes.similarity}%`;
@@ -662,6 +689,156 @@ export function setupGameSockets(io: Server) {
       player.instruments = player.instruments.slice(1);
       io.to(room.code).emit('room_updated', room);
       return callback && callback({ success: true, message: '✨ ¡Años iluminados durante 6 segundos!' });
+    });
+
+    // PLAYER: Trade 3 instruments for +1 Life in Survival / Bomb mode
+    socket.on('use_extra_life', (payload: { code: string }, callback) => {
+      const room = activeRooms.get(payload.code);
+      if (!room || (room.rumbleVariant !== 'survival' && room.rumbleVariant !== 'bomb')) {
+        return callback && callback({ success: false, error: 'Solo disponible en modos con vidas (Supervivencia / Bomba)' });
+      }
+      const player = room.players[socket.id];
+      if (!player || player.isEliminated) {
+        return callback && callback({ success: false, error: 'Jugador no disponible' });
+      }
+      if (!player.instruments || player.instruments.length < 3) {
+        return callback && callback({ success: false, error: 'Necesitas al menos 3 instrumentos para recuperar 1 vida' });
+      }
+      if (player.lives >= 5) {
+        return callback && callback({ success: false, error: 'Ya alcanzaste el máximo de 5 vidas' });
+      }
+
+      player.instruments = player.instruments.slice(3);
+      player.lives += 1;
+
+      io.to(room.code).emit('instrument_awarded', {
+        id: `${Date.now()}_heal_${socket.id}`,
+        playerName: player.nickname,
+        avatar: player.avatar,
+        type: 'heal',
+        typeName: '❤️ ¡+1 Vida Recuperada!',
+        instrument: '❤️',
+        matchedAnswer: `¡${player.nickname} canjeó 3 instrumentos y ahora tiene ${player.lives} ❤️!`,
+      });
+      io.to(room.code).emit('room_updated', room);
+      return callback && callback({ success: true, lives: player.lives, message: `❤️ ¡Recuperaste 1 vida! Ahora tienes ${player.lives} vidas.` });
+    });
+
+    // HOST: Restart Room (Rematch with ALL connected players & optional new mode/genre!)
+    socket.on('restart_room', async (payload: {
+      code: string;
+      rumbleVariant?: RumbleVariant;
+      selectedGenreId?: number | null;
+      targetCards?: number;
+      initialLives?: number;
+      immediateStart?: boolean;
+    }, callback) => {
+      try {
+        const room = activeRooms.get(payload.code);
+        if (!room) return callback && callback({ success: false, error: 'Sala no existe' });
+        if (room.hostSocketId !== socket.id) return callback && callback({ success: false, error: 'Solo el anfitrión puede reiniciar la sala' });
+
+        if (roomTimers.has(room.code)) {
+          clearInterval(roomTimers.get(room.code)!);
+          roomTimers.delete(room.code);
+        }
+
+        if (payload.rumbleVariant) room.rumbleVariant = payload.rumbleVariant;
+        if (payload.selectedGenreId !== undefined) room.selectedGenreId = payload.selectedGenreId;
+        if (payload.targetCards) room.targetCards = payload.targetCards;
+        if (payload.initialLives) room.initialLives = payload.initialLives;
+
+        room.currentRound = 0;
+        room.currentSong = null;
+        room.cursedDecade = null;
+        room.winner = null;
+        room.roundTimeLeft = room.rumbleVariant === 'bomb' ? 10 : 25;
+
+        // Reset every connected player while keeping them in the room!
+        for (const p of Object.values(room.players)) {
+          p.lives = room.initialLives;
+          p.score = 0;
+          p.isEliminated = false;
+          p.timeline = [];
+          p.instruments = [];
+          p.hasGuessedThisRound = false;
+          p.canSteal = false;
+          p.sabotageTriggered = false;
+          p.teamName = undefined;
+          p.coopRole = undefined;
+          delete p.lastGuessCorrect;
+          (p as any).wonInstrumentThisRound = false;
+          (p as any).guessedTitleThisRound = false;
+          (p as any).guessedArtistThisRound = false;
+          (p as any).currentGuessIndex = undefined;
+        }
+
+        if (payload.immediateStart) {
+          // Deal 1 fresh starter card to each player immediately
+          const [starterSongs]: any = await pool.query(
+            `SELECT id, title, artist, release_year, cover_url FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != '' ORDER BY RAND() LIMIT ?`,
+            [Object.keys(room.players).length + 5]
+          );
+
+          let idx = 0;
+          for (const pid of Object.keys(room.players)) {
+            const starter = starterSongs[idx % starterSongs.length];
+            idx++;
+            room.players[pid].timeline = [{
+              song_id: starter.id,
+              title: starter.title,
+              artist: starter.artist,
+              year: starter.release_year,
+              cover_url: starter.cover_url,
+            }];
+            room.playedSongIds.push(starter.id);
+          }
+
+          if (room.rumbleVariant === 'coop_partners') {
+            const competingPlayers = Object.values(room.players).filter(
+              (p) => !(p.isHost && p.nickname === 'EraSpin TV')
+            );
+            const teamColors = ['🟢', '🔵', '🟣', '🟠', '🟡', '🔴', '🩵', '🩷'];
+            competingPlayers.forEach((p, i) => {
+              const teamNum = Math.floor(i / 2) + 1;
+              const color = teamColors[(teamNum - 1) % teamColors.length];
+              p.teamName = `${color} Equipo ${teamNum}`;
+              p.coopRole = i % 2 === 0 ? 'giver' : 'guesser';
+            });
+          }
+
+          room.status = 'playing';
+          pool
+            .query('UPDATE rooms SET status = "playing", rumble_variant = ?, selected_genre_id = ? WHERE code = ?', [
+              room.rumbleVariant,
+              room.selectedGenreId,
+              room.code,
+            ])
+            .catch(() => {});
+
+          io.to(room.code).emit('room_restarted', room);
+          io.to(room.code).emit('game_started', room);
+        } else {
+          room.status = 'waiting';
+          pool
+            .query('UPDATE rooms SET status = "waiting", rumble_variant = ?, selected_genre_id = ? WHERE code = ?', [
+              room.rumbleVariant,
+              room.selectedGenreId,
+              room.code,
+            ])
+            .catch(() => {});
+
+          io.to(room.code).emit('room_restarted', room);
+          io.to(room.code).emit('room_updated', room);
+        }
+
+        if (typeof callback === 'function') {
+          callback({ success: true, room });
+        }
+      } catch (err: any) {
+        console.error('[restart_room error]:', err);
+        if (typeof callback === 'function') callback({ success: false, error: err.message });
+      }
     });
 
     // Disconnect

@@ -63,6 +63,11 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
   // Trivia Live Announcement state
   const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
 
+  // Rematch / Play Again with whole room modal state
+  const [showRematchModal, setShowRematchModal] = useState(false);
+  const [rematchVariant, setRematchVariant] = useState<RumbleVariant>('survival');
+  const [rematchGenreId, setRematchGenreId] = useState<number | null>(null);
+
   // Audio Player hook (TV is the main speaker!)
   const { isPlaying, progress, currentTime, playSong, stop } = useAudioPlayer();
 
@@ -152,6 +157,17 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       }
     });
 
+    socket.on('room_restarted', (restartedRoom: RoomState) => {
+      stop();
+      setRoom({ ...restartedRoom });
+      setVariant(restartedRoom.rumbleVariant);
+      setSelectedGenreId(restartedRoom.selectedGenreId);
+      setRevealedSong(null);
+      setRoundResults([]);
+      setRoundTimeLeft(restartedRoom.rumbleVariant === 'bomb' ? 10 : 25);
+      setShowRematchModal(false);
+    });
+
     return () => {
       socket.off('room_updated');
       socket.off('game_started');
@@ -160,6 +176,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       socket.off('timer_tick');
       socket.off('instrument_awarded');
       socket.off('round_evaluated');
+      socket.off('room_restarted');
     };
   }, [socket, playSong, stop]);
 
@@ -200,6 +217,38 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
     if (!socket || !room) return;
     socket.emit('host_play_round', { code: room.code });
   }, [socket, room]);
+
+  // Open Rematch modal prefilled with current room mode & genre
+  const handleOpenRematch = () => {
+    if (room) {
+      setRematchVariant(room.rumbleVariant);
+      setRematchGenreId(room.selectedGenreId);
+    }
+    setShowRematchModal(true);
+  };
+
+  // Restart room keeping ALL connected players (with optional new mode & genre)
+  const handleRestartRoom = (immediateStart: boolean) => {
+    if (!socket || !room) return;
+    socket.emit(
+      'restart_room',
+      {
+        code: room.code,
+        rumbleVariant: rematchVariant,
+        selectedGenreId: rematchGenreId,
+        initialLives: 3,
+        targetCards: 10,
+        immediateStart,
+      },
+      (res: any) => {
+        if (res?.success) {
+          setShowRematchModal(false);
+        } else if (res?.error) {
+          alert('Error reiniciando sala: ' + res.error);
+        }
+      }
+    );
+  };
 
   // Auto-scroll focused element into view (Crucial for TV D-Pad remotes on small/720p screens)
   useEffect(() => {
@@ -287,7 +336,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   ERASPIN TV
                 </h1>
                 <span className="text-[9px] bg-purple-500/20 border border-purple-500/40 text-purple-300 font-mono font-bold px-2 py-0.5 rounded-full">
-                  v0.2.4 beta
+                  v0.2.5 beta
                 </span>
               </div>
               <span className="text-[10px] sm:text-xs text-pink-400 font-bold uppercase tracking-widest block -mt-1">
@@ -551,6 +600,15 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
           </div>
 
           <button
+            onClick={handleOpenRematch}
+            className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-purple-950/80 border border-purple-500/50 text-[10px] sm:text-xs font-bold text-purple-200 hover:bg-purple-900 focus:outline-none focus:ring-2 focus:ring-pink-400 flex items-center gap-1.5"
+            title="Volver a jugar o cambiar modo con toda la sala"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Revancha / Modo</span>
+          </button>
+
+          <button
             onClick={toggleFullscreen}
             className="p-1.5 sm:p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white focus:outline-none focus:ring-2 focus:ring-purple-400"
           >
@@ -789,13 +847,104 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
             )}
 
             {isFinished && (
-              <div className="text-center p-3 rounded-2xl bg-amber-950/60 border border-amber-500 text-amber-300 font-bold text-xs sm:text-sm">
-                🏆 ¡Partida Finalizada! Ganador: {room.winner ? room.winner.nickname : 'Empate'}
+              <div className="flex flex-col gap-2.5">
+                <div className="text-center p-3 rounded-2xl bg-amber-950/60 border border-amber-500 text-amber-300 font-bold text-xs sm:text-sm">
+                  🏆 ¡Partida Finalizada! Ganador: {room.winner ? `${room.winner.avatar} ${room.winner.nickname}` : 'Empate'}
+                </div>
+                <button
+                  onClick={handleOpenRematch}
+                  className="w-full py-3.5 sm:py-4 rounded-2xl text-sm sm:text-base font-black bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 hover:from-pink-500 hover:to-cyan-400 text-white shadow-2xl glow-pink active:scale-[0.99] focus:outline-none focus:ring-4 focus:ring-pink-400 flex items-center justify-center gap-2"
+                >
+                  <RotateCcw className="w-5 h-5" />
+                  Volver a Jugar con Toda la Sala (Cambiar Modo)
+                </button>
               </div>
             )}
           </div>
         </div>
       </div>
+
+      {/* Rematch / Change Game Mode Modal for TV */}
+      {showRematchModal && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <motion.div
+            initial={{ scale: 0.92, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            className="w-full max-w-4xl bg-slate-900 border-2 border-purple-500/60 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div>
+                <h3 className="text-lg sm:text-xl font-black text-slate-100 flex items-center gap-2">
+                  <RotateCcw className="w-5 h-5 text-pink-400" />
+                  Volver a Jugar con Toda la Sala ({joinedClients.length} jugadores)
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Nadie tendrá que volver a escanear el QR. Elige el modo y género para la revancha:
+                </p>
+              </div>
+              <button
+                onClick={() => setShowRematchModal(false)}
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-pink-400"
+              >
+                Cerrar ✕
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div className="lg:col-span-7">
+                <span className="text-xs font-bold uppercase tracking-wider text-pink-400 block mb-2">
+                  1. Elige el Nuevo Modo de Juego
+                </span>
+                <RumbleModeSelector
+                  selectedVariant={rematchVariant}
+                  onSelectVariant={setRematchVariant}
+                  tvMode={true}
+                />
+              </div>
+
+              <div className="lg:col-span-5">
+                <span className="text-xs font-bold uppercase tracking-wider text-cyan-400 block mb-2">
+                  2. Catálogo Musical
+                </span>
+                <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                  {genres.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => setRematchGenreId(g.id === 1 ? null : g.id)}
+                      className={`p-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                        rematchGenreId === g.id || (!rematchGenreId && g.slug === 'all')
+                          ? 'border-amber-400 bg-amber-950/50 text-amber-300 glow-amber'
+                          : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <span>{g.icon}</span>
+                      <span className="truncate">{g.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+              <button
+                onClick={() => handleRestartRoom(true)}
+                className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 text-white font-black text-sm shadow-xl glow-pink focus:outline-none focus:ring-4 focus:ring-pink-400 flex items-center justify-center gap-2"
+              >
+                <Play className="w-4 h-4 fill-white" />
+                🚀 ¡Iniciar Revancha Ahora! ({joinedClients.length} listos)
+              </button>
+              <button
+                onClick={() => handleRestartRoom(false)}
+                className="w-full py-3.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-sm focus:outline-none focus:ring-4 focus:ring-cyan-400 flex items-center justify-center gap-2"
+              >
+                <Tv className="w-4 h-4 text-cyan-400" />
+                Volver al Lobby (QR para sumar amigos)
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
 
       {/* Bottom bar with Room Code reminder */}
       <footer className="flex items-center justify-between text-[10px] sm:text-xs text-slate-500 border-t border-slate-800/80 pt-2 z-10">

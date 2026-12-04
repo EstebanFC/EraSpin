@@ -452,6 +452,15 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
     const updated = [...players];
     const p = updated[activePlayerIndex];
     p.instruments = [...(p.instruments || []), inst];
+
+    // In Bomb mode (3 lives), reaching 3 instruments while missing a life automatically recovers +1 ❤️!
+    let recoveredLife = false;
+    if (gameMode === 'bomb' && p.instruments.length >= 3 && (p.lives ?? 3) < 3) {
+      p.instruments = p.instruments.slice(3);
+      p.lives = (p.lives ?? 3) + 1;
+      recoveredLife = true;
+    }
+
     setPlayers(updated);
 
     // In steal mode, hitting trivia also unlocks steal token!
@@ -465,9 +474,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       id: notifId,
       playerName: p.name,
       avatar: p.avatar,
-      typeName: 'Canción y Artista',
-      instrument: inst,
-      matchedAnswer: text,
+      typeName: recoveredLife ? '❤️ ¡+1 Vida Recuperada!' : 'Canción y Artista',
+      instrument: recoveredLife ? '❤️' : inst,
+      matchedAnswer: recoveredLife
+        ? `¡Juntó 3 instrumentos y recuperó 1 vida! (${p.lives} ❤️)`
+        : text,
     });
 
     // Auto-dismiss after 4.5s

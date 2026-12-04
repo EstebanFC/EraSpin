@@ -37,7 +37,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 ERASPIN
               </span>
               <span className="text-[8px] bg-pink-500/10 border border-pink-500/30 text-pink-300 font-mono font-bold px-1.5 py-0.2 rounded">
-                v0.2.4 beta
+                v0.2.5 beta
               </span>
             </div>
             <span className="text-[10px] text-pink-400 font-bold block -mt-1 tracking-widest uppercase">
