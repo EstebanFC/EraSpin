@@ -33,7 +33,9 @@ export const VinylCard: React.FC<VinylCardProps> = ({
     <div
       onClick={onClick}
       className={`relative perspective-1000 select-none cursor-pointer ${
-        isCompact ? 'w-24 h-36' : 'w-44 h-60'
+        isCompact
+          ? 'w-32 h-44 landscape:w-36 landscape:h-48'
+          : 'w-48 h-64 landscape:w-44 landscape:h-56'
       } ${className}`}
     >
       <motion.div
@@ -90,10 +92,10 @@ export const VinylCard: React.FC<VinylCardProps> = ({
 
           {/* Bottom Mystery Text */}
           <div className="w-full text-center py-1">
-            <div className="text-[11px] font-semibold text-slate-300 tracking-wide">
+            <div className="text-xs font-extrabold text-slate-200 tracking-wide">
               ¿DE QUÉ AÑO ES?
             </div>
-            <div className="text-[9px] text-slate-500">Arrastra al timeline</div>
+            <div className="text-[11px] text-slate-400">Ubícala en el timeline</div>
           </div>
         </div>
 
@@ -103,10 +105,10 @@ export const VinylCard: React.FC<VinylCardProps> = ({
         >
           {/* Top Year Badge */}
           <div className="w-full flex items-center justify-between pb-1">
-            <span className="text-[10px] font-bold text-amber-400/90 tracking-widest uppercase">
+            <span className="text-[11px] font-bold text-amber-400/90 tracking-widest uppercase">
               Año
             </span>
-            <span className="bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-sm px-2.5 py-0.5 rounded-md shadow-md tracking-wider">
+            <span className="bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-base px-2.5 py-0.5 rounded-md shadow-md tracking-wider">
               {displayYear !== undefined ? displayYear : (year || '????')}
             </span>
           </div>
@@ -131,16 +133,16 @@ export const VinylCard: React.FC<VinylCardProps> = ({
           {/* Bottom Song Details */}
           <div className="w-full pt-1.5 text-center">
             <h4
-              className={`font-bold text-slate-100 truncate leading-tight ${
-                isCompact ? 'text-[11px]' : 'text-xs'
+              className={`font-extrabold text-slate-100 truncate leading-tight ${
+                isCompact ? 'text-xs' : 'text-sm'
               }`}
               title={title}
             >
               {title}
             </h4>
             <p
-              className={`text-slate-400 truncate leading-tight mt-0.5 ${
-                isCompact ? 'text-[9px]' : 'text-[10px]'
+              className={`text-slate-300 truncate leading-tight mt-0.5 font-medium ${
+                isCompact ? 'text-[11px]' : 'text-xs'
               }`}
               title={artist}
             >

@@ -17,7 +17,7 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   return (
     <div className="w-full min-h-[100dvh] flex justify-center bg-slate-950">
       <main
-        className={`w-full max-w-[430px] min-h-[100dvh] flex flex-col relative bg-gradient-to-b from-slate-900 via-slate-950 to-black text-slate-100 shadow-2xl border-x border-slate-800/40 select-none ${className}`}
+        className={`w-full max-w-[480px] sm:max-w-[580px] landscape:max-w-full min-h-[100dvh] flex flex-col relative bg-gradient-to-b from-slate-900 via-slate-950 to-black text-slate-100 shadow-2xl border-x border-slate-800/40 select-none ${className}`}
       >
         {children}
       </main>

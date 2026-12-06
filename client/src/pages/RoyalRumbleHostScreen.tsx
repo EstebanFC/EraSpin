@@ -34,6 +34,8 @@ import { getApiUrl } from '../config/api';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeSelector';
 import { StealCardModal } from '../components/StealCardModal';
+import { useFullscreenLandscape } from '../hooks/useFullscreenLandscape';
+import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/LandscapeFullscreenBar';
 
 interface RoyalRumbleHostScreenProps {
   socket: Socket | null;
@@ -74,6 +76,15 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
   // Host Audio Player
   const { isPlaying, progress, currentTime, playSong, stop } = useAudioPlayer();
+
+  // Fullscreen & Landscape hook
+  const {
+    isFullscreen,
+    isLandscape,
+    rotateHint,
+    enterFullscreenLandscape,
+    toggleFullscreenLandscape,
+  } = useFullscreenLandscape();
 
   // Load genres
   useEffect(() => {
@@ -514,21 +525,33 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           </div>
         </div>
 
-        {/* Round number & Rematch shortcut */}
+        {/* Round number, Rematch & Fullscreen Horizontal */}
         <div className="flex items-center gap-1.5">
           <button
             onClick={handleOpenRematch}
-            className="bg-purple-950/80 border border-purple-500/50 px-2 py-0.5 rounded-full text-[10px] font-bold text-purple-200 flex items-center gap-1 active:scale-95"
+            className="bg-purple-950/80 border border-purple-500/50 px-2.5 py-1 rounded-xl text-xs font-bold text-purple-200 flex items-center gap-1 active:scale-95"
             title="Volver a jugar o cambiar modo con toda la sala"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-3.5 h-3.5" />
             <span>Revancha</span>
           </button>
-          <div className="bg-slate-900 border border-slate-800 px-2.5 py-0.5 rounded-full text-xs font-mono font-bold text-pink-400">
-            Ronda {room?.currentRound}
+          <div className="bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-full text-xs font-mono font-bold text-pink-400">
+            R{room?.currentRound}
           </div>
+          <LandscapeFullscreenButton
+            isFullscreen={isFullscreen}
+            isLandscape={isLandscape}
+            onToggle={toggleFullscreenLandscape}
+          />
         </div>
       </header>
+
+      <LandscapePromptBanner
+        isFullscreen={isFullscreen}
+        isLandscape={isLandscape}
+        rotateHint={rotateHint}
+        onEnterFullscreenLandscape={enterFullscreenLandscape}
+      />
 
       {/* Synchronized Countdown & Audio Progress Bar */}
       <div className="w-full px-1 my-1">

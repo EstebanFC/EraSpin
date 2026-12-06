@@ -26,6 +26,8 @@ import { Socket } from 'socket.io-client';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { StealCardModal } from '../components/StealCardModal';
 import { getRumbleModeMeta } from '../components/RumbleModeSelector';
+import { useFullscreenLandscape } from '../hooks/useFullscreenLandscape';
+import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/LandscapeFullscreenBar';
 
 interface RoyalRumblePlayerScreenProps {
   socket: Socket | null;
@@ -81,6 +83,13 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   } | null>(null);
 
   const isEliminated = !!player?.isEliminated;
+  const {
+    isFullscreen,
+    isLandscape,
+    rotateHint,
+    enterFullscreenLandscape,
+    toggleFullscreenLandscape,
+  } = useFullscreenLandscape();
 
   // Socket event listeners
   useEffect(() => {
@@ -445,12 +454,23 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     return (
       <MobileContainer className="px-5 py-6 justify-between items-center text-center">
         <header className="w-full flex items-center justify-between pb-2 border-b border-slate-800">
-          <button onClick={onBackToHome} className="text-xs text-slate-400 hover:text-white">
+          <button onClick={onBackToHome} className="text-xs font-bold text-slate-400 hover:text-white">
             Salir
           </button>
-          <span className="text-xs font-mono font-bold text-cyan-400">Sala: {room.code}</span>
-          <div className="w-8" />
+          <span className="text-sm font-mono font-bold text-cyan-400">Sala: {room.code}</span>
+          <LandscapeFullscreenButton
+            isFullscreen={isFullscreen}
+            isLandscape={isLandscape}
+            onToggle={toggleFullscreenLandscape}
+          />
         </header>
+
+        <LandscapePromptBanner
+          isFullscreen={isFullscreen}
+          isLandscape={isLandscape}
+          rotateHint={rotateHint}
+          onEnterFullscreenLandscape={enterFullscreenLandscape}
+        />
 
         <div className="my-auto flex flex-col items-center">
           <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-5xl shadow-2xl glow-cyan mb-3">
@@ -458,20 +478,20 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           </div>
 
           <h2 className="text-2xl font-black text-slate-100">{player?.nickname}</h2>
-          <span className="text-xs text-cyan-400 font-semibold mt-0.5">¡Estás conectado!</span>
+          <span className="text-sm text-cyan-400 font-semibold mt-0.5">¡Estás conectado!</span>
 
-          <div className="mt-3 px-3 py-1 rounded-full bg-pink-500/20 border border-pink-500/40 text-xs font-bold text-pink-300">
+          <div className="mt-3 px-3.5 py-1.5 rounded-full bg-pink-500/20 border border-pink-500/40 text-xs font-bold text-pink-300">
             Modo: {getRumbleModeMeta(room.rumbleVariant).shortLabel}
           </div>
 
-          <div className="mt-4 p-4 rounded-2xl bg-slate-900/90 border border-slate-800 max-w-[280px]">
-            <p className="text-xs text-slate-300 leading-relaxed">
+          <div className="mt-4 p-4 rounded-2xl bg-slate-900/90 border border-slate-800 max-w-[320px]">
+            <p className="text-sm text-slate-200 leading-relaxed">
               {getRumbleModeMeta(room.rumbleVariant).tagline}. El anfitrión iniciará la partida en breve.
             </p>
           </div>
         </div>
 
-        <div className="text-[11px] text-slate-500">
+        <div className="text-xs text-slate-400 font-medium">
           Esperando que el Host presione "Iniciar Partida"...
         </div>
       </MobileContainer>
@@ -523,44 +543,58 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       )}
 
       {/* Top Header */}
-      <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">{player?.avatar}</span>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <h3 className="font-bold text-xs text-slate-100 leading-none">
+      <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-2xl shrink-0">{player?.avatar}</span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3 className="font-extrabold text-sm text-slate-100 leading-none truncate">
                 {player?.nickname}
               </h3>
               {player?.teamName && (
-                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-bold">
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-bold">
                   {player.teamName}
                 </span>
               )}
             </div>
-            <span className="text-[10px] text-cyan-400 font-medium">
+            <span className="text-xs text-cyan-400 font-semibold block truncate mt-0.5">
               {getRumbleModeMeta(room?.rumbleVariant).shortLabel} • Cartas: {player?.timeline.length}
             </span>
           </div>
         </div>
 
-        {/* Lives or target indicator */}
-        <div className="flex items-center gap-1.5">
+        {/* Lives/target + Round + Fullscreen/Horizontal button */}
+        <div className="flex items-center gap-1.5 shrink-0">
           {room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb' ? (
-            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-full text-xs font-bold text-pink-400">
-              <Heart className="w-3.5 h-3.5 fill-pink-500" />
+            <div className="flex items-center gap-1 bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-full text-sm font-black text-pink-400">
+              <Heart className="w-4 h-4 fill-pink-500" />
               <span>{player?.lives}</span>
             </div>
           ) : (
-            <div className="bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-full text-xs font-bold text-cyan-400">
+            <div className="bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-full text-sm font-black text-cyan-400">
               {player?.timeline.length}/{room?.targetCards}
             </div>
           )}
 
-          <div className="bg-slate-900 border border-slate-800 px-2 py-0.5 rounded-full text-xs font-mono font-bold text-slate-300">
+          <div className="bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-full text-xs font-mono font-bold text-slate-300">
             R{room?.currentRound}
           </div>
+
+          <LandscapeFullscreenButton
+            isFullscreen={isFullscreen}
+            isLandscape={isLandscape}
+            onToggle={toggleFullscreenLandscape}
+          />
         </div>
       </header>
+
+      {/* Portrait -> Landscape Fullscreen Suggestion Banner */}
+      <LandscapePromptBanner
+        isFullscreen={isFullscreen}
+        isLandscape={isLandscape}
+        rotateHint={rotateHint}
+        onEnterFullscreenLandscape={enterFullscreenLandscape}
+      />
 
       {/* Host Audio Notification & Timer */}
       <div className="w-full my-1">
@@ -802,33 +836,33 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
               {/* Combined Form: Title AND Artist together */}
               <form onSubmit={handleGuessBoth} className="flex flex-col gap-1.5">
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-bold text-slate-300">🎵 Nombre de la Canción</span>
+                  <span className="text-xs font-bold text-slate-200">🎵 Nombre de la Canción</span>
                   <input
                     type="text"
                     disabled={hasWonInstrument}
                     placeholder="Título de la canción..."
                     value={guessTitle}
                     onChange={(e) => setGuessTitle(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
                   />
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <span className="text-[10px] font-bold text-slate-300">🎤 Nombre del Artista / Banda</span>
+                  <span className="text-xs font-bold text-slate-200">🎤 Nombre del Artista / Banda</span>
                   <input
                     type="text"
                     disabled={hasWonInstrument}
                     placeholder="Nombre del artista..."
                     value={guessArtist}
                     onChange={(e) => setGuessArtist(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-pink-400 disabled:opacity-50"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-pink-400 disabled:opacity-50"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={hasWonInstrument || !guessTitle.trim() || !guessArtist.trim()}
-                  className="w-full mt-1 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-md glow-amber disabled:opacity-40 transition-all active:scale-95"
+                  className="w-full mt-1 py-2.5 rounded-xl text-sm font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-md glow-amber disabled:opacity-40 transition-all active:scale-95"
                 >
                   {hasWonInstrument ? '✓ ¡Instrumento Ganado en esta ronda!' : '🎸 Verificar Ambos (+1 Instrumento)'}
                 </button>
@@ -838,8 +872,10 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         </div>
       )}
 
-      {/* Center: Vinyl Card & Status */}
-      <div className="w-full flex flex-col items-center justify-center my-auto py-1">
+      {/* Responsive Body: Stacked in Portrait, Side-by-Side (Vinyl Left + Wide Timeline Right) in Landscape! */}
+      <div className="w-full flex flex-col landscape:grid landscape:grid-cols-12 landscape:gap-4 landscape:items-center my-auto flex-1">
+      {/* Center/Left: Vinyl Card & Status */}
+      <div className="w-full landscape:col-span-4 flex flex-col items-center justify-center my-auto py-1">
         {isEliminated ? (
           <div className="flex flex-col items-center text-center p-4">
             <div className="w-16 h-16 rounded-full bg-rose-950/80 border border-rose-500 flex items-center justify-center text-rose-400 mb-2">
@@ -912,8 +948,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         )}
       </div>
 
-      {/* Bottom: Player Timeline Track */}
-      <div className="w-full bg-slate-900/80 border-t border-slate-800/80 rounded-t-3xl pt-2 pb-2 backdrop-blur-md">
+      {/* Bottom / Right in Landscape: Player Timeline Track */}
+      <div className="w-full landscape:col-span-8 bg-slate-900/80 border-t landscape:border border-slate-800/80 rounded-t-3xl landscape:rounded-3xl pt-2 pb-2 backdrop-blur-md">
         <TimelineTrack
           timeline={player?.timeline || []}
           selectedIndex={selectedSlotIndex}
@@ -932,41 +968,42 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
             <>
               {isRoundActive && !hasLockedIn && (
                 selectedSlotIndex === null ? (
-                  <div className="w-full py-2.5 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
+                  <div className="w-full py-3 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-100 text-sm font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
                     <span className="text-cyan-400 animate-pulse">🎯</span>
                     <span>Toca un espacio <strong className="text-cyan-300 font-black">(+)</strong> donde crees que va la canción</span>
                   </div>
                 ) : (
                   <button
                     onClick={handleConfirmPlacement}
-                    className="w-full py-3 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+                    className="w-full py-3.5 rounded-2xl text-sm font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
                   >
-                    <span>✓ Confirmar Posición Ahora (o espera al temporizador)</span>
+                    <span>✓ Confirmar Posición Ahora</span>
                   </button>
                 )
               )}
 
               {room?.status === ('round_trivia_extra' as any) && (
-                <div className="w-full py-2.5 px-3 rounded-2xl bg-gradient-to-r from-amber-950/80 via-purple-950/80 to-pink-950/80 border border-amber-500/60 text-amber-300 text-xs font-black text-center flex items-center justify-center gap-2 shadow-xl glow-amber animate-pulse">
-                  <span>⏱️ ¡Tiempo Extra ({roundTimeLeft}s)! Adivina Canción y Artista</span>
+                <div className="w-full py-3 px-3 rounded-2xl bg-gradient-to-r from-amber-950/80 via-purple-950/80 to-pink-950/80 border border-amber-500/60 text-amber-200 text-sm font-black text-center flex items-center justify-center gap-2 shadow-xl glow-amber animate-pulse">
+                  <span>⏱️ ¡Tiempo Extra ({roundTimeLeft}s)! Adivina Canción + Artista</span>
                 </div>
               )}
 
               {isRoundActive && hasLockedIn && room?.status !== ('round_trivia_extra' as any) && (
-                <div className="w-full py-2.5 rounded-2xl bg-emerald-950/70 border border-emerald-500/80 text-emerald-300 text-xs font-bold text-center flex items-center justify-center gap-2 shadow-xl glow-cyan">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  <span>Posición fijada. Tienes tiempo para adivinar el Título y Artista (+1 🎸)</span>
+                <div className="w-full py-3 rounded-2xl bg-emerald-950/70 border border-emerald-500/80 text-emerald-200 text-sm font-bold text-center flex items-center justify-center gap-2 shadow-xl glow-cyan">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Posición fijada. Pulsa ¿Te la sabes? para ganar +1 🎸</span>
                 </div>
               )}
 
               {!isRoundActive && !isRoundResult && (
-                <div className="w-full py-2.5 text-center text-xs font-semibold text-slate-500">
+                <div className="w-full py-3 text-center text-sm font-semibold text-slate-400">
                   Esperando que el Host reproduzca la siguiente canción...
                 </div>
               )}
             </>
           )}
         </div>
+      </div>
       </div>
     </MobileContainer>
   );

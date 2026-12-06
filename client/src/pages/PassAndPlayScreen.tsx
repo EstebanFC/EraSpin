@@ -14,6 +14,8 @@ import { TriviaInstrumentModal } from '../components/TriviaInstrumentModal';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { GameModeSelector } from '../components/GameModeSelector';
 import { StealCardModal } from '../components/StealCardModal';
+import { useFullscreenLandscape } from '../hooks/useFullscreenLandscape';
+import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/LandscapeFullscreenBar';
 import { LocalPlayer, Song, TimelineCard, Genre, PartyGameMode } from '../types';
 import { getApiUrl } from '../config/api';
 
@@ -96,6 +98,15 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
   // Audio player hook
   const { isPlaying, progress, currentTime, playSong, stop, toggle } = useAudioPlayer();
 
+  // Fullscreen & Landscape orientation hook
+  const {
+    isFullscreen,
+    isLandscape,
+    rotateHint,
+    enterFullscreenLandscape,
+    toggleFullscreenLandscape,
+  } = useFullscreenLandscape();
+
   // Fetch genres on mount
   useEffect(() => {
     async function loadGenres() {
@@ -110,16 +121,22 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
     loadGenres();
   }, []);
 
-  // Fetch songs whenever genre changes or on start
+  // Fetch songs whenever genre changes or on start (up to 200 unique songs per category!)
   useEffect(() => {
     async function loadSongs() {
       try {
         const genreParam = selectedGenreId ? `&genre_id=${selectedGenreId}` : '';
-        const res = await fetch(getApiUrl(`/api/songs/random?limit=60${genreParam}&_t=${Date.now()}`));
+        const res = await fetch(getApiUrl(`/api/songs/random?limit=200${genreParam}&_t=${Date.now()}`));
         const json = await res.json();
         if (json.success && json.data.length > 0) {
-          const shuffled = [...json.data].sort(() => Math.random() - 0.5);
-          setSongsDeck(shuffled);
+          const deck = [...json.data];
+          for (let i = deck.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            const tmp = deck[i];
+            deck[i] = deck[j];
+            deck[j] = tmp;
+          }
+          setSongsDeck(deck);
         }
       } catch (err) {
         console.warn('Could not fetch songs from backend:', err);
@@ -980,12 +997,12 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
   return (
     <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
       {/* Top Status Bar */}
-      <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80">
-        <div className="flex items-center gap-2">
-          <span className="text-xl">{activePlayer?.avatar}</span>
-          <div>
+      <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80 gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-2xl shrink-0">{activePlayer?.avatar}</span>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <h3 className="font-bold text-xs text-slate-100 leading-none">
+              <h3 className="font-extrabold text-sm text-slate-100 leading-none truncate">
                 {activePlayer?.name}
               </h3>
               {gameMode === 'bomb' && (
@@ -993,7 +1010,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
                   {Array.from({ length: 3 }).map((_, i) => (
                     <Heart
                       key={i}
-                      className={`w-3 h-3 ${
+                      className={`w-3.5 h-3.5 ${
                         i < (activePlayer?.lives ?? 3)
                           ? 'text-red-500 fill-red-500'
                           : 'text-slate-600'
@@ -1003,21 +1020,21 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
                 </div>
               )}
             </div>
-            <span className="text-[10px] text-pink-400 font-medium">
+            <span className="text-xs text-pink-400 font-semibold block mt-0.5">
               Meta: {activePlayer?.timeline.length}/{targetCards} cartas
             </span>
           </div>
         </div>
 
-        {/* Mode & Score */}
-        <div className="flex items-center gap-2">
+        {/* Mode, Score & Fullscreen/Horizontal button */}
+        <div className="flex items-center gap-1.5 shrink-0">
           {gameMode === 'steal' && canSteal && (
             <button
               onClick={() => setIsStealModalOpen(true)}
-              className="text-[10px] font-bold bg-cyan-600 text-slate-950 px-2 py-0.5 rounded-full flex items-center gap-1 shadow-md glow-cyan animate-pulse"
+              className="text-xs font-black bg-cyan-600 text-slate-950 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-md glow-cyan animate-pulse"
             >
-              <Swords className="w-3 h-3" />
-              <span>¡Robar Carta!</span>
+              <Swords className="w-3.5 h-3.5" />
+              <span>¡Robar!</span>
             </button>
           )}
 
@@ -1025,7 +1042,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
             <button
               onClick={handleIlluminateYears}
               disabled={(activePlayer?.instruments.length ?? 0) < 1 || isYearsIlluminated}
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1 border transition-all ${
+              className={`text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1 border transition-all ${
                 isYearsIlluminated
                   ? 'bg-amber-400 text-slate-950 border-amber-300 glow-amber'
                   : (activePlayer?.instruments.length ?? 0) >= 1
@@ -1039,11 +1056,25 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
             </button>
           )}
 
-          <span className="text-[11px] font-mono text-slate-400 bg-slate-900 px-2 py-0.5 rounded-full border border-slate-800">
+          <span className="text-xs font-mono font-bold text-slate-300 bg-slate-900 px-2.5 py-1 rounded-full border border-slate-800">
             Pts: {activePlayer?.score}
           </span>
+
+          <LandscapeFullscreenButton
+            isFullscreen={isFullscreen}
+            isLandscape={isLandscape}
+            onToggle={toggleFullscreenLandscape}
+          />
         </div>
       </header>
+
+      {/* Portrait -> Landscape Fullscreen Suggestion Banner */}
+      <LandscapePromptBanner
+        isFullscreen={isFullscreen}
+        isLandscape={isLandscape}
+        rotateHint={rotateHint}
+        onEnterFullscreenLandscape={enterFullscreenLandscape}
+      />
 
       {/* Special Mode Banners */}
       {/* 1. Bomba de tiempo ticker */}
@@ -1167,8 +1198,10 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         />
       </div>
 
-      {/* Center: Vinyl Mystery Card or Revealed Result */}
-      <div className="w-full flex flex-col items-center justify-center my-auto py-1">
+      {/* Responsive Body: Stacked in Portrait, Side-by-Side (Vinyl Left + Wide Timeline Right) in Landscape! */}
+      <div className="w-full flex flex-col landscape:grid landscape:grid-cols-12 landscape:gap-4 landscape:items-center my-auto flex-1">
+      {/* Center/Left: Vinyl Mystery Card or Revealed Result */}
+      <div className="w-full landscape:col-span-4 flex flex-col items-center justify-center my-auto py-1">
         <VinylCard
           size="normal"
           title={currentSong?.title}
@@ -1247,8 +1280,8 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         />
       )}
 
-      {/* Bottom: Timeline Track */}
-      <div className="w-full bg-slate-900/80 border-t border-slate-800/80 rounded-t-3xl pt-2 pb-2 backdrop-blur-md">
+      {/* Bottom / Right in Landscape: Timeline Track */}
+      <div className="w-full landscape:col-span-8 bg-slate-900/80 border-t landscape:border border-slate-800/80 rounded-t-3xl landscape:rounded-3xl pt-2 pb-2 backdrop-blur-md">
         <TimelineTrack
           timeline={activePlayer?.timeline || []}
           selectedIndex={selectedSlotIndex}
@@ -1266,14 +1299,14 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         <div className="px-4 pb-2 pt-1">
           {turnPhase === 'music' ? (
             selectedSlotIndex === null ? (
-              <div className="w-full py-2.5 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-200 text-xs font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
+              <div className="w-full py-3 px-3 rounded-2xl bg-cyan-950/40 border border-cyan-500/30 text-cyan-100 text-sm font-bold text-center flex items-center justify-center gap-1.5 shadow-inner">
                 <span className="text-cyan-400 animate-pulse">🎯</span>
                 <span>Toca un espacio <strong className="text-cyan-300 font-black">(+)</strong> donde crees que va la canción</span>
               </div>
             ) : (
               <button
                 onClick={handleEvaluateFinal}
-                className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+                className="w-full py-3.5 rounded-2xl text-sm font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>✓ Corroborar Posición Ahora</span>
@@ -1282,7 +1315,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
           ) : turnPhase === 'trivia_extra' ? (
             <button
               onClick={handleEvaluateFinal}
-              className="w-full py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-amber-500 via-pink-600 to-purple-600 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+              className="w-full py-3.5 rounded-2xl text-sm font-black bg-gradient-to-r from-amber-500 via-pink-600 to-purple-600 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
             >
               <span>Terminar Trivia y Revelar Resultado Ahora</span>
               <CheckCircle2 className="w-4 h-4" />
@@ -1292,7 +1325,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
               {gameMode === 'steal' && canSteal && (
                 <button
                   onClick={() => setIsStealModalOpen(true)}
-                  className="flex-1 py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-1.5 transition-all uppercase tracking-wider"
+                  className="flex-1 py-3.5 rounded-2xl text-sm font-black bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-1.5 transition-all uppercase tracking-wider"
                 >
                   <Swords className="w-4 h-4" />
                   <span>⚔️ Robar Carta</span>
@@ -1300,7 +1333,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
               )}
               <button
                 onClick={nextTurn}
-                className="flex-1 py-3.5 rounded-2xl text-xs font-black bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-500 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
+                className="flex-1 py-3.5 rounded-2xl text-sm font-black bg-gradient-to-r from-pink-500 via-purple-600 to-cyan-500 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 transition-all uppercase tracking-wider"
               >
                 <span>Siguiente Turno</span>
                 <RotateCcw className="w-4 h-4" />
@@ -1308,6 +1341,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
             </div>
           )}
         </div>
+      </div>
       </div>
     </MobileContainer>
   );

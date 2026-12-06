@@ -16,7 +16,7 @@ export default defineConfig({
         theme_color: '#0f172a',
         background_color: '#090d16',
         display: 'standalone',
-        orientation: 'portrait',
+        orientation: 'any',
         icons: [
           {
             src: '/pwa-192x192.png',

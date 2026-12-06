@@ -88,6 +88,19 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         console.log(`✅ Catalog sync complete! Total songs now in DB: ${newCount.cnt}`);
       }
     }
+
+    // Ensure duplicate song rows (same title + artist) are deactivated so categories never repeat songs
+    await conn.query(`
+      UPDATE songs s
+      INNER JOIN (
+        SELECT LOWER(TRIM(title)) AS norm_title, LOWER(TRIM(artist)) AS norm_artist, MAX(id) AS keep_id
+        FROM songs
+        WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != ''
+        GROUP BY LOWER(TRIM(title)), LOWER(TRIM(artist))
+        HAVING COUNT(*) > 1
+      ) dup ON LOWER(TRIM(s.title)) = dup.norm_title AND LOWER(TRIM(s.artist)) = dup.norm_artist AND s.id != dup.keep_id
+      SET s.is_active = FALSE
+    `).catch(() => {});
   } catch (err) {
     console.error('⚠️ Auto-migration check warning:', err);
   }

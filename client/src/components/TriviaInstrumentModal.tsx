@@ -253,10 +253,10 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
               )}
 
               {/* Combined Form: Title AND Artist together */}
-              <form onSubmit={handleCheckBoth} className="flex flex-col gap-2">
+              <form onSubmit={handleCheckBoth} className="flex flex-col gap-2.5">
                 <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
-                    <Disc className="w-3.5 h-3.5 text-cyan-400" />
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1">
+                    <Disc className="w-4 h-4 text-cyan-400" />
                     Nombre de la Canción
                   </label>
                   <input
@@ -265,13 +265,13 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
                     placeholder="Escribe el nombre de la canción..."
                     value={guessTitle}
                     onChange={(e) => setGuessTitle(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
                   />
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
-                    <User className="w-3.5 h-3.5 text-pink-400" />
+                  <label className="text-xs font-bold text-slate-200 flex items-center gap-1">
+                    <User className="w-4 h-4 text-pink-400" />
                     Nombre del Artista / Banda
                   </label>
                   <input
@@ -280,14 +280,14 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
                     placeholder="Escribe el nombre del artista..."
                     value={guessArtist}
                     onChange={(e) => setGuessArtist(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-pink-400 disabled:opacity-50"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-pink-400 disabled:opacity-50"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={disabled || hasWonInstrument || !guessTitle.trim() || !guessArtist.trim()}
-                  className="w-full mt-1 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-lg glow-amber disabled:opacity-40 transition-all active:scale-95"
+                  className="w-full mt-1 py-3 rounded-xl text-sm font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-lg glow-amber disabled:opacity-40 transition-all active:scale-95"
                 >
                   {hasWonInstrument ? '✓ ¡Instrumento Ganado en esta canción!' : '🎸 Verificar Ambos (+1 Instrumento)'}
                 </button>

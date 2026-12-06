@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { pool } from '../config/db.js';
 import { fetchTrackFromiTunes, resolveLiveAudioPreview, isAudioUrlAlive } from '../services/itunes.js';
+import { normalizeString } from '../services/gameEngine.js';
 
 export const apiRouter = Router();
 
@@ -84,12 +85,12 @@ apiRouter.get('/genres', async (req: Request, res: Response) => {
   }
 });
 
-// GET random songs for Pass & Play or direct gameplay
+// GET random songs for Pass & Play or direct gameplay (deduplicated by normalized title + artist!)
 apiRouter.get('/songs/random', async (req: Request, res: Response) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const genreId = req.query.genre_id ? Number(req.query.genre_id) : null;
-    const limit = Math.min(Number(req.query.limit) || 25, 100);
+    const limit = Math.min(Number(req.query.limit) || 60, 200);
 
     let query = `
       SELECT DISTINCT s.id, s.title, s.artist, s.release_year, s.api_provider, s.external_track_id, s.preview_url, s.cover_url, s.difficulty
@@ -107,21 +108,39 @@ apiRouter.get('/songs/random', async (req: Request, res: Response) => {
       query += " WHERE s.is_active = TRUE AND s.preview_url IS NOT NULL AND s.preview_url != ''";
     }
 
-    query += ' ORDER BY RAND() LIMIT ?';
-    params.push(limit);
+    const [allSongs]: any = await pool.query(query, params);
 
-    const [songs]: any = await pool.query(query, params);
+    // Fisher-Yates shuffle across the ENTIRE category before picking
+    for (let i = allSongs.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const temp = allSongs[i];
+      allSongs[i] = allSongs[j];
+      allSongs[j] = temp;
+    }
 
-    // Resolve or confirm audio previews with automatic self-healing
+    // Strict deduplication by normalized (title, artist) so the same song NEVER repeats in a deck
+    const seenKeys = new Set<string>();
+    const uniqueSongs: any[] = [];
+    for (const song of allSongs) {
+      const key = `${normalizeString(song.title)}|${normalizeString(song.artist)}`;
+      if (!seenKeys.has(key)) {
+        seenKeys.add(key);
+        uniqueSongs.push(song);
+        if (uniqueSongs.length >= limit) break;
+      }
+    }
+
+    // Resolve missing cover/preview only if needed (fast response, client auto-heals expired CDN URLs on play)
     const resolvedSongs = await Promise.all(
-      songs.map(async (song: any) => {
+      uniqueSongs.map(async (song: any, idx: number) => {
+        const shouldCheckLive = idx < 15 || !song.preview_url || !song.cover_url;
+        if (!shouldCheckLive) return song;
         const isAlive = song.preview_url ? await isAudioUrlAlive(song.preview_url) : false;
         if (!isAlive || !song.preview_url || !song.cover_url) {
           const fresh = await fetchTrackFromiTunes(song.external_track_id, song.title, song.artist);
           if (fresh) {
             song.preview_url = fresh.previewUrl || song.preview_url;
             song.cover_url = fresh.artworkUrl600 || fresh.artworkUrl100 || song.cover_url;
-            // Self-heal database record in the background
             pool.query('UPDATE songs SET preview_url = ?, cover_url = ? WHERE id = ?', [
               song.preview_url,
               song.cover_url,
@@ -132,14 +151,6 @@ apiRouter.get('/songs/random', async (req: Request, res: Response) => {
         return song;
       })
     );
-
-    // In-memory Fisher-Yates shuffle for true randomness
-    for (let i = resolvedSongs.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const temp = resolvedSongs[i];
-      resolvedSongs[i] = resolvedSongs[j];
-      resolvedSongs[j] = temp;
-    }
 
     res.json({ success: true, data: resolvedSongs });
   } catch (err: any) {

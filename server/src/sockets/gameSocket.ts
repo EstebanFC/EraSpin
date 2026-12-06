@@ -1,12 +1,86 @@
 import { Server, Socket } from 'socket.io';
 import { pool } from '../config/db.js';
 import { RoomState, Player, TimelineCard, Song, RumbleVariant, CursedDecadeInfo } from '../types/index.js';
-import { generateRoomCode, isValidTimelinePlacement, insertCardIntoTimeline, isFuzzyMatch } from '../services/gameEngine.js';
+import { generateRoomCode, isValidTimelinePlacement, insertCardIntoTimeline, isFuzzyMatch, normalizeString } from '../services/gameEngine.js';
 import { fetchTrackFromiTunes, isAudioUrlAlive } from '../services/itunes.js';
 
 // In-memory active rooms for low-latency multiplayer sync
 const activeRooms = new Map<string, RoomState>();
 const roomTimers = new Map<string, NodeJS.Timeout>();
+const roomPlayedKeys = new Map<string, Set<string>>();
+
+function getSongKey(song: { title: string; artist: string }): string {
+  return `${normalizeString(song.title)}|${normalizeString(song.artist)}`;
+}
+
+function getPlayedKeysSet(code: string): Set<string> {
+  if (!roomPlayedKeys.has(code)) {
+    roomPlayedKeys.set(code, new Set<string>());
+  }
+  return roomPlayedKeys.get(code)!;
+}
+
+async function fetchStarterSongsForRoom(room: RoomState, count: number): Promise<any[]> {
+  let query = `
+    SELECT DISTINCT s.id, s.title, s.artist, s.release_year, s.cover_url
+    FROM songs s
+  `;
+  const params: any[] = [];
+
+  if (room.selectedGenreId && room.selectedGenreId !== 1) {
+    query += `
+      INNER JOIN song_genres sg ON s.id = sg.song_id
+      WHERE sg.genre_id = ? AND s.is_active = TRUE AND s.preview_url IS NOT NULL AND s.preview_url != ''
+    `;
+    params.push(room.selectedGenreId);
+  } else {
+    query += " WHERE s.is_active = TRUE AND s.preview_url IS NOT NULL AND s.preview_url != ''";
+  }
+
+  let [candidates]: any = await pool.query(query, params);
+  if (candidates.length < count) {
+    const [fallback]: any = await pool.query(
+      "SELECT id, title, artist, release_year, cover_url FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != ''"
+    );
+    candidates = [...candidates, ...fallback];
+  }
+
+  // Fisher-Yates shuffle
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = candidates[i];
+    candidates[i] = candidates[j];
+    candidates[j] = tmp;
+  }
+
+  const playedKeys = getPlayedKeysSet(room.code);
+  const picked: any[] = [];
+  const localKeys = new Set<string>();
+
+  // First pass: prefer songs not played in previous matches of this room
+  for (const s of candidates) {
+    const k = getSongKey(s);
+    if (!localKeys.has(k) && !playedKeys.has(k)) {
+      localKeys.add(k);
+      picked.push(s);
+      if (picked.length >= count) break;
+    }
+  }
+
+  // Second pass: if room exhausted category, fill with remaining unique songs
+  if (picked.length < count) {
+    for (const s of candidates) {
+      const k = getSongKey(s);
+      if (!localKeys.has(k)) {
+        localKeys.add(k);
+        picked.push(s);
+        if (picked.length >= count) break;
+      }
+    }
+  }
+
+  return picked;
+}
 
 const CURSED_DECADES: CursedDecadeInfo[] = [
   { name: 'Años 60s & 70s', start: 1960, end: 1979, badge: '60s-70s 🎸' },
@@ -206,14 +280,13 @@ export function setupGameSockets(io: Server) {
         if (!room) return callback && callback({ success: false, error: 'Sala no existe' });
         if (room.hostSocketId !== socket.id) return callback && callback({ success: false, error: 'No eres el anfitrión' });
 
-        // Deal 1 initial revealed card to each player to start their timeline
-        const [starterSongs]: any = await pool.query(
-          `SELECT id, title, artist, release_year, cover_url FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != '' ORDER BY RAND() LIMIT ?`,
-          [Object.keys(room.players).length + 5]
-        );
+        // Deal 1 initial revealed card (from the selected category, deduplicated!) to each player
+        const playerIds = Object.keys(room.players);
+        const starterSongs = await fetchStarterSongsForRoom(room, playerIds.length);
+        const playedKeys = getPlayedKeysSet(room.code);
 
         let i = 0;
-        for (const pid of Object.keys(room.players)) {
+        for (const pid of playerIds) {
           const starter = starterSongs[i % starterSongs.length];
           i++;
           room.players[pid].timeline = [{
@@ -224,6 +297,7 @@ export function setupGameSockets(io: Server) {
             cover_url: starter.cover_url
           }];
           room.playedSongIds.push(starter.id);
+          playedKeys.add(getSongKey(starter));
         }
 
         // In Co-op Partners mode, automatically assign players into teams of 2 (up to 8 teams = 16 players)
@@ -263,28 +337,46 @@ export function setupGameSockets(io: Server) {
         if (!room) return callback && callback({ success: false, error: 'Sala no existe' });
         if (room.hostSocketId !== socket.id) return callback && callback({ success: false, error: 'Solo el anfitrión puede iniciar la ronda' });
 
-        // Select a song not played yet
-        let query = "SELECT * FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != ''";
-        const params: any[] = [];
-        if (room.playedSongIds.length > 0) {
-          query += ` AND id NOT IN (${room.playedSongIds.map(() => '?').join(',')})`;
-          params.push(...room.playedSongIds);
-        }
-        if (room.selectedGenreId && room.selectedGenreId !== 1) {
-          query += ` AND id IN (SELECT song_id FROM song_genres WHERE genre_id = ?)`;
-          params.push(room.selectedGenreId);
-        }
-        query += ' ORDER BY RAND() LIMIT 1';
+        // Select an unplayed song strictly from the chosen category (deduplicated by ID and normalized title|artist!)
+        const playedKeys = getPlayedKeysSet(room.code);
 
-        let [songs]: any = await pool.query(query, params);
-        if (songs.length === 0) {
-          // Reset played songs if we ran out
+        const buildCategoryQuery = (excludePlayedIds: boolean) => {
+          let q = "SELECT * FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != ''";
+          const p: any[] = [];
+          if (excludePlayedIds && room.playedSongIds.length > 0) {
+            q += ` AND id NOT IN (${room.playedSongIds.map(() => '?').join(',')})`;
+            p.push(...room.playedSongIds);
+          }
+          if (room.selectedGenreId && room.selectedGenreId !== 1) {
+            q += ` AND id IN (SELECT song_id FROM song_genres WHERE genre_id = ?)`;
+            p.push(room.selectedGenreId);
+          }
+          return { q, p };
+        };
+
+        let { q, p } = buildCategoryQuery(true);
+        let [candidateRows]: any = await pool.query(q, p);
+
+        // Filter out any song whose normalized title+artist was already played in this room
+        let freshCandidates = candidateRows.filter((s: any) => !playedKeys.has(getSongKey(s)));
+
+        if (freshCandidates.length === 0) {
+          // Entire category has been played — reset history for this room and stay within the SAME category!
           room.playedSongIds = [];
-          [songs] = await pool.query("SELECT * FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != '' ORDER BY RAND() LIMIT 1");
+          playedKeys.clear();
+          const resetQ = buildCategoryQuery(false);
+          [candidateRows] = await pool.query(resetQ.q, resetQ.p);
+          freshCandidates = candidateRows;
+          if (freshCandidates.length === 0) {
+            [freshCandidates] = await pool.query(
+              "SELECT * FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != ''"
+            );
+          }
         }
 
-        const song = songs[0];
+        const song = freshCandidates[Math.floor(Math.random() * freshCandidates.length)];
         room.playedSongIds.push(song.id);
+        playedKeys.add(getSongKey(song));
 
         // Ensure preview and cover are ready and alive
         const isAlive = song.preview_url ? await isAudioUrlAlive(song.preview_url) : false;
@@ -774,14 +866,13 @@ export function setupGameSockets(io: Server) {
         }
 
         if (payload.immediateStart) {
-          // Deal 1 fresh starter card to each player immediately
-          const [starterSongs]: any = await pool.query(
-            `SELECT id, title, artist, release_year, cover_url FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != '' ORDER BY RAND() LIMIT ?`,
-            [Object.keys(room.players).length + 5]
-          );
+          // Deal 1 fresh starter card from the chosen category (without repeating already-played songs!)
+          const playerIds = Object.keys(room.players);
+          const starterSongs = await fetchStarterSongsForRoom(room, playerIds.length);
+          const playedKeys = getPlayedKeysSet(room.code);
 
           let idx = 0;
-          for (const pid of Object.keys(room.players)) {
+          for (const pid of playerIds) {
             const starter = starterSongs[idx % starterSongs.length];
             idx++;
             room.players[pid].timeline = [{
@@ -792,6 +883,7 @@ export function setupGameSockets(io: Server) {
               cover_url: starter.cover_url,
             }];
             room.playedSongIds.push(starter.id);
+            playedKeys.add(getSongKey(starter));
           }
 
           if (room.rumbleVariant === 'coop_partners') {
@@ -862,6 +954,7 @@ export function setupGameSockets(io: Server) {
                 roomTimers.delete(code);
               }
               activeRooms.delete(code);
+              roomPlayedKeys.delete(code);
               return;
             }
           }
