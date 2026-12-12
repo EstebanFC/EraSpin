@@ -3,6 +3,67 @@ import { pool } from '../config/db.js';
 import { RoomState, Player, TimelineCard, Song, RumbleVariant, CursedDecadeInfo } from '../types/index.js';
 import { generateRoomCode, isValidTimelinePlacement, insertCardIntoTimeline, isFuzzyMatch, normalizeString } from '../services/gameEngine.js';
 import { fetchTrackFromiTunes, isAudioUrlAlive } from '../services/itunes.js';
+import { verifyActiveSession, mapUserRow } from '../services/authService.js';
+import { presenceStore, PresenceStatus } from '../services/presenceStore.js';
+
+async function notifyFriendsPresence(userId: number, status: PresenceStatus, roomCode?: string) {
+  try {
+    const [rows]: any = await pool.query(
+      `SELECT CASE WHEN requester_id = ? THEN addressee_id ELSE requester_id END AS friend_id
+       FROM friendships
+       WHERE status = 'accepted' AND (requester_id = ? OR addressee_id = ?)`,
+      [userId, userId, userId]
+    );
+    for (const row of rows) {
+      presenceStore.emitToUser(row.friend_id, 'friend_status_changed', {
+        userId,
+        status,
+        roomCode: status === 'in_game' ? roomCode : undefined,
+      });
+    }
+  } catch {
+    // Non-critical real-time broadcast failure
+  }
+}
+
+async function recordMatchStats(room: RoomState) {
+  try {
+    const competing = Object.values(room.players).filter(
+      (p) => p.userId && !(p.isHost && p.nickname === 'EraSpin TV')
+    );
+    if (competing.length === 0) return;
+
+    const winnerUserId = room.winner?.userId;
+    for (const p of competing) {
+      const uid = p.userId!;
+      const isWinner = winnerUserId ? uid === winnerUserId : false;
+      const xpEarned = (isWinner ? 150 : 50) + Math.min(200, Math.floor((p.score || 0) / 5));
+
+      await pool.query(
+        `UPDATE users
+         SET games_played = games_played + 1,
+             games_won = games_won + ?,
+             xp = xp + ?,
+             level = FLOOR((xp + ?) / 250) + 1,
+             current_streak = CASE WHEN ? = 1 THEN current_streak + 1 ELSE 0 END,
+             best_streak = GREATEST(best_streak, CASE WHEN ? = 1 THEN current_streak + 1 ELSE best_streak END)
+         WHERE id = ?`,
+        [isWinner ? 1 : 0, xpEarned, xpEarned, isWinner ? 1 : 0, isWinner ? 1 : 0, uid]
+      );
+
+      const [updatedRows]: any = await pool.query('SELECT * FROM users WHERE id = ? LIMIT 1', [uid]);
+      if (updatedRows && updatedRows.length > 0) {
+        presenceStore.emitToUser(uid, 'profile_updated', {
+          user: mapUserRow(updatedRows[0], true),
+          xpEarned,
+          won: isWinner,
+        });
+      }
+    }
+  } catch (err) {
+    console.error('[recordMatchStats error]:', err);
+  }
+}
 
 // In-memory active rooms for low-latency multiplayer sync
 const activeRooms = new Map<string, RoomState>();
@@ -92,6 +153,8 @@ const CURSED_DECADES: CursedDecadeInfo[] = [
 ];
 
 export function setupGameSockets(io: Server) {
+  presenceStore.setIO(io);
+
   // Ensure MySQL rooms.rumble_variant supports all party modes seamlessly
   pool
     .query("ALTER TABLE rooms MODIFY COLUMN rumble_variant VARCHAR(40) DEFAULT 'survival'")
@@ -99,6 +162,174 @@ export function setupGameSockets(io: Server) {
 
   io.on('connection', (socket: Socket) => {
     console.log(`[Socket] Connected: ${socket.id}`);
+
+    // AUTH: Bind authenticated user session to this socket for presence & invites
+    socket.on('auth_socket', async (payload: { token?: string }, callback) => {
+      try {
+        if (!payload?.token) {
+          return callback && callback({ success: false, error: 'Token requerido' });
+        }
+        const verified = await verifyActiveSession(payload.token);
+        if (!verified) {
+          return callback && callback({ success: false, error: 'Sesión inválida' });
+        }
+
+        const userId = verified.user.id;
+        socket.join(`user_${userId}`);
+        const wasOffline = presenceStore.registerSocket(userId, socket.id);
+
+        if (wasOffline) {
+          notifyFriendsPresence(userId, 'online');
+        }
+
+        if (typeof callback === 'function') {
+          callback({ success: true, user: verified.user });
+        }
+      } catch {
+        if (typeof callback === 'function') {
+          callback({ success: false, error: 'Error al autenticar socket' });
+        }
+      }
+    });
+
+    // AUTH: Unbind user session on logout
+    socket.on('logout_socket', () => {
+      const res = presenceStore.unregisterSocket(socket.id);
+      if (res) {
+        socket.leave(`user_${res.userId}`);
+        if (res.wentOffline) {
+          notifyFriendsPresence(res.userId, 'offline');
+        }
+      }
+    });
+
+    // SOCIAL: Send real-time 1-tap match invite to an accepted friend
+    socket.on('send_match_invite', async (payload: { roomCode?: string; receiverId?: number }, callback) => {
+      try {
+        const senderId = presenceStore.getUserIdBySocket(socket.id);
+        if (!senderId) {
+          return callback && callback({ success: false, error: 'Debes iniciar sesión para invitar amigos' });
+        }
+
+        const roomCode = (payload?.roomCode || '').trim().toUpperCase();
+        const receiverId = Number(payload?.receiverId);
+        if (!roomCode || !receiverId || Number.isNaN(receiverId)) {
+          return callback && callback({ success: false, error: 'Datos de invitación inválidos' });
+        }
+
+        const room = activeRooms.get(roomCode);
+        if (!room || room.status === 'finished') {
+          return callback && callback({ success: false, error: 'La sala ya no está activa' });
+        }
+
+        // Verify friendship exists and is accepted
+        const [friendship]: any = await pool.query(
+          `SELECT id FROM friendships
+           WHERE status = 'accepted'
+             AND ((requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?))
+           LIMIT 1`,
+          [senderId, receiverId, receiverId, senderId]
+        );
+        if (!friendship || friendship.length === 0) {
+          return callback && callback({ success: false, error: 'Solo puedes invitar a tus amigos' });
+        }
+
+        const [senderRows]: any = await pool.query(
+          'SELECT id, username, tag_code, display_name, avatar FROM users WHERE id = ? LIMIT 1',
+          [senderId]
+        );
+        if (!senderRows || senderRows.length === 0) {
+          return callback && callback({ success: false, error: 'Usuario no encontrado' });
+        }
+        const sender = senderRows[0];
+
+        const [insertRes]: any = await pool.query(
+          `INSERT INTO match_invites (room_code, sender_id, receiver_id, rumble_variant, status)
+           VALUES (?, ?, ?, ?, 'pending')`,
+          [roomCode, senderId, receiverId, room.rumbleVariant]
+        );
+
+        const invitePayload = {
+          inviteId: insertRes.insertId,
+          roomCode,
+          rumbleVariant: room.rumbleVariant,
+          createdAt: new Date().toISOString(),
+          sender: {
+            id: sender.id,
+            username: sender.username,
+            tagCode: sender.tag_code,
+            friendTag: `${sender.username}#${sender.tag_code}`,
+            displayName: sender.display_name,
+            avatar: sender.avatar || '🎵',
+          },
+        };
+
+        presenceStore.emitToUser(receiverId, 'match_invite_received', invitePayload);
+
+        if (typeof callback === 'function') {
+          callback({ success: true, invite: invitePayload });
+        }
+      } catch (err: any) {
+        console.error('[send_match_invite error]:', err);
+        if (typeof callback === 'function') {
+          callback({ success: false, error: 'No se pudo enviar la invitación' });
+        }
+      }
+    });
+
+    // SOCIAL: Respond to a match invite (accept / decline)
+    socket.on('respond_match_invite', async (payload: { inviteId?: number; action?: 'accept' | 'decline' }, callback) => {
+      try {
+        const userId = presenceStore.getUserIdBySocket(socket.id);
+        if (!userId) return callback && callback({ success: false, error: 'No autenticado' });
+        const inviteId = Number(payload?.inviteId);
+        if (!inviteId || (payload.action !== 'accept' && payload.action !== 'decline')) {
+          return callback && callback({ success: false, error: 'Datos inválidos' });
+        }
+        const nextStatus = payload.action === 'accept' ? 'accepted' : 'declined';
+        await pool.query(
+          'UPDATE match_invites SET status = ? WHERE id = ? AND receiver_id = ?',
+          [nextStatus, inviteId, userId]
+        );
+        if (typeof callback === 'function') callback({ success: true });
+      } catch {
+        if (typeof callback === 'function') callback({ success: false });
+      }
+    });
+
+    // ROOM: Explicit leave room (clears in_game status cleanly)
+    socket.on('leave_room', (payload: { code?: string }) => {
+      const code = payload?.code?.trim().toUpperCase();
+      if (code) {
+        const room = activeRooms.get(code);
+        if (room && room.players[socket.id]) {
+          delete room.players[socket.id];
+          socket.leave(code);
+          if (room.hostSocketId === socket.id) {
+            const remaining = Object.values(room.players);
+            if (remaining.length > 0) {
+              remaining[0].isHost = true;
+              room.hostSocketId = remaining[0].socketId;
+              io.to(code).emit('room_updated', room);
+            } else {
+              if (roomTimers.has(code)) {
+                clearInterval(roomTimers.get(code)!);
+                roomTimers.delete(code);
+              }
+              activeRooms.delete(code);
+              roomPlayedKeys.delete(code);
+            }
+          } else {
+            io.to(code).emit('room_updated', room);
+          }
+        }
+      }
+      const userId = presenceStore.getUserIdBySocket(socket.id);
+      if (userId) {
+        presenceStore.setUserGameStatus(userId, 'online');
+        notifyFriendsPresence(userId, 'online');
+      }
+    });
 
     // HOST: Create a new room
     socket.on('create_room', async (payload: {
@@ -138,8 +369,10 @@ export function setupGameSockets(io: Server) {
           roomId = res.insertId;
         }
 
+        const hostUserId = presenceStore.getUserIdBySocket(socket.id);
         const hostPlayer: Player = {
           id: `host_${socket.id}`,
+          userId: hostUserId,
           socketId: socket.id,
           nickname: hostNickname,
           avatar: hostAvatar,
@@ -171,6 +404,11 @@ export function setupGameSockets(io: Server) {
 
         activeRooms.set(code, roomState);
         socket.join(code);
+
+        if (hostUserId) {
+          presenceStore.setUserGameStatus(hostUserId, 'in_game', code);
+          notifyFriendsPresence(hostUserId, 'in_game', code);
+        }
 
         console.log(`[Room Created] Code: ${code} by Host ${socket.id}`);
 
@@ -241,8 +479,10 @@ export function setupGameSockets(io: Server) {
         }
 
         // Add player
+        const joinedUserId = presenceStore.getUserIdBySocket(socket.id);
         const player: Player = {
           id: socket.id,
+          userId: joinedUserId,
           socketId: socket.id,
           nickname: payload.nickname.trim(),
           avatar: payload.avatar || '🎵',
@@ -256,6 +496,11 @@ export function setupGameSockets(io: Server) {
 
         roomState.players[socket.id] = player;
         socket.join(code);
+
+        if (joinedUserId) {
+          presenceStore.setUserGameStatus(joinedUserId, 'in_game', code);
+          notifyFriendsPresence(joinedUserId, 'in_game', code);
+        }
 
         console.log(`[Player Joined] ${player.nickname} (${socket.id}) to ${code}`);
 
@@ -761,6 +1006,7 @@ export function setupGameSockets(io: Server) {
       if (attacker.timeline.length >= room.targetCards) {
         room.status = 'finished';
         room.winner = attacker;
+        recordMatchStats(room);
       }
 
       io.to(room.code).emit('room_updated', room);
@@ -936,6 +1182,11 @@ export function setupGameSockets(io: Server) {
     // Disconnect
     socket.on('disconnect', () => {
       console.log(`[Socket] Disconnected: ${socket.id}`);
+      const presenceRes = presenceStore.unregisterSocket(socket.id);
+      if (presenceRes && presenceRes.wentOffline) {
+        notifyFriendsPresence(presenceRes.userId, 'offline');
+      }
+
       for (const [code, room] of activeRooms.entries()) {
         if (room.players[socket.id]) {
           const leaving = room.players[socket.id];
@@ -955,7 +1206,7 @@ export function setupGameSockets(io: Server) {
               }
               activeRooms.delete(code);
               roomPlayedKeys.delete(code);
-              return;
+              continue;
             }
           }
 
@@ -1130,6 +1381,10 @@ function evaluateRound(io: Server, room: RoomState) {
       room.status = 'finished';
       room.winner = winner;
     }
+  }
+
+  if (room.status === 'finished') {
+    recordMatchStats(room);
   }
 
   // Broadcast revealed song and results

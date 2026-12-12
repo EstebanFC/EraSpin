@@ -1,31 +1,52 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Disc3 } from 'lucide-react';
 import { HomeScreen } from './pages/HomeScreen';
 import { PassAndPlayScreen } from './pages/PassAndPlayScreen';
 import { RoyalRumbleHostScreen } from './pages/RoyalRumbleHostScreen';
 import { RoyalRumblePlayerScreen } from './pages/RoyalRumblePlayerScreen';
 import { TvScreen } from './pages/TvScreen';
+import { AuthScreen } from './pages/AuthScreen';
+import { FriendsScreen } from './pages/FriendsScreen';
+import { ProfileScreen } from './pages/ProfileScreen';
+import { BottomNavBar, HubTab } from './components/BottomNavBar';
+import { MatchInviteBanner } from './components/MatchInviteBanner';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { useSocket } from './hooks/useSocket';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import { PartyGameMode } from './types';
+import { PartyGameMode, MatchInvite } from './types';
+import { Socket } from 'socket.io-client';
 
-type AppScreen = 'home' | 'pass_and_play' | 'royal_rumble_host' | 'royal_rumble_player' | 'tv';
+type AppScreen = 'home' | 'friends' | 'profile' | 'pass_and_play' | 'royal_rumble_host' | 'royal_rumble_player' | 'tv';
 
 function isTvEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
-  const ua = navigator.userAgent.toLowerCase();
-  const isTvUA = ua.includes('tv') || ua.includes('aft') || ua.includes('leanback') || ua.includes('googletv') || ua.includes('boxee');
   const path = window.location.pathname.toLowerCase();
   const params = new URLSearchParams(window.location.search);
   const isTvUrl = path === '/tv' || params.has('tv') || params.get('mode') === 'tv';
-  
-  // If native app on a large screen without touch, it's an Android TV / Fire TV
-  const isLargeNoTouch = !('ontouchstart' in window) && window.innerWidth >= 960;
-  
-  return isTvUA || isTvUrl || isLargeNoTouch;
+  if (isTvUrl) return true;
+
+  // Explicit build-time APK variant takes precedence!
+  const buildVariant = import.meta.env.VITE_APP_VARIANT;
+  if (buildVariant === 'tv') return true;
+  if (buildVariant === 'mobile') return false;
+
+  const ua = navigator.userAgent.toLowerCase();
+  const isTvUA =
+    ua.includes('tv') ||
+    ua.includes('aft') ||
+    ua.includes('leanback') ||
+    ua.includes('googletv') ||
+    ua.includes('boxee');
+
+  // Native app on a large screen without touch -> Android TV / Fire TV
+  const isLargeNoTouch = Capacitor.isNativePlatform() && !('ontouchstart' in window) && window.innerWidth >= 960;
+
+  return isTvUA || isLargeNoTouch;
 }
 
-export function App() {
+const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
+  const { user, isAuthenticated, isGuest, isLoading, authFetch } = useAuth();
   const [screen, setScreen] = useState<AppScreen>(() => {
     if (isTvEnvironment()) {
       return 'tv';
@@ -33,8 +54,10 @@ export function App() {
     return 'home';
   });
   const [joinCode, setJoinCode] = useState<string>('');
+  const [autoJoinInvite, setAutoJoinInvite] = useState<boolean>(false);
   const [selectedPartyMode, setSelectedPartyMode] = useState<PartyGameMode>('classic');
-  const { socket } = useSocket();
+  const [activeInvite, setActiveInvite] = useState<MatchInvite | null>(null);
+  const [incomingFriendsCount, setIncomingFriendsCount] = useState<number>(0);
 
   // Check URL query parameters on load for QR-code direct joins (?join=A4X9)
   useEffect(() => {
@@ -49,9 +72,77 @@ export function App() {
     const codeParam = params.get('join');
     if (codeParam) {
       setJoinCode(codeParam.toUpperCase());
+      setAutoJoinInvite(false);
       setScreen('royal_rumble_player');
     }
   }, []);
+
+  // Fetch initial incoming friend requests badge & any recent pending match invites
+  const refreshSocialBadges = useCallback(async () => {
+    if (!isAuthenticated) {
+      setIncomingFriendsCount(0);
+      setActiveInvite(null);
+      return;
+    }
+    try {
+      const [friendsRes, invitesRes] = await Promise.all([
+        authFetch('/api/social/friends'),
+        authFetch('/api/social/invites'),
+      ]);
+      const friendsData = await friendsRes.json().catch(() => null);
+      if (friendsData?.success) {
+        setIncomingFriendsCount((friendsData.incoming || []).length);
+      }
+      const invitesData = await invitesRes.json().catch(() => null);
+      if (invitesData?.success && Array.isArray(invitesData.invites) && invitesData.invites.length > 0) {
+        setActiveInvite(invitesData.invites[0]);
+      }
+    } catch {
+      // ignore offline
+    }
+  }, [isAuthenticated, authFetch]);
+
+  useEffect(() => {
+    refreshSocialBadges();
+  }, [refreshSocialBadges]);
+
+  // Listen to real-time match invites & friend requests on Socket.io
+  useEffect(() => {
+    if (!socket || !isAuthenticated) return;
+
+    const onInviteReceived = (invite: MatchInvite) => {
+      setActiveInvite(invite);
+    };
+
+    const onFriendRequestReceived = () => {
+      setIncomingFriendsCount((prev) => prev + 1);
+    };
+
+    socket.on('match_invite_received', onInviteReceived);
+    socket.on('friend_request_received', onFriendRequestReceived);
+
+    return () => {
+      socket.off('match_invite_received', onInviteReceived);
+      socket.off('friend_request_received', onFriendRequestReceived);
+    };
+  }, [socket, isAuthenticated]);
+
+  const handleAcceptInvite = (invite: MatchInvite) => {
+    if (socket) {
+      socket.emit('respond_match_invite', { inviteId: invite.inviteId, action: 'accept' });
+    }
+    setActiveInvite(null);
+    setJoinCode(invite.roomCode.toUpperCase());
+    setAutoJoinInvite(true);
+    setScreen('royal_rumble_player');
+  };
+
+  const handleDeclineInvite = (invite: MatchInvite) => {
+    if (socket) {
+      socket.emit('respond_match_invite', { inviteId: invite.inviteId, action: 'decline' });
+    }
+    setActiveInvite(null);
+  };
 
   // Hardware Back Button Navigation (Android TV remote back button & Mobile back button)
   useEffect(() => {
@@ -64,22 +155,17 @@ export function App() {
         if (!isListenerActive) return;
 
         setScreen((currentScreen) => {
-          // If on TV screen:
           if (currentScreen === 'tv') {
-            // On a genuine TV, prevent accidentally dropping into the mobile layout
             if (isTvEnvironment()) {
               return 'tv';
             }
-            // On mobile phone that tapped "Modo TV", go back to home screen
             return 'home';
           }
 
-          // If inside a game mode (Pass & Play, Rumble Player, Rumble Host), return to home safely!
           if (currentScreen !== 'home') {
             return 'home';
           }
 
-          // If already on home screen on mobile, exit the application
           CapApp.exitApp();
           return currentScreen;
         });
@@ -98,8 +184,39 @@ export function App() {
     };
   }, []);
 
+  // TV mode & direct QR join bypass the login gate so Fire Stick / TV guests work frictionlessly
+  const bypassAuthGate = screen === 'tv' || screen === 'royal_rumble_player';
+
+  if (!bypassAuthGate && isLoading) {
+    return (
+      <div className="w-full min-h-[100dvh] flex flex-col items-center justify-center bg-slate-950 text-slate-300 gap-3">
+        <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-pink-500 to-purple-600 flex items-center justify-center shadow-xl glow-pink">
+          <Disc3 className="w-7 h-7 text-white animate-spin-slow" />
+        </div>
+        <span className="text-xs font-bold tracking-widest uppercase text-slate-400">Cargando EraSpin...</span>
+      </div>
+    );
+  }
+
+  if (!bypassAuthGate && !isAuthenticated && !isGuest) {
+    return (
+      <div className="w-full min-h-[100dvh]">
+        <AuthScreen />
+      </div>
+    );
+  }
+
+  const isHubScreen = screen === 'home' || screen === 'friends' || screen === 'profile';
+
   return (
     <div className="w-full min-h-[100dvh]">
+      {/* Global Real-Time 1-Tap Match Invite Banner */}
+      <MatchInviteBanner
+        invite={screen === 'tv' ? null : activeInvite}
+        onAccept={handleAcceptInvite}
+        onDecline={handleDeclineInvite}
+      />
+
       {screen === 'home' && (
         <HomeScreen
           onSelectPassAndPlay={(mode) => {
@@ -109,11 +226,28 @@ export function App() {
           onSelectHostRoom={() => setScreen('royal_rumble_host')}
           onSelectJoinRoom={(code) => {
             if (code) setJoinCode(code);
+            else setJoinCode('');
+            setAutoJoinInvite(false);
             setScreen('royal_rumble_player');
           }}
           onSelectTvMode={() => setScreen('tv')}
+          onOpenProfile={() => setScreen('profile')}
         />
       )}
+
+      {screen === 'friends' && (
+        <FriendsScreen
+          socket={socket}
+          onIncomingCountChange={setIncomingFriendsCount}
+          onJoinFriendRoom={(roomCode) => {
+            setJoinCode(roomCode.toUpperCase());
+            setAutoJoinInvite(true);
+            setScreen('royal_rumble_player');
+          }}
+        />
+      )}
+
+      {screen === 'profile' && <ProfileScreen />}
 
       {screen === 'pass_and_play' && (
         <PassAndPlayScreen
@@ -133,7 +267,11 @@ export function App() {
         <RoyalRumblePlayerScreen
           socket={socket}
           initialCode={joinCode}
-          onBackToHome={() => setScreen('home')}
+          autoJoin={autoJoinInvite}
+          onBackToHome={() => {
+            setAutoJoinInvite(false);
+            setScreen('home');
+          }}
         />
       )}
 
@@ -143,7 +281,25 @@ export function App() {
           onExitTv={() => setScreen('home')}
         />
       )}
+
+      {isHubScreen && (
+        <BottomNavBar
+          activeTab={screen as HubTab}
+          onSelectTab={(tab) => setScreen(tab)}
+          incomingRequestsCount={incomingFriendsCount}
+          userAvatar={user?.avatar}
+        />
+      )}
     </div>
+  );
+};
+
+export function App() {
+  const { socket, isConnected } = useSocket();
+  return (
+    <AuthProvider socket={socket} isSocketConnected={isConnected}>
+      <AppContent socket={socket} />
+    </AuthProvider>
   );
 }
 

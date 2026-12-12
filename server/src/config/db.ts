@@ -57,13 +57,12 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
       } else {
         console.warn('⚠️ schema.sql not found for auto-migration.');
       }
-      return;
+    } else {
+      console.log('✅ Database tables verified.');
     }
 
-    console.log('✅ Database tables verified.');
-
     // Incremental catalog sync: if schema.sql has newer genres/songs than DB, INSERT IGNORE them safely!
-    if (schemaPath) {
+    if (rows.length > 0 && schemaPath) {
       const sql = fs.readFileSync(schemaPath, 'utf8');
       const songLines = sql.split('\n').filter((line) => line.startsWith('INSERT INTO `songs`'));
       const genreLines = sql.split('\n').filter((line) => line.startsWith('INSERT INTO `genres`'));
@@ -101,6 +100,73 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
       ) dup ON LOWER(TRIM(s.title)) = dup.norm_title AND LOWER(TRIM(s.artist)) = dup.norm_artist AND s.id != dup.keep_id
       SET s.is_active = FALSE
     `).catch(() => {});
+
+    // Ensure social & authentication tables exist (idempotent auto-migration for Railway & local DB)
+    await conn.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id INT NOT NULL AUTO_INCREMENT,
+        username VARCHAR(30) NOT NULL,
+        email VARCHAR(140) NOT NULL,
+        tag_code VARCHAR(4) NOT NULL,
+        display_name VARCHAR(40) NOT NULL,
+        avatar VARCHAR(20) NOT NULL DEFAULT '🎵',
+        password_hash VARCHAR(255) NOT NULL,
+        password_salt VARCHAR(64) NOT NULL,
+        xp INT NOT NULL DEFAULT 0,
+        level INT NOT NULL DEFAULT 1,
+        games_played INT NOT NULL DEFAULT 0,
+        games_won INT NOT NULL DEFAULT 0,
+        current_streak INT NOT NULL DEFAULT 0,
+        best_streak INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_username (username),
+        UNIQUE KEY uniq_email (email),
+        UNIQUE KEY uniq_username_tag (username, tag_code)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS user_sessions (
+        id INT NOT NULL AUTO_INCREMENT,
+        user_id INT NOT NULL,
+        jti VARCHAR(64) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        revoked TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_jti (jti),
+        KEY idx_user_sessions_user (user_id),
+        CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS friendships (
+        id INT NOT NULL AUTO_INCREMENT,
+        requester_id INT NOT NULL,
+        addressee_id INT NOT NULL,
+        status ENUM('pending', 'accepted', 'blocked') NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_friendship_pair (requester_id, addressee_id),
+        KEY idx_friendships_addressee (addressee_id),
+        CONSTRAINT fk_friend_req FOREIGN KEY (requester_id) REFERENCES users (id) ON DELETE CASCADE,
+        CONSTRAINT fk_friend_addr FOREIGN KEY (addressee_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS match_invites (
+        id INT NOT NULL AUTO_INCREMENT,
+        room_code VARCHAR(10) NOT NULL,
+        sender_id INT NOT NULL,
+        receiver_id INT NOT NULL,
+        rumble_variant VARCHAR(40) NOT NULL DEFAULT 'survival',
+        status ENUM('pending', 'accepted', 'declined', 'expired') NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_invites_receiver (receiver_id, status),
+        CONSTRAINT fk_invite_sender FOREIGN KEY (sender_id) REFERENCES users (id) ON DELETE CASCADE,
+        CONSTRAINT fk_invite_receiver FOREIGN KEY (receiver_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+    `);
+    console.log('✅ Auth & social tables verified.');
   } catch (err) {
     console.error('⚠️ Auto-migration check warning:', err);
   }

@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Users, Wifi, Trophy, HelpCircle, ChevronRight, Play, Tv, Bomb, Swords, ShieldAlert, Sparkles, EyeOff } from 'lucide-react';
+import { Disc3, Users, Wifi, Trophy, HelpCircle, ChevronRight, Play, Tv, Bomb, Swords, ShieldAlert, Sparkles, EyeOff, LogIn } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { PartyGameMode } from '../types';
+import { useAuth } from '../context/AuthContext';
 
 interface HomeScreenProps {
   onSelectPassAndPlay: (mode?: PartyGameMode) => void;
   onSelectHostRoom: () => void;
   onSelectJoinRoom: (code?: string) => void;
   onSelectTvMode?: () => void;
+  onOpenProfile?: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -16,12 +18,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectHostRoom,
   onSelectJoinRoom,
   onSelectTvMode,
+  onOpenProfile,
 }) => {
+  const { user, isAuthenticated, exitGuestToAuth } = useAuth();
   const [showHowToPlay, setShowHowToPlay] = useState(false);
-  const [quickCode, setQuickCode] = useState('');
 
   return (
-    <MobileContainer className="justify-between px-5 py-6">
+    <MobileContainer className="justify-between px-5 pt-5 pb-24">
       {/* Background neon ambient lights */}
       <div className="absolute top-10 left-1/2 -translate-x-1/2 w-72 h-72 bg-gradient-to-tr from-pink-600/20 via-purple-600/20 to-cyan-500/20 rounded-full blur-3xl pointer-events-none" />
 
@@ -37,7 +40,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 ERASPIN
               </span>
               <span className="text-[8px] bg-pink-500/10 border border-pink-500/30 text-pink-300 font-mono font-bold px-1.5 py-0.2 rounded">
-                v0.2.6 beta
+                v1.0.0
               </span>
             </div>
             <span className="text-[10px] text-pink-400 font-bold block -mt-1 tracking-widest uppercase">
@@ -46,13 +49,37 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={() => setShowHowToPlay(true)}
-          className="w-8 h-8 rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
-          title="Cómo jugar"
-        >
-          <HelpCircle className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-2">
+          {isAuthenticated && user ? (
+            <button
+              onClick={onOpenProfile}
+              className="flex items-center gap-1.5 bg-slate-900/90 border border-purple-500/40 hover:border-pink-400 px-2.5 py-1 rounded-full transition active:scale-95"
+              title="Ver tu perfil"
+            >
+              <span className="text-sm leading-none">{user.avatar}</span>
+              <span className="text-xs font-bold text-slate-100 max-w-[82px] truncate">{user.displayName}</span>
+              <span className="text-[9px] font-black text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded-full">
+                Nv.{user.level}
+              </span>
+            </button>
+          ) : (
+            <button
+              onClick={exitGuestToAuth}
+              className="flex items-center gap-1 bg-pink-600/20 hover:bg-pink-600/30 border border-pink-500/40 text-pink-200 px-2.5 py-1.5 rounded-full text-[11px] font-bold transition active:scale-95"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              Entrar
+            </button>
+          )}
+
+          <button
+            onClick={() => setShowHowToPlay(true)}
+            className="w-8 h-8 rounded-full bg-slate-800/80 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white hover:bg-slate-700 transition-colors"
+            title="Cómo jugar"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+        </div>
       </header>
 
       {/* Hero Visual */}

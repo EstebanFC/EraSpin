@@ -21,6 +21,7 @@ export interface TimelineCard {
 
 export interface Player {
   id: number | string;
+  userId?: number;
   socketId?: string;
   nickname: string;
   avatar: string;

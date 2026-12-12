@@ -30,6 +30,7 @@ export interface LocalPlayer {
 
 export interface RemotePlayer {
   id: string | number;
+  userId?: number;
   socketId: string;
   nickname: string;
   avatar: string;
@@ -97,4 +98,48 @@ export interface RoomState {
   hostSocketId?: string;
   playedSongIds: number[];
   winner?: RemotePlayer | null;
+}
+
+export interface UserProfile {
+  id: number;
+  username: string;
+  email?: string;
+  tagCode: string;
+  friendTag: string;
+  displayName: string;
+  avatar: string;
+  xp: number;
+  level: number;
+  gamesPlayed: number;
+  gamesWon: number;
+  currentStreak: number;
+  bestStreak: number;
+}
+
+export type PresenceStatus = 'online' | 'in_game' | 'offline';
+
+export interface FriendProfile extends UserProfile {
+  friendshipId: number;
+  presence: PresenceStatus;
+  roomCode?: string | null;
+}
+
+export interface SearchUserResult extends UserProfile {
+  presence: PresenceStatus;
+  relationship: 'none' | 'friend' | 'incoming_pending' | 'outgoing_pending';
+}
+
+export interface MatchInvite {
+  inviteId: number;
+  roomCode: string;
+  rumbleVariant: RumbleVariant;
+  createdAt: string;
+  sender: {
+    id: number;
+    username: string;
+    tagCode?: string;
+    friendTag?: string;
+    displayName: string;
+    avatar: string;
+  };
 }

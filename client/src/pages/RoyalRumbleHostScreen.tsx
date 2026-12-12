@@ -36,6 +36,8 @@ import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeS
 import { StealCardModal } from '../components/StealCardModal';
 import { useFullscreenLandscape } from '../hooks/useFullscreenLandscape';
 import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/LandscapeFullscreenBar';
+import { InviteFriendsModal } from '../components/InviteFriendsModal';
+import { useAuth } from '../context/AuthContext';
 
 interface RoyalRumbleHostScreenProps {
   socket: Socket | null;
@@ -46,6 +48,9 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   socket,
   onBackToHome,
 }) => {
+  const { user, isAuthenticated } = useAuth();
+  const [showInviteModal, setShowInviteModal] = useState(false);
+
   // Setup state
   const [isCreating, setIsCreating] = useState(true);
   const [variant, setVariant] = useState<RumbleVariant>('survival');
@@ -217,8 +222,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         initialLives: 3,
         targetCards: 10,
         selectedGenreId,
-        hostNickname: 'Host',
-        avatar: '👑',
+        hostNickname: user?.displayName || 'Host',
+        avatar: user?.avatar || '👑',
       },
       (res: any) => {
         if (res.success) {
@@ -230,6 +235,14 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         }
       }
     );
+  };
+
+  const handleLeaveToHome = () => {
+    stop();
+    if (socket && roomCode) {
+      socket.emit('leave_room', { code: roomCode });
+    }
+    onBackToHome();
   };
 
   // Host starts game
@@ -357,7 +370,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     return (
       <MobileContainer className="px-5 py-5 justify-between">
         <header className="flex items-center justify-between pb-2 border-b border-slate-800">
-          <button onClick={onBackToHome} className="text-xs text-slate-400 hover:text-white">
+          <button onClick={handleLeaveToHome} className="text-xs text-slate-400 hover:text-white">
             Cancelar
           </button>
           <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
@@ -422,19 +435,38 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           </div>
         </div>
 
-        <button
-          onClick={handleStartGame}
-          disabled={joinedClients.length === 0}
-          className={`w-full py-3.5 rounded-2xl text-sm font-black shadow-xl transition-all ${
-            joinedClients.length > 0
-              ? 'bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white glow-pink active:scale-[0.98]'
-              : 'bg-slate-800 text-slate-500 border border-slate-700/60 cursor-not-allowed'
-          }`}
-        >
-          {joinedClients.length === 0
-            ? 'Esperando jugadores...'
-            : `¡Iniciar Partida (${joinedClients.length} listos)!`}
-        </button>
+        <div className="flex flex-col gap-2 w-full">
+          {isAuthenticated && (
+            <button
+              onClick={() => setShowInviteModal(true)}
+              className="w-full py-2.5 rounded-2xl bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-200 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98]"
+            >
+              <Users className="w-4 h-4 text-cyan-400" />
+              Invitar Amigos en Vivo
+            </button>
+          )}
+
+          <button
+            onClick={handleStartGame}
+            disabled={joinedClients.length === 0}
+            className={`w-full py-3.5 rounded-2xl text-sm font-black shadow-xl transition-all ${
+              joinedClients.length > 0
+                ? 'bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white glow-pink active:scale-[0.98]'
+                : 'bg-slate-800 text-slate-500 border border-slate-700/60 cursor-not-allowed'
+            }`}
+          >
+            {joinedClients.length === 0
+              ? 'Esperando jugadores...'
+              : `¡Iniciar Partida (${joinedClients.length} listos)!`}
+          </button>
+        </div>
+
+        <InviteFriendsModal
+          isOpen={showInviteModal}
+          roomCode={roomCode}
+          socket={socket}
+          onClose={() => setShowInviteModal(false)}
+        />
       </MobileContainer>
     );
   }

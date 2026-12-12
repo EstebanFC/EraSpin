@@ -28,10 +28,12 @@ import { StealCardModal } from '../components/StealCardModal';
 import { getRumbleModeMeta } from '../components/RumbleModeSelector';
 import { useFullscreenLandscape } from '../hooks/useFullscreenLandscape';
 import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/LandscapeFullscreenBar';
+import { useAuth } from '../context/AuthContext';
 
 interface RoyalRumblePlayerScreenProps {
   socket: Socket | null;
   initialCode?: string;
+  autoJoin?: boolean;
   onBackToHome: () => void;
 }
 
@@ -40,14 +42,17 @@ const AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥',
 export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = ({
   socket,
   initialCode = '',
+  autoJoin = false,
   onBackToHome,
 }) => {
+  const { user } = useAuth();
   // Join form state
   const [isJoined, setIsJoined] = useState(false);
   const [code, setCode] = useState(initialCode);
-  const [nickname, setNickname] = useState('');
-  const [selectedAvatar, setSelectedAvatar] = useState('🎵');
+  const [nickname, setNickname] = useState(() => user?.displayName || '');
+  const [selectedAvatar, setSelectedAvatar] = useState(() => user?.avatar || '🎵');
   const [joinError, setJoinError] = useState<string | null>(null);
+  const autoJoinedRef = React.useRef(false);
 
   // Player & Room state
   const [player, setPlayer] = useState<RemotePlayer | null>(null);
@@ -209,6 +214,52 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       socket.off('room_restarted');
     };
   }, [socket]);
+
+  // Sync prefill from authenticated profile if user loaded after mount
+  useEffect(() => {
+    if (user && !isJoined) {
+      if (!nickname) setNickname(user.displayName);
+      if (selectedAvatar === '🎵' && user.avatar) setSelectedAvatar(user.avatar);
+    }
+  }, [user, isJoined, nickname, selectedAvatar]);
+
+  // 1-tap auto-join when arriving from a Match Invite or Friend's active room
+  useEffect(() => {
+    if (!autoJoin || autoJoinedRef.current || isJoined || !socket) return;
+    const targetCode = (initialCode || code).trim().toUpperCase();
+    const targetName = (user?.displayName || nickname).trim();
+    const targetAvatar = user?.avatar || selectedAvatar;
+    if (!targetCode || !targetName) return;
+
+    autoJoinedRef.current = true;
+    setCode(targetCode);
+    setNickname(targetName);
+    setSelectedAvatar(targetAvatar);
+    setJoinError(null);
+
+    socket.emit(
+      'join_room',
+      { code: targetCode, nickname: targetName, avatar: targetAvatar },
+      (res: any) => {
+        if (res?.success) {
+          setRoom(res.room);
+          setPlayer(res.player);
+          setIsJoined(true);
+        } else {
+          setJoinError(res?.error || 'No se pudo unir a la sala');
+        }
+      }
+    );
+  }, [autoJoin, initialCode, code, isJoined, socket, user, nickname, selectedAvatar]);
+
+  // Ensure leaving room resets in-game presence cleanly
+  useEffect(() => {
+    return () => {
+      if (socket && room?.code) {
+        socket.emit('leave_room', { code: room.code });
+      }
+    };
+  }, [socket, room?.code]);
 
   // Join Room
   const handleJoin = (e: React.FormEvent) => {
