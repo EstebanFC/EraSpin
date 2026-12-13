@@ -10,8 +10,10 @@ import { FriendsScreen } from './pages/FriendsScreen';
 import { ProfileScreen } from './pages/ProfileScreen';
 import { BottomNavBar, HubTab } from './components/BottomNavBar';
 import { MatchInviteBanner } from './components/MatchInviteBanner';
+import { UpdateRequiredScreen, OptionalUpdateBanner } from './components/UpdateRequiredScreen';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useSocket } from './hooks/useSocket';
+import { useAppVersion } from './hooks/useAppVersion';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { PartyGameMode, MatchInvite } from './types';
@@ -47,6 +49,8 @@ function isTvEnvironment(): boolean {
 
 const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
   const { user, isAuthenticated, isGuest, isLoading, authFetch } = useAuth();
+  const { status: versionStatus, versionInfo, checking: checkingVersion, recheck: recheckVersion } = useAppVersion(socket);
+  const [optionalUpdateDismissed, setOptionalUpdateDismissed] = useState(false);
   const [screen, setScreen] = useState<AppScreen>(() => {
     if (isTvEnvironment()) {
       return 'tv';
@@ -154,6 +158,11 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
       const listener = await CapApp.addListener('backButton', () => {
         if (!isListenerActive) return;
 
+        // If a mandatory update is active, prevent bypassing it with the hardware back button
+        if (versionStatus === 'force_update') {
+          return;
+        }
+
         setScreen((currentScreen) => {
           if (currentScreen === 'tv') {
             if (isTvEnvironment()) {
@@ -182,7 +191,19 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
       isListenerActive = false;
       cleanupPromise.then((cleanup) => cleanup && cleanup());
     };
-  }, []);
+  }, [versionStatus]);
+
+  // Hard Force-Update Gate: blocks both Mobile and Smart TV if app version < server minSupportedVersion
+  if (versionStatus === 'force_update' && versionInfo) {
+    return (
+      <UpdateRequiredScreen
+        versionInfo={versionInfo}
+        isTv={screen === 'tv' || isTvEnvironment()}
+        checking={checkingVersion}
+        onRecheck={recheckVersion}
+      />
+    );
+  }
 
   // TV mode & direct QR join bypass the login gate so Fire Stick / TV guests work frictionlessly
   const bypassAuthGate = screen === 'tv' || screen === 'royal_rumble_player';
@@ -210,6 +231,15 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
 
   return (
     <div className="w-full min-h-[100dvh]">
+      {/* Optional soft update banner (when latestVersion > APP_VERSION >= minSupportedVersion) */}
+      {versionStatus === 'optional_update' && versionInfo && !optionalUpdateDismissed && (
+        <OptionalUpdateBanner
+          versionInfo={versionInfo}
+          isTv={screen === 'tv' || isTvEnvironment()}
+          onDismiss={() => setOptionalUpdateDismissed(true)}
+        />
+      )}
+
       {/* Global Real-Time 1-Tap Match Invite Banner */}
       <MatchInviteBanner
         invite={screen === 'tv' ? null : activeInvite}

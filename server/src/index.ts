@@ -25,7 +25,7 @@ const PORT = process.env.PORT || 4000;
 app.use(cors({
   origin: '*',
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version']
 }));
 app.use(express.json({ limit: '1mb' }));
 

@@ -98,7 +98,7 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <MobileContainer className="px-5 py-7 justify-between">
+    <MobileContainer variant="narrow" className="px-5 py-7 justify-between">
       {/* Ambient studio vinyl glow */}
       <div className="absolute -top-16 left-1/2 -translate-x-1/2 w-80 h-80 bg-gradient-to-tr from-pink-600/25 via-purple-600/20 to-cyan-500/25 rounded-full blur-3xl pointer-events-none" />
 

@@ -13,7 +13,7 @@ export const ProfileScreen: React.FC = () => {
 
   if (!isAuthenticated || !user) {
     return (
-      <MobileContainer className="px-5 pt-8 pb-24 justify-center items-center text-center">
+      <MobileContainer variant="hub" className="px-5 pt-8 pb-28 justify-center items-center text-center">
         <div className="w-16 h-16 rounded-2xl bg-purple-500/15 border border-purple-500/30 flex items-center justify-center mb-4">
           <Award className="w-8 h-8 text-purple-400" />
         </div>
@@ -61,7 +61,7 @@ export const ProfileScreen: React.FC = () => {
   };
 
   return (
-    <MobileContainer className="px-4 pt-5 pb-24 gap-4">
+    <MobileContainer variant="hub" className="px-4 sm:px-8 pt-5 pb-28 gap-4">
       {/* Vinyl Rank Hero Card */}
       <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950/50 to-slate-900 border border-purple-500/30 rounded-3xl p-5 shadow-2xl">
         <div className="flex items-center gap-4">
@@ -102,7 +102,7 @@ export const ProfileScreen: React.FC = () => {
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center">
             <Disc3 className="w-5 h-5" />

@@ -80,11 +80,13 @@ export type RumbleVariant =
   | 'coop_partners'
   | 'quantum_jump';
 export type RoomStatus = 'waiting' | 'playing' | 'round_active' | 'round_trivia_extra' | 'round_result' | 'finished';
+export type RoomAudioMode = 'host_only' | 'all_devices';
 
 export interface RoomState {
   code: string;
   gameMode: GameMode;
   rumbleVariant: RumbleVariant;
+  audioMode?: RoomAudioMode;
   maxPlayers: number;
   initialLives: number;
   targetCards: number;

@@ -45,7 +45,7 @@ export const MatchInviteBanner: React.FC<MatchInviteBannerProps> = ({ invite, on
                     {invite.sender.displayName} te invita
                   </div>
                   <div className="text-[11px] text-slate-300 flex items-center gap-1.5 mt-0.5">
-                    <span>{VARIANT_LABELS[invite.rumbleVariant] || 'Royal Rumble'}</span>
+                    <span>{VARIANT_LABELS[invite.rumbleVariant] || 'Live Party'}</span>
                     <span className="text-slate-600">•</span>
                     <span className="font-mono font-bold text-amber-300">Sala {invite.roomCode}</span>
                   </div>

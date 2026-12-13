@@ -23,8 +23,8 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 flex justify-center pointer-events-none">
-      <div className="pointer-events-auto w-full max-w-[460px] bg-slate-950/92 backdrop-blur-xl border-t border-slate-800/90 px-4 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] grid grid-cols-3 gap-2 shadow-[0_-8px_30px_rgba(0,0,0,0.5)]">
+    <nav className="fixed bottom-0 md:bottom-4 left-0 right-0 z-40 flex justify-center pointer-events-none px-0 md:px-4">
+      <div className="pointer-events-auto w-full max-w-[460px] md:max-w-[380px] bg-slate-950/92 backdrop-blur-xl border-t md:border border-slate-800/90 md:rounded-2xl px-4 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] md:py-2 grid grid-cols-3 gap-2 shadow-[0_-8px_30px_rgba(0,0,0,0.5)] md:shadow-[0_12px_36px_rgba(0,0,0,0.65)]">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (

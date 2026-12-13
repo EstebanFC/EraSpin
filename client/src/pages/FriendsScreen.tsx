@@ -181,7 +181,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
 
   if (!isAuthenticated || !user) {
     return (
-      <MobileContainer className="px-5 pt-8 pb-24 justify-center items-center text-center">
+      <MobileContainer variant="hub" className="px-5 pt-8 pb-28 justify-center items-center text-center">
         <div className="w-16 h-16 rounded-2xl bg-pink-500/15 border border-pink-500/30 flex items-center justify-center mb-4">
           <Users className="w-8 h-8 text-pink-400" />
         </div>
@@ -201,7 +201,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
   }
 
   return (
-    <MobileContainer className="px-4 pt-5 pb-24 gap-4">
+    <MobileContainer variant="hub" className="px-4 sm:px-8 pt-5 pb-28 gap-4">
       {/* Header + My Friend Tag */}
       <div className="flex items-center justify-between">
         <div>

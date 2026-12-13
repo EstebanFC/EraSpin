@@ -1,10 +1,11 @@
 import { Server, Socket } from 'socket.io';
 import { pool } from '../config/db.js';
-import { RoomState, Player, TimelineCard, Song, RumbleVariant, CursedDecadeInfo } from '../types/index.js';
+import { RoomState, Player, TimelineCard, Song, RumbleVariant, CursedDecadeInfo, RoomAudioMode } from '../types/index.js';
 import { generateRoomCode, isValidTimelinePlacement, insertCardIntoTimeline, isFuzzyMatch, normalizeString } from '../services/gameEngine.js';
 import { fetchTrackFromiTunes, isAudioUrlAlive } from '../services/itunes.js';
 import { verifyActiveSession, mapUserRow } from '../services/authService.js';
 import { presenceStore, PresenceStatus } from '../services/presenceStore.js';
+import { getAppVersionPayload, isVersionSupported } from '../config/version.js';
 
 async function notifyFriendsPresence(userId: number, status: PresenceStatus, roomCode?: string) {
   try {
@@ -161,7 +162,18 @@ export function setupGameSockets(io: Server) {
     .catch((err) => console.warn('[DB Migration] rumble_variant alter skipped/handled:', err.message));
 
   io.on('connection', (socket: Socket) => {
-    console.log(`[Socket] Connected: ${socket.id}`);
+    const clientAppVersion =
+      typeof socket.handshake.auth?.appVersion === 'string'
+        ? socket.handshake.auth.appVersion
+        : typeof socket.handshake.query?.appVersion === 'string'
+        ? socket.handshake.query.appVersion
+        : '';
+    const versionOk = isVersionSupported(clientAppVersion);
+    console.log(`[Socket] Connected: ${socket.id} (v${clientAppVersion || 'legacy'})`);
+
+    if (!versionOk) {
+      socket.emit('force_update_required', getAppVersionPayload());
+    }
 
     // AUTH: Bind authenticated user session to this socket for presence & invites
     socket.on('auth_socket', async (payload: { token?: string }, callback) => {
@@ -335,6 +347,7 @@ export function setupGameSockets(io: Server) {
     socket.on('create_room', async (payload: {
       gameMode?: 'royal_rumble';
       rumbleVariant?: RumbleVariant;
+      audioMode?: RoomAudioMode;
       initialLives?: number;
       targetCards?: number;
       selectedGenreId?: number | null;
@@ -342,8 +355,18 @@ export function setupGameSockets(io: Server) {
       avatar?: string;
     }, callback) => {
       try {
+        if (!versionOk) {
+          const vp = getAppVersionPayload();
+          socket.emit('force_update_required', vp);
+          return callback && callback({
+            success: false,
+            code: 'UPDATE_REQUIRED',
+            error: `Tu versión de EraSpin ya no es compatible. Actualiza a v${vp.latestVersion} para jugar.`,
+          });
+        }
         const code = generateRoomCode();
         const rumbleVariant: RumbleVariant = payload.rumbleVariant || 'survival';
+        const audioMode: RoomAudioMode = payload.audioMode === 'all_devices' ? 'all_devices' : 'host_only';
         const initialLives = payload.initialLives || 3;
         const targetCards = payload.targetCards || 10;
         const selectedGenreId = payload.selectedGenreId || null;
@@ -388,6 +411,7 @@ export function setupGameSockets(io: Server) {
           code,
           gameMode: 'royal_rumble',
           rumbleVariant,
+          audioMode,
           maxPlayers: 16,
           initialLives,
           targetCards,
@@ -430,6 +454,15 @@ export function setupGameSockets(io: Server) {
       avatar?: string;
     }, callback) => {
       try {
+        if (!versionOk) {
+          const vp = getAppVersionPayload();
+          socket.emit('force_update_required', vp);
+          return callback && callback({
+            success: false,
+            code: 'UPDATE_REQUIRED',
+            error: `Tu versión de EraSpin ya no es compatible. Actualiza a v${vp.latestVersion} para entrar a salas.`,
+          });
+        }
         const code = payload.code.trim().toUpperCase();
         let roomState = activeRooms.get(code);
 
@@ -671,13 +704,21 @@ export function setupGameSockets(io: Server) {
           }
         }
 
-        // Send audio ONLY to Host socket with fallback song info
+        // Send audio to Host socket (with fallback song info)
         socket.emit('play_audio_host', {
           previewUrl: song.preview_url,
           duration: isBombMode ? 10 : 30,
           title: song.title,
           artist: song.artist,
         });
+
+        // If room is configured for all devices, broadcast spoiler-free audio to every other player too!
+        if (room.audioMode === 'all_devices') {
+          socket.to(room.code).emit('play_audio_room', {
+            previewUrl: song.preview_url,
+            duration: isBombMode ? 10 : 30,
+          });
+        }
 
         // Broadcast to all players that round started (WITHOUT song title/year/cover)
         io.to(room.code).emit('round_started', {
@@ -1066,6 +1107,7 @@ export function setupGameSockets(io: Server) {
     socket.on('restart_room', async (payload: {
       code: string;
       rumbleVariant?: RumbleVariant;
+      audioMode?: RoomAudioMode;
       selectedGenreId?: number | null;
       targetCards?: number;
       initialLives?: number;
@@ -1082,6 +1124,7 @@ export function setupGameSockets(io: Server) {
         }
 
         if (payload.rumbleVariant) room.rumbleVariant = payload.rumbleVariant;
+        if (payload.audioMode) room.audioMode = payload.audioMode;
         if (payload.selectedGenreId !== undefined) room.selectedGenreId = payload.selectedGenreId;
         if (payload.targetCards) room.targetCards = payload.targetCards;
         if (payload.initialLives) room.initialLives = payload.initialLives;

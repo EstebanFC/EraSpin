@@ -685,7 +685,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
   // 1. SETUP SCREEN
   if (isSettingUp) {
     return (
-      <MobileContainer className="px-5 py-6 justify-between gap-4 pb-10">
+      <MobileContainer variant="hub" className="px-5 sm:px-8 py-6 justify-between gap-4 pb-10">
         <header className="flex items-center justify-between pb-3 border-b border-slate-800">
           <button
             onClick={onBackToHome}
@@ -695,9 +695,9 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
           </button>
           <div className="text-center">
             <h2 className="font-bold text-sm text-pink-400 uppercase tracking-wider">
-              Pass & Play
+              Pass & Play (1 Dispositivo)
             </h2>
-            <span className="text-[10px] text-slate-400">1 celular para todos</span>
+            <span className="text-[10px] text-slate-400">Elige el modo de juego y los participantes</span>
           </div>
           <div className="w-8" />
         </header>

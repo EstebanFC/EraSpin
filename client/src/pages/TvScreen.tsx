@@ -29,6 +29,7 @@ import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RumbleVariant, Genre, RemotePlayer } from '../types';
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
+import { APP_VERSION } from '../config/version';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeSelector';
 
@@ -336,7 +337,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   ERASPIN TV
                 </h1>
                 <span className="text-[9px] bg-purple-500/20 border border-purple-500/40 text-purple-300 font-mono font-bold px-2 py-0.5 rounded-full">
-                  v1.0.0
+                  v{APP_VERSION}
                 </span>
               </div>
               <span className="text-[10px] sm:text-xs text-pink-400 font-bold uppercase tracking-widest block -mt-1">

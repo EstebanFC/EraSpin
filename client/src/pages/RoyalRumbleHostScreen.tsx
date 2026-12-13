@@ -21,14 +21,15 @@ import {
   FastForward,
   Bomb,
   Swords,
-  ShieldAlert
+  ShieldAlert,
+  Headphones
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
 import { TimelineTrack } from '../components/TimelineTrack';
 import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
-import { RoomState, RumbleVariant, Genre, Song } from '../types';
+import { RoomState, RumbleVariant, RoomAudioMode, Genre, Song } from '../types';
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
@@ -54,6 +55,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   // Setup state
   const [isCreating, setIsCreating] = useState(true);
   const [variant, setVariant] = useState<RumbleVariant>('survival');
+  const [audioMode, setAudioMode] = useState<RoomAudioMode>('host_only');
   const [genres, setGenres] = useState<Genre[]>([]);
   const [selectedGenreId, setSelectedGenreId] = useState<number | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -219,6 +221,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       'create_room',
       {
         rumbleVariant: variant,
+        audioMode,
         initialLives: 3,
         targetCards: 10,
         selectedGenreId,
@@ -288,7 +291,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   // 1. CREATE ROOM FORM
   if (isCreating) {
     return (
-      <MobileContainer className="px-5 py-6 justify-between gap-4 pb-10">
+      <MobileContainer variant="hub" className="px-5 sm:px-8 py-6 justify-between gap-4 pb-10">
         <header className="flex items-center justify-between pb-3 border-b border-slate-800">
           <button
             onClick={onBackToHome}
@@ -298,19 +301,19 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           </button>
           <div className="text-center">
             <h2 className="font-bold text-sm text-cyan-400 uppercase tracking-wider">
-              Crear Sala Royal Rumble
+              Crear Sala Live Party
             </h2>
-            <span className="text-[10px] text-slate-400">Hasta 16 jugadores • Todos los modos</span>
+            <span className="text-[10px] text-slate-400">Multidispositivo • Hasta 16 jugadores</span>
           </div>
           <div className="w-8" />
         </header>
 
-        <div className="flex flex-col gap-4 py-2">
+        <div className="flex flex-col gap-5 py-2">
           {/* Variant Selector (All 7 Modes) */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="text-xs font-bold text-slate-300">
-                Modalidad de Juego
+                1. Elige el Modo de Juego
               </label>
               <span className="text-[10px] font-bold text-pink-400">
                 {getRumbleModeMeta(variant).shortLabel}
@@ -322,12 +325,64 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
             />
           </div>
 
+          {/* Audio Playback Mode Selector (Host Only vs All Devices) */}
+          <div>
+            <label className="text-xs font-bold text-slate-300 block mb-2">
+              2. ¿Dónde sonará la música?
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setAudioMode('host_only')}
+                className={`p-3.5 rounded-2xl border text-left flex items-start gap-3 transition-all ${
+                  audioMode === 'host_only'
+                    ? 'border-pink-400 bg-pink-950/40 text-white shadow-lg'
+                    : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
+                }`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  audioMode === 'host_only' ? 'bg-pink-500/25 text-pink-300' : 'bg-slate-800 text-slate-400'
+                }`}>
+                  <Volume2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-black">Solo en este dispositivo (Host)</div>
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                    Ideal si están juntos en la misma sala escuchando en una bocina o tu celular.
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAudioMode('all_devices')}
+                className={`p-3.5 rounded-2xl border text-left flex items-start gap-3 transition-all ${
+                  audioMode === 'all_devices'
+                    ? 'border-cyan-400 bg-cyan-950/40 text-white shadow-lg'
+                    : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
+                }`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  audioMode === 'all_devices' ? 'bg-cyan-500/25 text-cyan-300' : 'bg-slate-800 text-slate-400'
+                }`}>
+                  <Headphones className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="text-xs font-black">En todos los dispositivos</div>
+                  <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                    Cada jugador escucha la canción en su propio celular o PC (ideal a distancia).
+                  </p>
+                </div>
+              </button>
+            </div>
+          </div>
+
           {/* Genre Filter */}
           <div>
             <label className="text-xs font-bold text-slate-300 block mb-2">
-              Catálogo de Canciones
+              3. Catálogo de Canciones
             </label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {genres.map((g) => (
                 <button
                   key={g.id}
@@ -345,21 +400,13 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
               ))}
             </div>
           </div>
-
-          {/* Host info card */}
-          <div className="bg-slate-900/80 border border-slate-800 p-3 rounded-2xl text-xs text-slate-400 flex items-start gap-2.5">
-            <Volume2 className="w-5 h-5 text-pink-400 shrink-0 mt-0.5" />
-            <p className="leading-relaxed">
-              <strong>Nota importante:</strong> Tu dispositivo será el <strong>reproductor central</strong> de música para la fiesta. Los demás jugadores escucharán la canción desde tu celular o bocina conectada.
-            </p>
-          </div>
         </div>
 
         <button
           onClick={handleCreateRoom}
           className="w-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black py-3.5 rounded-2xl text-sm shadow-xl glow-cyan transition-all active:scale-[0.98]"
         >
-          Crear Sala y Generar Código QR
+          Crear Sala Live Party y Generar Código QR
         </button>
       </MobileContainer>
     );
@@ -368,15 +415,21 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   // 2. LOBBY WAITING FOR PLAYERS
   if (room && room.status === 'waiting') {
     return (
-      <MobileContainer className="px-5 py-5 justify-between">
+      <MobileContainer variant="hub" className="px-5 sm:px-8 py-5 justify-between">
         <header className="flex items-center justify-between pb-2 border-b border-slate-800">
           <button onClick={handleLeaveToHome} className="text-xs text-slate-400 hover:text-white">
             Cancelar
           </button>
           <div className="flex items-center gap-1.5 text-xs font-bold text-amber-400">
-            <Crown className="w-4 h-4" /> Sala Anfitrión
+            <Crown className="w-4 h-4" /> Sala Live Party
           </div>
-          <div className="w-8" />
+          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+            room.audioMode === 'all_devices'
+              ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
+              : 'bg-pink-500/15 border-pink-500/40 text-pink-300'
+          }`}>
+            {room.audioMode === 'all_devices' ? '🎧 Audio: Todos' : '🔊 Audio: Solo Host'}
+          </span>
         </header>
 
         {/* Room Code & QR code */}

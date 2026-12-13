@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { getBackendUrl } from '../config/api';
+import { APP_VERSION } from '../config/version';
 
 export function useSocket() {
   const socketRef = useRef<Socket | null>(null);
@@ -15,6 +16,9 @@ export function useSocket() {
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
+      auth: {
+        appVersion: APP_VERSION,
+      },
     });
 
     socketRef.current = socket;

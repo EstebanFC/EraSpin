@@ -4,8 +4,31 @@ import path from 'path';
 import { pool } from '../config/db.js';
 import { fetchTrackFromiTunes, resolveLiveAudioPreview, isAudioUrlAlive } from '../services/itunes.js';
 import { normalizeString } from '../services/gameEngine.js';
+import { compareSemver, getAppVersionPayload } from '../config/version.js';
 
 export const apiRouter = Router();
+
+// Public App Version endpoint (used by Mobile APK, TV APK, and Web PWA for Force Update)
+apiRouter.get('/app-version', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  const payload = getAppVersionPayload();
+  const current = typeof req.query.current === 'string'
+    ? req.query.current
+    : typeof req.headers['x-app-version'] === 'string'
+    ? req.headers['x-app-version']
+    : undefined;
+
+  const isForceUpdate = current ? compareSemver(current, payload.minSupportedVersion) < 0 : false;
+  const hasOptionalUpdate =
+    current ? !isForceUpdate && compareSemver(current, payload.latestVersion) < 0 : false;
+
+  res.json({
+    success: true,
+    ...payload,
+    isForceUpdate,
+    hasOptionalUpdate,
+  });
+});
 
 // Diagnostic endpoint
 apiRouter.get('/debug-db', async (req: Request, res: Response) => {

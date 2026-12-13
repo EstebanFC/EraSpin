@@ -16,11 +16,14 @@ import {
   Music2,
   Bomb,
   Swords,
-  ShieldAlert
+  ShieldAlert,
+  Headphones
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
 import { TimelineTrack } from '../components/TimelineTrack';
+import { AudioBar } from '../components/AudioBar';
+import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RemotePlayer, TimelineCard } from '../types';
 import { Socket } from 'socket.io-client';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
@@ -88,6 +91,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   } | null>(null);
 
   const isEliminated = !!player?.isEliminated;
+  const { isPlaying, progress, currentTime, playSong, stop: stopAudio, toggle: toggleAudio } = useAudioPlayer();
+  const [roundAudioUrl, setRoundAudioUrl] = useState<string | null>(null);
   const {
     isFullscreen,
     isLandscape,
@@ -140,6 +145,15 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       setGuessArtist('');
       setHasWonInstrument(false);
       setActiveHint(null);
+      setRoundAudioUrl(null);
+    });
+
+    // When room is in 'all_devices' audio mode, every player receives spoiler-free audio!
+    socket.on('play_audio_room', (payload: { previewUrl?: string }) => {
+      if (payload?.previewUrl) {
+        setRoundAudioUrl(payload.previewUrl);
+        playSong(payload.previewUrl);
+      }
     });
 
     socket.on('timer_tick', (payload: { timeLeft: number }) => {
@@ -183,9 +197,12 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       if (payload.isGameOver) {
         confetti({ particleCount: 150, spread: 90 });
       }
+      stopAudio();
     });
 
     socket.on('room_restarted', (restartedRoom: RoomState) => {
+      stopAudio();
+      setRoundAudioUrl(null);
       setRoom({ ...restartedRoom });
       if (socket.id && restartedRoom.players[socket.id]) {
         setPlayer({ ...restartedRoom.players[socket.id] });
@@ -205,15 +222,17 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     });
 
     return () => {
+      stopAudio();
       socket.off('room_updated');
       socket.off('game_started');
       socket.off('round_started');
+      socket.off('play_audio_room');
       socket.off('timer_tick');
       socket.off('instrument_awarded');
       socket.off('round_evaluated');
       socket.off('room_restarted');
     };
-  }, [socket]);
+  }, [socket, playSong, stopAudio]);
 
   // Sync prefill from authenticated profile if user loaded after mount
   useEffect(() => {
@@ -411,7 +430,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   // 1. JOIN ROOM FORM
   if (!isJoined) {
     return (
-      <MobileContainer className="px-5 py-6 justify-between">
+      <MobileContainer variant="narrow" className="px-5 py-6 justify-between">
         <header className="flex items-center justify-between pb-3 border-b border-slate-800">
           <button
             onClick={onBackToHome}
@@ -421,9 +440,9 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           </button>
           <div className="text-center">
             <h2 className="font-bold text-sm text-cyan-400 uppercase tracking-wider">
-              Unirse a Sala
+              Unirse a Live Party
             </h2>
-            <span className="text-[10px] text-slate-400">Royal Rumble</span>
+            <span className="text-[10px] text-slate-400">Multidispositivo • Hasta 16 jugadores</span>
           </div>
           <div className="w-8" />
         </header>
@@ -503,7 +522,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   // 2. LOBBY WAITING FOR HOST TO START
   if (room && room.status === 'waiting') {
     return (
-      <MobileContainer className="px-5 py-6 justify-between items-center text-center">
+      <MobileContainer variant="hub" className="px-5 py-6 justify-between items-center text-center">
         <header className="w-full flex items-center justify-between pb-2 border-b border-slate-800">
           <button onClick={onBackToHome} className="text-xs font-bold text-slate-400 hover:text-white">
             Salir
@@ -531,8 +550,25 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           <h2 className="text-2xl font-black text-slate-100">{player?.nickname}</h2>
           <span className="text-sm text-cyan-400 font-semibold mt-0.5">¡Estás conectado!</span>
 
-          <div className="mt-3 px-3.5 py-1.5 rounded-full bg-pink-500/20 border border-pink-500/40 text-xs font-bold text-pink-300">
-            Modo: {getRumbleModeMeta(room.rumbleVariant).shortLabel}
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            <div className="px-3.5 py-1.5 rounded-full bg-pink-500/20 border border-pink-500/40 text-xs font-bold text-pink-300">
+              Modo: {getRumbleModeMeta(room.rumbleVariant).shortLabel}
+            </div>
+            <div className={`px-3 py-1.5 rounded-full border text-xs font-bold flex items-center gap-1.5 ${
+              room.audioMode === 'all_devices'
+                ? 'bg-cyan-500/20 border-cyan-500/40 text-cyan-200'
+                : 'bg-slate-800/80 border-slate-700 text-slate-300'
+            }`}>
+              {room.audioMode === 'all_devices' ? (
+                <>
+                  <Headphones className="w-3.5 h-3.5" /> Audio en tu dispositivo
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5" /> Audio en dispositivo Host
+                </>
+              )}
+            </div>
           </div>
 
           <div className="mt-4 p-4 rounded-2xl bg-slate-900/90 border border-slate-800 max-w-[320px]">
@@ -659,6 +695,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           <div className="flex items-center gap-2">
             {room?.rumbleVariant === 'bomb' && isRoundActive ? (
               <Bomb className="w-4 h-4 text-red-400 animate-bounce" />
+            ) : room?.audioMode === 'all_devices' ? (
+              <Headphones className="w-4 h-4 text-cyan-400 animate-pulse" />
             ) : (
               <Volume2 className="w-4 h-4 text-pink-400 animate-pulse" />
             )}
@@ -666,6 +704,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
               {isRoundActive
                 ? room?.rumbleVariant === 'bomb'
                   ? '¡BOMBA DE TIEMPO! Responde rápido'
+                  : room?.audioMode === 'all_devices'
+                  ? 'Escuchando en tu dispositivo'
                   : 'Escuchando pista en Host'
                 : 'Esperando ronda...'}
             </span>
@@ -678,6 +718,24 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
             </div>
           )}
         </div>
+
+        {/* Interactive Audio Player for each device when Host enabled 'all_devices' mode */}
+        {room?.audioMode === 'all_devices' && isRoundActive && roundAudioUrl && (
+          <div className="mt-1.5">
+            <AudioBar
+              isPlaying={isPlaying}
+              progress={progress}
+              currentTime={currentTime}
+              onTogglePlay={() => {
+                if (!isPlaying && currentTime === 0) {
+                  playSong(roundAudioUrl);
+                } else {
+                  toggleAudio();
+                }
+              }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Mode Specific Banners */}
