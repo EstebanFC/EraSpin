@@ -1,7 +1,21 @@
+import { Capacitor } from '@capacitor/core';
+
 declare const __APP_VERSION__: string | undefined;
 
 export const APP_VERSION: string =
   typeof __APP_VERSION__ !== 'undefined' && __APP_VERSION__ ? __APP_VERSION__ : '1.1.0';
+
+export type StoreChannel = 'web' | 'sideload' | 'play' | 'ios';
+
+export function getStoreChannel(): StoreChannel {
+  const envChannel = import.meta.env.VITE_STORE_CHANNEL;
+  if (envChannel === 'play' || envChannel === 'ios' || envChannel === 'sideload' || envChannel === 'web') {
+    return envChannel;
+  }
+  if (!Capacitor.isNativePlatform()) return 'web';
+  if (Capacitor.getPlatform() === 'ios') return 'ios';
+  return 'sideload';
+}
 
 export interface AppVersionInfo {
   latestVersion: string;
@@ -10,6 +24,8 @@ export interface AppVersionInfo {
   downloads: {
     mobile: string;
     tv: string;
+    playStore?: string;
+    appStore?: string;
     releasesPage: string;
   };
   isForceUpdate?: boolean;

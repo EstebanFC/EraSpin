@@ -1,16 +1,33 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
+const isTvVariant = process.env.VITE_APP_VARIANT === 'tv';
+const remoteUrl = process.env.CAP_REMOTE_URL;
+
 const config: CapacitorConfig = {
-  appId: 'com.eraspin.tv',
-  appName: 'EraSpin TV',
+  appId: process.env.CAP_APP_ID || (isTvVariant ? 'com.eraspin.tv' : 'com.eraspin.mobile'),
+  appName: process.env.CAP_APP_NAME || (isTvVariant ? 'EraSpin TV' : 'EraSpin'),
   webDir: 'dist',
-  server: {
-    url: 'https://era-spin.vercel.app',
-    cleartext: true,
+  ...(remoteUrl
+    ? {
+        server: {
+          url: remoteUrl,
+          cleartext: remoteUrl.startsWith('http://'),
+        },
+      }
+    : {
+        server: {
+          androidScheme: 'https',
+          iosScheme: 'https',
+        },
+      }),
+  ios: {
+    contentInset: 'automatic',
+    allowsLinkPreview: false,
+    preferredContentMode: 'mobile',
   },
   android: {
     allowMixedContent: true,
-  }
+  },
 };
 
 export default config;

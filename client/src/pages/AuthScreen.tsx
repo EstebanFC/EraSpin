@@ -4,7 +4,11 @@ import { Disc3, Mail, Lock, User, Eye, EyeOff, ArrowRight, Sparkles, ShieldCheck
 import { MobileContainer } from '../components/MobileContainer';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
 
-export const AuthScreen: React.FC = () => {
+interface AuthScreenProps {
+  onOpenPrivacyPolicy?: () => void;
+}
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) => {
   const { login, register, continueAsGuest } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>('login');
 
@@ -356,8 +360,8 @@ export const AuthScreen: React.FC = () => {
         </div>
       </motion.div>
 
-      {/* Guest Option */}
-      <div className="relative z-10 w-full pt-4 pb-2 flex flex-col items-center gap-2">
+      {/* Guest Option & Privacy Link */}
+      <div className="relative z-10 w-full pt-4 pb-2 flex flex-col items-center gap-2.5">
         <button
           type="button"
           onClick={continueAsGuest}
@@ -365,6 +369,16 @@ export const AuthScreen: React.FC = () => {
         >
           Continuar como Invitado (sin lista de amigos)
         </button>
+
+        {onOpenPrivacyPolicy && (
+          <button
+            type="button"
+            onClick={onOpenPrivacyPolicy}
+            className="text-[11px] text-slate-400 hover:text-cyan-300 underline transition-colors"
+          >
+            Política de Privacidad y Gestión de Datos
+          </button>
+        )}
       </div>
     </MobileContainer>
   );

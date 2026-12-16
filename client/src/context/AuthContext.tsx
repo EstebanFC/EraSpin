@@ -29,6 +29,7 @@ interface AuthContextValue {
     avatar?: string;
   }) => Promise<AuthActionResult>;
   logout: () => Promise<void>;
+  deleteAccount: (password: string) => Promise<AuthActionResult>;
   continueAsGuest: () => void;
   exitGuestToAuth: () => void;
   updateProfile: (payload: { displayName?: string; avatar?: string }) => Promise<AuthActionResult>;
@@ -237,6 +238,47 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
     purgeStoredSession();
   }, [socket, purgeStoredSession]);
 
+  const deleteAccount = useCallback(
+    async (password: string): Promise<AuthActionResult> => {
+      const currentToken = tokenRef.current;
+      if (!currentToken) {
+        return { success: false, error: 'Debes iniciar sesión para eliminar tu cuenta.' };
+      }
+      try {
+        const res = await fetch(getApiUrl('/api/auth/account'), {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${currentToken}`,
+          },
+          body: JSON.stringify({ password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success) {
+          return {
+            success: false,
+            error: data?.error || 'No se pudo eliminar la cuenta.',
+            retryAfterSeconds: data?.retryAfterSeconds,
+          };
+        }
+        if (socket) {
+          socket.emit('logout_socket');
+        }
+        try {
+          sessionStorage.removeItem(GUEST_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+        setIsGuest(false);
+        purgeStoredSession();
+        return { success: true };
+      } catch {
+        return { success: false, error: 'Sin conexión con el servidor. Intenta de nuevo.' };
+      }
+    },
+    [socket, purgeStoredSession]
+  );
+
   const continueAsGuest = useCallback(() => {
     try {
       sessionStorage.setItem(GUEST_STORAGE_KEY, '1');
@@ -286,6 +328,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
         login,
         register,
         logout,
+        deleteAccount,
         continueAsGuest,
         exitGuestToAuth,
         updateProfile,

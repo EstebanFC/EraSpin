@@ -5,6 +5,8 @@ export interface AppVersionPayload {
   downloads: {
     mobile: string;
     tv: string;
+    playStore: string;
+    appStore: string;
     releasesPage: string;
   };
 }
@@ -67,6 +69,12 @@ export function getAppVersionPayload(): AppVersionPayload {
     downloads: {
       mobile: `https://github.com/${GITHUB_REPO}/releases/download/${tag}/EraSpin-Mobile-${tag}.apk`,
       tv: `https://github.com/${GITHUB_REPO}/releases/download/${tag}/EraSpin-TV-${tag}.apk`,
+      playStore:
+        process.env.PLAY_STORE_URL ||
+        'https://play.google.com/store/apps/details?id=com.eraspin.mobile',
+      appStore:
+        process.env.APP_STORE_URL ||
+        'https://apps.apple.com/app/eraspin',
       releasesPage: `https://github.com/${GITHUB_REPO}/releases/latest`,
     },
   };

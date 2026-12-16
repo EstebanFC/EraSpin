@@ -1,15 +1,40 @@
 import React, { useState } from 'react';
-import { Trophy, Flame, Disc3, LogOut, Check, Copy, Save, LogIn, Award, Sparkles } from 'lucide-react';
+import {
+  Trophy,
+  Flame,
+  Disc3,
+  LogOut,
+  Check,
+  Copy,
+  Save,
+  LogIn,
+  Award,
+  Sparkles,
+  Trash2,
+  ShieldCheck,
+  AlertTriangle,
+  X,
+} from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
 
-export const ProfileScreen: React.FC = () => {
-  const { user, isAuthenticated, updateProfile, logout, exitGuestToAuth } = useAuth();
+interface ProfileScreenProps {
+  onOpenPrivacyPolicy?: () => void;
+}
+
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolicy }) => {
+  const { user, isAuthenticated, updateProfile, logout, deleteAccount, exitGuestToAuth } = useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [avatar, setAvatar] = useState(user?.avatar || '🎵');
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Delete Account modal state
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (!isAuthenticated || !user) {
     return (
@@ -28,6 +53,16 @@ export const ProfileScreen: React.FC = () => {
           <LogIn className="w-4 h-4" />
           Crear Cuenta / Iniciar Sesión
         </button>
+
+        {onOpenPrivacyPolicy && (
+          <button
+            onClick={onOpenPrivacyPolicy}
+            className="mt-4 text-xs text-slate-400 hover:text-cyan-300 underline flex items-center gap-1.5"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Política de Privacidad
+          </button>
+        )}
       </MobileContainer>
     );
   }
@@ -57,6 +92,21 @@ export const ProfileScreen: React.FC = () => {
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // ignore
+    }
+  };
+
+  const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (deleting || deletePassword.length < 6) return;
+    setDeleteError(null);
+    setDeleting(true);
+    const res = await deleteAccount(deletePassword);
+    setDeleting(false);
+    if (!res.success) {
+      setDeleteError(res.error || 'No se pudo eliminar la cuenta.');
+    } else {
+      setShowDeleteModal(false);
+      setDeletePassword('');
     }
   };
 
@@ -196,14 +246,112 @@ export const ProfileScreen: React.FC = () => {
         {savedMsg && <p className="text-center text-xs font-semibold text-emerald-400">{savedMsg}</p>}
       </div>
 
-      {/* Logout Button */}
-      <button
-        onClick={logout}
-        className="w-full py-3 rounded-2xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98]"
-      >
-        <LogOut className="w-4 h-4" />
-        Cerrar Sesión
-      </button>
+      {/* Privacy & Session Actions */}
+      <div className="bg-slate-900/70 border border-slate-800 rounded-3xl p-4 flex flex-col gap-2.5">
+        <h2 className="text-xs font-black uppercase tracking-wider text-slate-400">
+          Cuenta y Privacidad
+        </h2>
+
+        {onOpenPrivacyPolicy && (
+          <button
+            onClick={onOpenPrivacyPolicy}
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+          >
+            <ShieldCheck className="w-4 h-4 text-cyan-400" />
+            Ver Política de Privacidad
+          </button>
+        )}
+
+        <button
+          onClick={logout}
+          className="w-full py-2.5 px-4 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98]"
+        >
+          <LogOut className="w-4 h-4" />
+          Cerrar Sesión
+        </button>
+
+        <button
+          onClick={() => {
+            setDeleteError(null);
+            setDeletePassword('');
+            setShowDeleteModal(true);
+          }}
+          className="w-full py-2.5 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-300 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98]"
+        >
+          <Trash2 className="w-4 h-4" />
+          Eliminar mi cuenta permanentemente
+        </button>
+      </div>
+
+      {/* Delete Account Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-[75] bg-black/85 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-[420px] bg-slate-900 border-2 border-rose-500/50 rounded-3xl p-5 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
+              <h3 className="text-base font-black text-rose-400 flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5" />
+                Eliminar Cuenta
+              </h3>
+              <button
+                onClick={() => setShowDeleteModal(false)}
+                className="text-slate-400 hover:text-white p-1"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="bg-rose-950/40 border border-rose-500/30 rounded-2xl p-3.5 text-xs text-rose-200 space-y-1.5 leading-relaxed">
+              <p className="font-bold">Esta acción es permanente y no se puede deshacer.</p>
+              <p className="text-rose-200/80">
+                Se borrarán definitivamente tu usuario (<strong>{user.friendTag}</strong>), correo, nivel, XP, rachas, amigos y todas tus sesiones activas.
+              </p>
+            </div>
+
+            <form onSubmit={handleConfirmDeleteAccount} className="flex flex-col gap-3">
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                  Ingresa tu contraseña actual para confirmar
+                </label>
+                <input
+                  type="password"
+                  required
+                  maxLength={72}
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full bg-slate-950 border border-slate-700 focus:border-rose-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
+                />
+              </div>
+
+              {deleteError && (
+                <div className="bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs rounded-xl px-3 py-2">
+                  {deleteError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteModal(false)}
+                  className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={deleting || deletePassword.length < 6}
+                  className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-black text-xs flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {deleting ? 'Eliminando...' : 'Sí, eliminar'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </MobileContainer>
   );
 };

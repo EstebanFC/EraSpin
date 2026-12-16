@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Capacitor } from '@capacitor/core';
 import { QRCodeSVG } from 'qrcode.react';
-import { Download, RefreshCw, ShieldAlert, Sparkles, X, Tv, Smartphone, Globe } from 'lucide-react';
-import { APP_VERSION, AppVersionInfo } from '../config/version';
+import { Download, RefreshCw, ShieldAlert, Sparkles, X, Tv, Smartphone, Globe, ExternalLink } from 'lucide-react';
+import { APP_VERSION, AppVersionInfo, getStoreChannel } from '../config/version';
 
 interface UpdateRequiredScreenProps {
   versionInfo: AppVersionInfo;
@@ -27,6 +26,36 @@ export async function performWebHardRefresh() {
   window.location.reload();
 }
 
+function resolveUpdateTarget(versionInfo: AppVersionInfo, isTv: boolean): { url: string; label: string; isStore: boolean } {
+  const channel = getStoreChannel();
+  if (channel === 'ios') {
+    return {
+      url: versionInfo.downloads.appStore || 'https://apps.apple.com/app/eraspin',
+      label: `Actualizar en App Store (v${versionInfo.latestVersion})`,
+      isStore: true,
+    };
+  }
+  if (channel === 'play') {
+    return {
+      url: versionInfo.downloads.playStore || 'https://play.google.com/store/apps/details?id=com.eraspin.mobile',
+      label: `Actualizar en Google Play (v${versionInfo.latestVersion})`,
+      isStore: true,
+    };
+  }
+  if (channel === 'sideload') {
+    return {
+      url: isTv ? versionInfo.downloads.tv : versionInfo.downloads.mobile,
+      label: `Descargar ${isTv ? 'EraSpin TV' : 'EraSpin'} v${versionInfo.latestVersion} (APK)`,
+      isStore: false,
+    };
+  }
+  return {
+    url: '',
+    label: `Actualizar Web a v${versionInfo.latestVersion}`,
+    isStore: false,
+  };
+}
+
 export const UpdateRequiredScreen: React.FC<UpdateRequiredScreenProps> = ({
   versionInfo,
   isTv,
@@ -34,16 +63,16 @@ export const UpdateRequiredScreen: React.FC<UpdateRequiredScreenProps> = ({
   onRecheck,
 }) => {
   const [updatingWeb, setUpdatingWeb] = useState(false);
-  const isNative = Capacitor.isNativePlatform();
-  const downloadUrl = isTv ? versionInfo.downloads.tv : versionInfo.downloads.mobile;
+  const channel = getStoreChannel();
+  const target = resolveUpdateTarget(versionInfo, isTv);
 
   const handlePrimaryAction = async () => {
-    if (!isNative) {
+    if (channel === 'web') {
       setUpdatingWeb(true);
       await performWebHardRefresh();
       return;
     }
-    window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+    window.open(target.url, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -95,11 +124,11 @@ export const UpdateRequiredScreen: React.FC<UpdateRequiredScreenProps> = ({
           </div>
         )}
 
-        {/* TV QR Helper for Fire Stick / Android TV */}
-        {isNative && isTv && (
+        {/* TV QR Helper ONLY for sideloaded Fire Stick / Android TV APKs */}
+        {channel === 'sideload' && isTv && (
           <div className="w-full bg-slate-950/80 border border-purple-500/30 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4 text-left">
             <div className="bg-white p-2 rounded-xl shrink-0">
-              <QRCodeSVG value={downloadUrl} size={96} level="M" />
+              <QRCodeSVG value={target.url} size={96} level="M" />
             </div>
             <div className="text-xs text-slate-300 space-y-1">
               <div className="font-black text-purple-300 flex items-center gap-1.5">
@@ -121,19 +150,22 @@ export const UpdateRequiredScreen: React.FC<UpdateRequiredScreenProps> = ({
             disabled={updatingWeb}
             className="w-full bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 hover:from-pink-500 hover:to-cyan-400 text-white font-black py-3.5 px-5 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-xl glow-pink transition-all active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-cyan-400"
           >
-            {isNative ? (
-              <>
-                {isTv ? <Tv className="w-4 h-4" /> : <Smartphone className="w-4 h-4" />}
-                <Download className="w-4 h-4" />
-                <span>
-                  Descargar {isTv ? 'EraSpin TV' : 'EraSpin'} v{versionInfo.latestVersion} (APK)
-                </span>
-              </>
-            ) : (
+            {channel === 'web' ? (
               <>
                 <Globe className="w-4 h-4" />
                 <RefreshCw className={`w-4 h-4 ${updatingWeb ? 'animate-spin' : ''}`} />
-                <span>{updatingWeb ? 'Actualizando...' : `Actualizar Web a v${versionInfo.latestVersion}`}</span>
+                <span>{updatingWeb ? 'Actualizando...' : target.label}</span>
+              </>
+            ) : target.isStore ? (
+              <>
+                <ExternalLink className="w-4 h-4" />
+                <span>{target.label}</span>
+              </>
+            ) : (
+              <>
+                {isTv ? <Tv className="w-4 h-4" /> : <Smartphone className="w-4 h-4" />}
+                <Download className="w-4 h-4" />
+                <span>{target.label}</span>
               </>
             )}
           </button>
@@ -149,7 +181,7 @@ export const UpdateRequiredScreen: React.FC<UpdateRequiredScreenProps> = ({
           </button>
         </div>
 
-        {isNative && !isTv && (
+        {channel === 'sideload' && !isTv && (
           <p className="text-[11px] text-slate-500">
             Al abrir el archivo APK descargado, Android actualizará la app directamente sin cerrar tu sesión.
           </p>
@@ -170,15 +202,15 @@ export const OptionalUpdateBanner: React.FC<OptionalUpdateBannerProps> = ({
   isTv,
   onDismiss,
 }) => {
-  const isNative = Capacitor.isNativePlatform();
-  const downloadUrl = isTv ? versionInfo.downloads.tv : versionInfo.downloads.mobile;
+  const channel = getStoreChannel();
+  const target = resolveUpdateTarget(versionInfo, isTv);
 
   const handleUpdate = async () => {
-    if (!isNative) {
+    if (channel === 'web') {
       await performWebHardRefresh();
       return;
     }
-    window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+    window.open(target.url, '_blank', 'noopener,noreferrer');
   };
 
   return (

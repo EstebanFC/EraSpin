@@ -265,6 +265,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <ChevronRight className="w-5 h-5 text-purple-400 shrink-0" />
           </button>
         )}
+
+        <p className="text-[10px] text-center text-slate-500 pt-1">
+          Previews de audio de 30s provistos en streaming por iTunes / Apple Music.
+        </p>
       </div>
 
       {/* How to play modal */}

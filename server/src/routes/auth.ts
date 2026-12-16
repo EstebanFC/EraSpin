@@ -210,3 +210,65 @@ authRouter.post('/logout', requireAuth, async (req: AuthenticatedRequest, res: R
     return res.json({ success: true });
   }
 });
+
+// DELETE /api/auth/account — Permanent self-service account deletion (Required by Google Play & Apple App Store)
+authRouter.delete('/account', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const rateKey = `delete:${userId}`;
+    const rateCheck = checkLoginRateLimit(rateKey);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Demasiados intentos. Espera ${rateCheck.retryAfterSeconds} segundos.`,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+      });
+    }
+
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (password.length < 6 || password.length > 72) {
+      recordLoginFailure(rateKey);
+      return res.status(401).json({
+        success: false,
+        error: 'Contraseña incorrecta. Ingresa tu contraseña actual para confirmar.',
+      });
+    }
+
+    const [rows]: any = await pool.query('SELECT id, password_hash, password_salt FROM users WHERE id = ? LIMIT 1', [
+      userId,
+    ]);
+    const userRow = rows[0];
+    const isValid = verifyPasswordTimingSafe(password, userRow?.password_hash, userRow?.password_salt);
+
+    if (!userRow || !isValid) {
+      const failure = recordLoginFailure(rateKey);
+      if (failure.locked) {
+        return res.status(429).json({
+          success: false,
+          error: `Demasiados intentos fallidos. Espera ${failure.retryAfterSeconds} segundos.`,
+          retryAfterSeconds: failure.retryAfterSeconds,
+        });
+      }
+      return res.status(401).json({
+        success: false,
+        error: 'Contraseña incorrecta. Ingresa tu contraseña actual para confirmar.',
+      });
+    }
+
+    clearLoginFailures(rateKey);
+
+    // Deleting user cascades cleanly to user_sessions, friendships, and match_invites
+    await pool.query('DELETE FROM users WHERE id = ?', [userId]);
+
+    return res.json({
+      success: true,
+      message: 'Tu cuenta y todos tus datos asociados han sido eliminados permanentemente.',
+    });
+  } catch (err: any) {
+    console.error('[auth/delete-account error]:', err.message);
+    return res.status(500).json({
+      success: false,
+      error: 'No se pudo eliminar la cuenta en este momento. Intenta de nuevo.',
+    });
+  }
+});

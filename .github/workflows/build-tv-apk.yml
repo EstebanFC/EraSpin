@@ -64,6 +64,7 @@ jobs:
       - name: Build Web Bundle (Mobile)
         env:
           VITE_APP_VARIANT: mobile
+          VITE_STORE_CHANNEL: sideload
         run: |
           cd client
           npm run build
@@ -82,6 +83,7 @@ jobs:
       - name: Build Web Bundle (TV)
         env:
           VITE_APP_VARIANT: tv
+          VITE_STORE_CHANNEL: sideload
         run: |
           cd client
           npm run build

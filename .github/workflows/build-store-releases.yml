@@ -1,0 +1,251 @@
+name: Build EraSpin Store Releases (Google Play AAB & App Store iOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release Version (e.g. 1.1.0)'
+        required: true
+        default: '1.1.0'
+      platform:
+        description: 'Target Store Platform'
+        required: true
+        type: choice
+        default: 'android_aab'
+        options:
+          - android_aab
+          - ios_testflight
+          - both
+
+jobs:
+  android_play_aab:
+    name: Build Google Play AAB (Release)
+    if: ${{ github.event.inputs.platform == 'android_aab' || github.event.inputs.platform == 'both' }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: 'client/package-lock.json'
+
+      - name: Verify Play Store Signing Secrets
+        env:
+          KS_B64: ${{ secrets.ERASPIN_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ERASPIN_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ERASPIN_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ERASPIN_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Faltan los GitHub Secrets de firma para Google Play (ERASPIN_KEYSTORE_BASE64, ERASPIN_KEYSTORE_PASSWORD, ERASPIN_KEY_ALIAS, ERASPIN_KEY_PASSWORD). Consulta STORE_PUBLISHING_GUIDE.md."
+            exit 1
+          fi
+
+      - name: Install Client Dependencies
+        run: |
+          cd client
+          npm ci
+
+      - name: Compute Version Metadata
+        id: version_meta
+        run: |
+          VERSION="${{ github.event.inputs.version }}"
+          VERSION_CLEAN="${VERSION#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION_CLEAN%%-*}"
+          VERSION_CODE=$((${MAJOR:-1} * 10000 + ${MINOR:-1} * 100 + ${PATCH:-0}))
+          echo "version=${VERSION_CLEAN}" >> $GITHUB_OUTPUT
+          echo "version_code=${VERSION_CODE}" >> $GITHUB_OUTPUT
+          echo "aab_name=EraSpin-PlayStore-v${VERSION_CLEAN}.aab" >> $GITHUB_OUTPUT
+
+      - name: Build Bundled Web App (Google Play Channel)
+        env:
+          VITE_APP_VARIANT: mobile
+          VITE_STORE_CHANNEL: play
+        run: |
+          cd client
+          npm run build
+          npx cap sync android
+
+      - name: Decode Upload Keystore & Assemble Signed AAB
+        env:
+          ERASPIN_KEYSTORE_BASE64: ${{ secrets.ERASPIN_KEYSTORE_BASE64 }}
+          ERASPIN_KEYSTORE_PASSWORD: ${{ secrets.ERASPIN_KEYSTORE_PASSWORD }}
+          ERASPIN_KEY_ALIAS: ${{ secrets.ERASPIN_KEY_ALIAS }}
+          ERASPIN_KEY_PASSWORD: ${{ secrets.ERASPIN_KEY_PASSWORD }}
+        run: |
+          chmod +x client/android/gradlew
+          echo "$ERASPIN_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/eraspin-upload.jks"
+          export ERASPIN_KEYSTORE_PATH="$RUNNER_TEMP/eraspin-upload.jks"
+          cd client/android
+          ./gradlew bundleRelease \
+            -PappVariant=mobile \
+            -PappVersionCode=${{ steps.version_meta.outputs.version_code }} \
+            -PappVersionName=${{ steps.version_meta.outputs.version }}
+          cp app/build/outputs/bundle/release/app-release.aab "../../${{ steps.version_meta.outputs.aab_name }}"
+          rm -f "$RUNNER_TEMP/eraspin-upload.jks"
+
+      - name: Upload Google Play AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.version_meta.outputs.aab_name }}
+          path: ${{ steps.version_meta.outputs.aab_name }}
+          retention-days: 30
+
+  ios_appstore:
+    name: Build & Upload iOS (App Store / TestFlight)
+    if: ${{ github.event.inputs.platform == 'ios_testflight' || github.event.inputs.platform == 'both' }}
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+          cache-dependency-path: 'client/package-lock.json'
+
+      - name: Install Client Dependencies
+        run: |
+          cd client
+          npm ci
+
+      - name: Compute Version Metadata
+        id: version_meta
+        run: |
+          VERSION="${{ github.event.inputs.version }}"
+          VERSION_CLEAN="${VERSION#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION_CLEAN%%-*}"
+          VERSION_CODE=$((${MAJOR:-1} * 10000 + ${MINOR:-1} * 100 + ${PATCH:-0}))
+          echo "version=${VERSION_CLEAN}" >> $GITHUB_OUTPUT
+          echo "version_code=${VERSION_CODE}" >> $GITHUB_OUTPUT
+
+      - name: Build Bundled Web App (iOS App Store Channel)
+        env:
+          VITE_APP_VARIANT: mobile
+          VITE_STORE_CHANNEL: ios
+        run: |
+          cd client
+          npm run build
+          npx cap sync ios
+
+      - name: Check Apple Signing Secrets
+        id: apple_secrets
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CERT_B64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          PROFILE_B64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          ASC_KEY_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+        run: |
+          if [ -n "$TEAM_ID" ] && [ -n "$CERT_B64" ] && [ -n "$PROFILE_B64" ] && [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_B64" ]; then
+            echo "ready=true" >> $GITHUB_OUTPUT
+          else
+            echo "ready=false" >> $GITHUB_OUTPUT
+            echo "::warning::Secretos de Apple Developer no configurados aún. Se ejecutará una compilación de verificación sin firma (ver STORE_PUBLISHING_GUIDE.md)."
+          fi
+
+      - name: Verify Unsigned iOS Build (No Apple Secrets Yet)
+        if: steps.apple_secrets.outputs.ready != 'true'
+        run: |
+          cd client/ios/App
+          xcodebuild -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            MARKETING_VERSION=${{ steps.version_meta.outputs.version }} \
+            CURRENT_PROJECT_VERSION=${{ steps.version_meta.outputs.version_code }} \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Archive, Export IPA & Upload to TestFlight
+        if: steps.apple_secrets.outputs.ready == 'true'
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_PROVISIONING_PROFILE_NAME: ${{ secrets.APPLE_PROVISIONING_PROFILE_NAME }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+        run: |
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 16)"
+          CERT_PATH="$RUNNER_TEMP/distribution.p12"
+          PROFILE_PATH="$RUNNER_TEMP/profile.mobileprovision"
+
+          echo "$APPLE_CERTIFICATE_P12_BASE64" | base64 --decode > "$CERT_PATH"
+          echo "$APPLE_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$PROFILE_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH"
+
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/profile.mobileprovision
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>com.eraspin.mobile</key>
+              <string>${APPLE_PROVISIONING_PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+          cd client/ios/App
+          xcodebuild -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -archivePath "$RUNNER_TEMP/EraSpin.xcarchive" \
+            -destination 'generic/platform=iOS' \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            PRODUCT_BUNDLE_IDENTIFIER="com.eraspin.mobile" \
+            MARKETING_VERSION="${{ steps.version_meta.outputs.version }}" \
+            CURRENT_PROJECT_VERSION="${{ steps.version_meta.outputs.version_code }}" \
+            CODE_SIGN_STYLE="Manual" \
+            PROVISIONING_PROFILE_SPECIFIER="$APPLE_PROVISIONING_PROFILE_NAME" \
+            archive
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/EraSpin.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist"
+
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$APP_STORE_CONNECT_API_KEY_BASE64" | base64 --decode > ~/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8
+
+          xcrun altool --upload-app \
+            --type ios \
+            --file "$RUNNER_TEMP/export/App.ipa" \
+            --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
+            --apiIssuer "$APP_STORE_CONNECT_API_ISSUER_ID"

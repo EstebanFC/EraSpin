@@ -8,6 +8,7 @@ import { TvScreen } from './pages/TvScreen';
 import { AuthScreen } from './pages/AuthScreen';
 import { FriendsScreen } from './pages/FriendsScreen';
 import { ProfileScreen } from './pages/ProfileScreen';
+import { PrivacyPolicyScreen, LegalPageMode } from './pages/PrivacyPolicyScreen';
 import { BottomNavBar, HubTab } from './components/BottomNavBar';
 import { MatchInviteBanner } from './components/MatchInviteBanner';
 import { UpdateRequiredScreen, OptionalUpdateBanner } from './components/UpdateRequiredScreen';
@@ -19,7 +20,24 @@ import { App as CapApp } from '@capacitor/app';
 import { PartyGameMode, MatchInvite } from './types';
 import { Socket } from 'socket.io-client';
 
-type AppScreen = 'home' | 'friends' | 'profile' | 'pass_and_play' | 'royal_rumble_host' | 'royal_rumble_player' | 'tv';
+type AppScreen =
+  | 'home'
+  | 'friends'
+  | 'profile'
+  | 'pass_and_play'
+  | 'royal_rumble_host'
+  | 'royal_rumble_player'
+  | 'tv'
+  | 'privacy'
+  | 'delete_account';
+
+function getInitialLegalScreen(): LegalPageMode | null {
+  if (typeof window === 'undefined') return null;
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  if (path === '/privacy' || path === '/privacidad') return 'privacy';
+  if (path === '/delete-account' || path === '/eliminar-cuenta') return 'delete_account';
+  return null;
+}
 
 function isTvEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
@@ -52,11 +70,32 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
   const { status: versionStatus, versionInfo, checking: checkingVersion, recheck: recheckVersion } = useAppVersion(socket);
   const [optionalUpdateDismissed, setOptionalUpdateDismissed] = useState(false);
   const [screen, setScreen] = useState<AppScreen>(() => {
+    const legal = getInitialLegalScreen();
+    if (legal) return legal;
     if (isTvEnvironment()) {
       return 'tv';
     }
     return 'home';
   });
+  const [returnScreenFromLegal, setReturnScreenFromLegal] = useState<AppScreen>('home');
+
+  const openLegalPage = (mode: LegalPageMode, from?: AppScreen) => {
+    if (from && from !== 'privacy' && from !== 'delete_account') {
+      setReturnScreenFromLegal(from);
+    }
+    setScreen(mode);
+    if (typeof window !== 'undefined' && !Capacitor.isNativePlatform()) {
+      const targetPath = mode === 'privacy' ? '/privacy' : '/delete-account';
+      window.history.pushState({}, '', targetPath);
+    }
+  };
+
+  const closeLegalPage = () => {
+    setScreen(returnScreenFromLegal);
+    if (typeof window !== 'undefined' && !Capacitor.isNativePlatform()) {
+      window.history.pushState({}, '', '/');
+    }
+  };
   const [joinCode, setJoinCode] = useState<string>('');
   const [autoJoinInvite, setAutoJoinInvite] = useState<boolean>(false);
   const [selectedPartyMode, setSelectedPartyMode] = useState<PartyGameMode>('classic');
@@ -205,8 +244,24 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
     );
   }
 
-  // TV mode & direct QR join bypass the login gate so Fire Stick / TV guests work frictionlessly
-  const bypassAuthGate = screen === 'tv' || screen === 'royal_rumble_player';
+  // TV mode, direct QR join, and public legal pages bypass the login gate
+  const bypassAuthGate =
+    screen === 'tv' ||
+    screen === 'royal_rumble_player' ||
+    screen === 'privacy' ||
+    screen === 'delete_account';
+
+  if (screen === 'privacy' || screen === 'delete_account') {
+    return (
+      <div className="w-full min-h-[100dvh]">
+        <PrivacyPolicyScreen
+          mode={screen}
+          onSwitchMode={(next) => openLegalPage(next)}
+          onBack={closeLegalPage}
+        />
+      </div>
+    );
+  }
 
   if (!bypassAuthGate && isLoading) {
     return (
@@ -222,7 +277,7 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
   if (!bypassAuthGate && !isAuthenticated && !isGuest) {
     return (
       <div className="w-full min-h-[100dvh]">
-        <AuthScreen />
+        <AuthScreen onOpenPrivacyPolicy={() => openLegalPage('privacy', 'home')} />
       </div>
     );
   }
@@ -277,7 +332,9 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
         />
       )}
 
-      {screen === 'profile' && <ProfileScreen />}
+      {screen === 'profile' && (
+        <ProfileScreen onOpenPrivacyPolicy={() => openLegalPage('privacy', 'profile')} />
+      )}
 
       {screen === 'pass_and_play' && (
         <PassAndPlayScreen
