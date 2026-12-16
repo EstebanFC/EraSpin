@@ -91,7 +91,16 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   } | null>(null);
 
   const isEliminated = !!player?.isEliminated;
-  const { isPlaying, progress, currentTime, playSong, stop: stopAudio, toggle: toggleAudio } = useAudioPlayer();
+  const {
+    isPlaying,
+    autoplayBlocked,
+    progress,
+    currentTime,
+    unlockAudio,
+    playSong,
+    stop: stopAudio,
+    toggle: toggleAudio,
+  } = useAudioPlayer();
   const [roundAudioUrl, setRoundAudioUrl] = useState<string | null>(null);
   const {
     isFullscreen,
@@ -284,6 +293,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     if (!socket || !code.trim() || !nickname.trim()) return;
+    // Unlock HTMLAudioElement inside user gesture so iOS/Safari plays room audio smoothly
+    unlockAudio();
 
     setJoinError(null);
     socket.emit(
@@ -721,7 +732,17 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
 
         {/* Interactive Audio Player for each device when Host enabled 'all_devices' mode */}
         {room?.audioMode === 'all_devices' && isRoundActive && roundAudioUrl && (
-          <div className="mt-1.5">
+          <div className="mt-1.5 flex flex-col gap-1.5">
+            {autoplayBlocked && !isPlaying && (
+              <button
+                type="button"
+                onClick={() => playSong(roundAudioUrl)}
+                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg animate-pulse active:scale-95"
+              >
+                <Volume2 className="w-4 h-4" />
+                Tocar para activar el sonido de la ronda
+              </button>
+            )}
             <AudioBar
               isPlaying={isPlaying}
               progress={progress}

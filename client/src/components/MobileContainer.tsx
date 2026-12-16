@@ -25,9 +25,16 @@ export const MobileContainer: React.FC<MobileContainerProps> = ({
   useWakeLock(enableWakeLock);
 
   return (
-    <div className="w-full min-h-[100dvh] flex justify-center bg-[#060913]">
+    <div
+      className="w-full min-h-[100dvh] flex justify-center bg-[#060913]"
+      style={{
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingLeft: 'env(safe-area-inset-left)',
+        paddingRight: 'env(safe-area-inset-right)',
+      }}
+    >
       <main
-        className={`w-full ${VARIANT_WIDTHS[variant]} min-h-[100dvh] flex flex-col relative bg-gradient-to-b from-slate-900/95 via-slate-950 to-black text-slate-100 shadow-2xl border-x border-slate-800/40 select-none ${className}`}
+        className={`w-full ${VARIANT_WIDTHS[variant]} min-h-[calc(100dvh-env(safe-area-inset-top))] flex flex-col relative bg-gradient-to-b from-slate-900/95 via-slate-950 to-black text-slate-100 shadow-2xl border-x border-slate-800/40 select-none ${className}`}
       >
         {children}
       </main>

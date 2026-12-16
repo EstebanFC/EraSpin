@@ -110,21 +110,30 @@ socialRouter.get('/search', async (req: AuthenticatedRequest, res: Response) => 
     );
 
     const relMap = new Map<number, string>();
+    const blockedIds = new Set<number>();
     for (const rel of rels) {
       const otherId = rel.requester_id === myId ? rel.addressee_id : rel.requester_id;
-      if (rel.status === 'accepted') relMap.set(otherId, 'friend');
-      else if (rel.requester_id === myId) relMap.set(otherId, 'outgoing_pending');
-      else relMap.set(otherId, 'incoming_pending');
+      if (rel.status === 'blocked') {
+        blockedIds.add(otherId);
+      } else if (rel.status === 'accepted') {
+        relMap.set(otherId, 'friend');
+      } else if (rel.requester_id === myId) {
+        relMap.set(otherId, 'outgoing_pending');
+      } else {
+        relMap.set(otherId, 'incoming_pending');
+      }
     }
 
-    const results = rows.map((row) => {
-      const p = mapUserRow(row, false);
-      return {
-        ...p,
-        presence: presenceStore.getPresence(p.id).status,
-        relationship: relMap.get(p.id) || 'none',
-      };
-    });
+    const results = rows
+      .filter((row) => !blockedIds.has(row.id))
+      .map((row) => {
+        const p = mapUserRow(row, false);
+        return {
+          ...p,
+          presence: presenceStore.getPresence(p.id).status,
+          relationship: relMap.get(p.id) || 'none',
+        };
+      });
 
     return res.json({ success: true, results });
   } catch (err: any) {
@@ -171,6 +180,9 @@ socialRouter.post('/friends/request', async (req: AuthenticatedRequest, res: Res
 
     if (existing.length > 0) {
       const rel = existing[0];
+      if (rel.status === 'blocked') {
+        return res.status(403).json({ success: false, error: 'No puedes enviar solicitud a este usuario.' });
+      }
       if (rel.status === 'accepted') {
         return res.status(409).json({ success: false, error: 'Ya son amigos.' });
       }
@@ -293,5 +305,76 @@ socialRouter.get('/invites', async (req: AuthenticatedRequest, res: Response) =>
   } catch (err: any) {
     console.error('[social/invites error]:', err.message);
     return res.status(500).json({ success: false, error: 'Error cargando invitaciones' });
+  }
+});
+
+// GET /api/social/blocked — List users blocked by current user
+socialRouter.get('/blocked', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const myId = req.user!.id;
+    const [rows]: any = await pool.query(
+      `SELECT u.id, u.username, u.tag_code, u.display_name, u.avatar, u.xp, u.level,
+              u.games_played, u.games_won, u.current_streak, u.best_streak
+       FROM friendships f
+       INNER JOIN users u ON u.id = f.addressee_id
+       WHERE f.requester_id = ? AND f.status = 'blocked'
+       ORDER BY f.updated_at DESC`,
+      [myId]
+    );
+    const blocked = rows.map((r: any) => mapUserRow(r, false));
+    return res.json({ success: true, blocked });
+  } catch (err: any) {
+    console.error('[social/blocked error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Error cargando usuarios bloqueados' });
+  }
+});
+
+// POST /api/social/block — Block a user (Apple Guideline 1.2 UGC safety)
+socialRouter.post('/block', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const myId = req.user!.id;
+    const targetUserId = Number(req.body?.targetUserId);
+    if (!targetUserId || targetUserId === myId) {
+      return res.status(400).json({ success: false, error: 'Usuario inválido.' });
+    }
+
+    // Remove any existing friendship rows in either direction, then record block from myId -> targetUserId
+    await pool.query(
+      'DELETE FROM friendships WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)',
+      [myId, targetUserId, targetUserId, myId]
+    );
+    await pool.query(
+      "INSERT INTO friendships (requester_id, addressee_id, status) VALUES (?, ?, 'blocked')",
+      [myId, targetUserId]
+    );
+    // Expire pending match invites from the blocked user
+    await pool.query(
+      "UPDATE match_invites SET status = 'declined' WHERE sender_id = ? AND receiver_id = ? AND status = 'pending'",
+      [targetUserId, myId]
+    );
+
+    return res.json({ success: true, message: 'Usuario bloqueado correctamente.' });
+  } catch (err: any) {
+    console.error('[social/block error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo bloquear al usuario.' });
+  }
+});
+
+// DELETE /api/social/block/:targetUserId — Unblock a user
+socialRouter.delete('/block/:targetUserId', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const myId = req.user!.id;
+    const targetUserId = Number(req.params.targetUserId);
+    if (!targetUserId) {
+      return res.status(400).json({ success: false, error: 'ID inválido.' });
+    }
+    await pool.query(
+      "DELETE FROM friendships WHERE requester_id = ? AND addressee_id = ? AND status = 'blocked'",
+      [myId, targetUserId]
+    );
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('[social/unblock error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo desbloquear.' });
   }
 });

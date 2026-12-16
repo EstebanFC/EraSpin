@@ -199,6 +199,77 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
   }
 });
 
+// POST /api/auth/change-password
+authRouter.post('/change-password', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const rateKey = `pwd:${userId}`;
+    const rateCheck = checkLoginRateLimit(rateKey);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Demasiados intentos. Espera ${rateCheck.retryAfterSeconds} segundos.`,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+      });
+    }
+
+    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (currentPassword.length < 6 || currentPassword.length > 72) {
+      recordLoginFailure(rateKey);
+      return res.status(401).json({ success: false, error: 'La contraseña actual es incorrecta.' });
+    }
+    if (newPassword.length < 6 || newPassword.length > 72) {
+      return res.status(400).json({
+        success: false,
+        error: 'La nueva contraseña debe tener entre 6 y 72 caracteres.',
+      });
+    }
+    if (currentPassword === newPassword) {
+      return res.status(400).json({
+        success: false,
+        error: 'La nueva contraseña debe ser diferente a la actual.',
+      });
+    }
+
+    const [rows]: any = await pool.query('SELECT id, password_hash, password_salt FROM users WHERE id = ? LIMIT 1', [
+      userId,
+    ]);
+    const userRow = rows[0];
+    const isValid = verifyPasswordTimingSafe(currentPassword, userRow?.password_hash, userRow?.password_salt);
+
+    if (!userRow || !isValid) {
+      const failure = recordLoginFailure(rateKey);
+      if (failure.locked) {
+        return res.status(429).json({
+          success: false,
+          error: `Demasiados intentos fallidos. Espera ${failure.retryAfterSeconds} segundos.`,
+          retryAfterSeconds: failure.retryAfterSeconds,
+        });
+      }
+      return res.status(401).json({ success: false, error: 'La contraseña actual es incorrecta.' });
+    }
+
+    clearLoginFailures(rateKey);
+    const { hash, salt } = hashPassword(newPassword);
+    await pool.query('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?', [hash, salt, userId]);
+
+    // Revoke all other sessions on other devices for security, keeping current session alive
+    if (req.sessionJti) {
+      await pool.query('UPDATE user_sessions SET revoked = 1 WHERE user_id = ? AND jti != ?', [
+        userId,
+        req.sessionJti,
+      ]);
+    }
+
+    return res.json({ success: true, message: 'Contraseña actualizada correctamente.' });
+  } catch (err: any) {
+    console.error('[auth/change-password error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo cambiar la contraseña.' });
+  }
+});
+
 // POST /api/auth/logout
 authRouter.post('/logout', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {

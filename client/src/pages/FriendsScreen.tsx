@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Socket } from 'socket.io-client';
-import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock } from 'lucide-react';
+import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { useAuth } from '../context/AuthContext';
-import { FriendProfile, SearchUserResult, PresenceStatus } from '../types';
+import { FriendProfile, SearchUserResult, PresenceStatus, UserProfile } from '../types';
 
 interface FriendsScreenProps {
   socket: Socket | null;
@@ -20,6 +20,8 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
   const [friends, setFriends] = useState<FriendProfile[]>([]);
   const [incoming, setIncoming] = useState<FriendProfile[]>([]);
   const [outgoing, setOutgoing] = useState<FriendProfile[]>([]);
+  const [blockedUsers, setBlockedUsers] = useState<UserProfile[]>([]);
+  const [showBlocked, setShowBlocked] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [query, setQuery] = useState('');
@@ -37,13 +39,20 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const res = await authFetch('/api/social/friends');
+      const [res, blockedRes] = await Promise.all([
+        authFetch('/api/social/friends'),
+        authFetch('/api/social/blocked'),
+      ]);
       const data = await res.json();
       if (data?.success) {
         setFriends(data.friends || []);
         setIncoming(data.incoming || []);
         setOutgoing(data.outgoing || []);
         onIncomingCountChange?.((data.incoming || []).length);
+      }
+      const bData = await blockedRes.json().catch(() => null);
+      if (bData?.success) {
+        setBlockedUsers(bData.blocked || []);
       }
     } catch {
       // ignore network hiccup
@@ -165,6 +174,37 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
       }
     } catch {
       showFeedback('err', 'No se pudo eliminar');
+    }
+  };
+
+  const handleBlockUser = async (targetUserId: number, name: string) => {
+    try {
+      const res = await authFetch('/api/social/block', {
+        method: 'POST',
+        body: JSON.stringify({ targetUserId }),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        showFeedback('ok', `${name} ha sido bloqueado.`);
+        loadFriends();
+      } else {
+        showFeedback('err', data?.error || 'No se pudo bloquear');
+      }
+    } catch {
+      showFeedback('err', 'Error de red');
+    }
+  };
+
+  const handleUnblockUser = async (targetUserId: number, name: string) => {
+    try {
+      const res = await authFetch(`/api/social/block/${targetUserId}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data?.success) {
+        showFeedback('ok', `${name} desbloqueado.`);
+        loadFriends();
+      }
+    } catch {
+      showFeedback('err', 'No se pudo desbloquear');
     }
   };
 
@@ -361,6 +401,13 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                 >
                   <X className="w-4 h-4" />
                 </button>
+                <button
+                  onClick={() => handleBlockUser(req.id, req.displayName)}
+                  className="bg-slate-800 hover:bg-rose-900/70 text-slate-400 hover:text-rose-300 p-2 rounded-xl transition active:scale-95"
+                  title="Bloquear usuario"
+                >
+                  <Ban className="w-4 h-4" />
+                </button>
               </div>
             </div>
           ))}
@@ -439,6 +486,13 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
+                  <button
+                    onClick={() => handleBlockUser(friend.id, friend.displayName)}
+                    className="p-2 rounded-xl text-slate-500 hover:text-amber-400 hover:bg-amber-500/10 transition"
+                    title="Bloquear usuario"
+                  >
+                    <Ban className="w-4 h-4" />
+                  </button>
                 </div>
               </div>
             );
@@ -470,6 +524,43 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
               </button>
             </div>
           ))}
+        </section>
+      )}
+
+      {/* Blocked Users Management */}
+      {blockedUsers.length > 0 && (
+        <section className="flex flex-col gap-2 pt-2 border-t border-slate-800/80">
+          <button
+            type="button"
+            onClick={() => setShowBlocked((v) => !v)}
+            className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400 hover:text-slate-200"
+          >
+            <span className="flex items-center gap-1.5">
+              <ShieldOff className="w-3.5 h-3.5 text-amber-400" />
+              Usuarios Bloqueados ({blockedUsers.length})
+            </span>
+            <span>{showBlocked ? 'Ocultar' : 'Mostrar'}</span>
+          </button>
+
+          {showBlocked &&
+            blockedUsers.map((b) => (
+              <div
+                key={b.id}
+                className="bg-slate-900/60 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span>{b.avatar}</span>
+                  <span className="text-slate-300 font-semibold truncate">{b.displayName}</span>
+                  <span className="text-slate-500 font-mono text-[10px] truncate">{b.friendTag}</span>
+                </div>
+                <button
+                  onClick={() => handleUnblockUser(b.id, b.displayName)}
+                  className="text-[11px] font-bold text-cyan-300 hover:text-cyan-200 px-2.5 py-1 rounded-lg bg-cyan-500/10 border border-cyan-500/30 shrink-0"
+                >
+                  Desbloquear
+                </button>
+              </div>
+            ))}
         </section>
       )}
     </MobileContainer>

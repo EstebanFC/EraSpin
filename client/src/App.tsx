@@ -12,6 +12,7 @@ import { PrivacyPolicyScreen, LegalPageMode } from './pages/PrivacyPolicyScreen'
 import { BottomNavBar, HubTab } from './components/BottomNavBar';
 import { MatchInviteBanner } from './components/MatchInviteBanner';
 import { UpdateRequiredScreen, OptionalUpdateBanner } from './components/UpdateRequiredScreen';
+import { ConnectionBanner } from './components/ConnectionBanner';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useSocket } from './hooks/useSocket';
 import { useAppVersion } from './hooks/useAppVersion';
@@ -29,12 +30,14 @@ type AppScreen =
   | 'royal_rumble_player'
   | 'tv'
   | 'privacy'
+  | 'terms'
   | 'delete_account';
 
 function getInitialLegalScreen(): LegalPageMode | null {
   if (typeof window === 'undefined') return null;
   const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
   if (path === '/privacy' || path === '/privacidad') return 'privacy';
+  if (path === '/terms' || path === '/terminos') return 'terms';
   if (path === '/delete-account' || path === '/eliminar-cuenta') return 'delete_account';
   return null;
 }
@@ -65,7 +68,10 @@ function isTvEnvironment(): boolean {
   return isTvUA || isLargeNoTouch;
 }
 
-const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
+const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }> = ({
+  socket,
+  isSocketConnected,
+}) => {
   const { user, isAuthenticated, isGuest, isLoading, authFetch } = useAuth();
   const { status: versionStatus, versionInfo, checking: checkingVersion, recheck: recheckVersion } = useAppVersion(socket);
   const [optionalUpdateDismissed, setOptionalUpdateDismissed] = useState(false);
@@ -80,12 +86,12 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
   const [returnScreenFromLegal, setReturnScreenFromLegal] = useState<AppScreen>('home');
 
   const openLegalPage = (mode: LegalPageMode, from?: AppScreen) => {
-    if (from && from !== 'privacy' && from !== 'delete_account') {
+    if (from && from !== 'privacy' && from !== 'terms' && from !== 'delete_account') {
       setReturnScreenFromLegal(from);
     }
     setScreen(mode);
     if (typeof window !== 'undefined' && !Capacitor.isNativePlatform()) {
-      const targetPath = mode === 'privacy' ? '/privacy' : '/delete-account';
+      const targetPath = mode === 'privacy' ? '/privacy' : mode === 'terms' ? '/terms' : '/delete-account';
       window.history.pushState({}, '', targetPath);
     }
   };
@@ -249,9 +255,10 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
     screen === 'tv' ||
     screen === 'royal_rumble_player' ||
     screen === 'privacy' ||
+    screen === 'terms' ||
     screen === 'delete_account';
 
-  if (screen === 'privacy' || screen === 'delete_account') {
+  if (screen === 'privacy' || screen === 'terms' || screen === 'delete_account') {
     return (
       <div className="w-full min-h-[100dvh]">
         <PrivacyPolicyScreen
@@ -286,6 +293,9 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
 
   return (
     <div className="w-full min-h-[100dvh]">
+      {/* Real-time Offline / Reconnecting status pill */}
+      <ConnectionBanner isSocketConnected={isSocketConnected} />
+
       {/* Optional soft update banner (when latestVersion > APP_VERSION >= minSupportedVersion) */}
       {versionStatus === 'optional_update' && versionInfo && !optionalUpdateDismissed && (
         <OptionalUpdateBanner
@@ -333,7 +343,10 @@ const AppContent: React.FC<{ socket: Socket | null }> = ({ socket }) => {
       )}
 
       {screen === 'profile' && (
-        <ProfileScreen onOpenPrivacyPolicy={() => openLegalPage('privacy', 'profile')} />
+        <ProfileScreen
+          onOpenPrivacyPolicy={() => openLegalPage('privacy', 'profile')}
+          onOpenTerms={() => openLegalPage('terms', 'profile')}
+        />
       )}
 
       {screen === 'pass_and_play' && (
@@ -385,7 +398,7 @@ export function App() {
   const { socket, isConnected } = useSocket();
   return (
     <AuthProvider socket={socket} isSocketConnected={isConnected}>
-      <AppContent socket={socket} />
+      <AppContent socket={socket} isSocketConnected={isConnected} />
     </AuthProvider>
   );
 }

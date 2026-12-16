@@ -30,6 +30,7 @@ interface AuthContextValue {
   }) => Promise<AuthActionResult>;
   logout: () => Promise<void>;
   deleteAccount: (password: string) => Promise<AuthActionResult>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<AuthActionResult>;
   continueAsGuest: () => void;
   exitGuestToAuth: () => void;
   updateProfile: (payload: { displayName?: string; avatar?: string }) => Promise<AuthActionResult>;
@@ -279,6 +280,29 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
     [socket, purgeStoredSession]
   );
 
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string): Promise<AuthActionResult> => {
+      try {
+        const res = await authFetch('/api/auth/change-password', {
+          method: 'POST',
+          body: JSON.stringify({ currentPassword, newPassword }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success) {
+          return {
+            success: false,
+            error: data?.error || 'No se pudo cambiar la contraseña.',
+            retryAfterSeconds: data?.retryAfterSeconds,
+          };
+        }
+        return { success: true };
+      } catch {
+        return { success: false, error: 'Sin conexión con el servidor.' };
+      }
+    },
+    [authFetch]
+  );
+
   const continueAsGuest = useCallback(() => {
     try {
       sessionStorage.setItem(GUEST_STORAGE_KEY, '1');
@@ -329,6 +353,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
         register,
         logout,
         deleteAccount,
+        changePassword,
         continueAsGuest,
         exitGuestToAuth,
         updateProfile,

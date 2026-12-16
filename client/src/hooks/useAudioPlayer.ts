@@ -1,12 +1,18 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 
+// Minimal silent WAV (44 bytes) used to unlock HTMLAudioElement inside a user gesture on iOS WKWebView/Safari
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 export function useAudioPlayer() {
   const [isPlaying, setIsPlaying] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const [progress, setProgress] = useState(0); // 0 to 100
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(30);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const fallbackRef = useRef<{ title?: string; artist?: string } | null>(null);
+  const unlockedRef = useRef(false);
 
   useEffect(() => {
     const audio = new Audio();
@@ -87,6 +93,31 @@ export function useAudioPlayer() {
     };
   }, []);
 
+  const unlockAudio = useCallback(() => {
+    if (unlockedRef.current || !audioRef.current) return;
+    const audio = audioRef.current;
+    try {
+      const prevSrc = audio.src;
+      audio.muted = true;
+      audio.src = SILENT_WAV_DATA_URI;
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.muted = false;
+          if (prevSrc) audio.src = prevSrc;
+          unlockedRef.current = true;
+          setAutoplayBlocked(false);
+        }).catch(() => {
+          audio.muted = false;
+        });
+      }
+    } catch {
+      audio.muted = false;
+    }
+  }, []);
+
   const playSong = useCallback((url: string, title?: string, artist?: string) => {
     if (!audioRef.current) return;
     const audio = audioRef.current;
@@ -94,16 +125,20 @@ export function useAudioPlayer() {
 
     audio.pause();
     audio.currentTime = 0;
+    audio.muted = false;
     audio.src = url;
 
     audio.play()
       .then(() => {
+        unlockedRef.current = true;
+        setAutoplayBlocked(false);
         setIsPlaying(true);
         setProgress(0);
         setCurrentTime(0);
       })
       .catch((err) => {
         console.warn('[AudioPlayer] Autoplay prevented, requires user touch:', err);
+        setAutoplayBlocked(true);
         setIsPlaying(false);
       });
   }, []);
@@ -113,6 +148,7 @@ export function useAudioPlayer() {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
       setIsPlaying(false);
+      setAutoplayBlocked(false);
       setProgress(0);
     }
   }, []);
@@ -123,17 +159,27 @@ export function useAudioPlayer() {
       audioRef.current.pause();
       setIsPlaying(false);
     } else {
+      audioRef.current.muted = false;
       audioRef.current.play()
-        .then(() => setIsPlaying(true))
-        .catch(() => setIsPlaying(false));
+        .then(() => {
+          unlockedRef.current = true;
+          setAutoplayBlocked(false);
+          setIsPlaying(true);
+        })
+        .catch(() => {
+          setAutoplayBlocked(true);
+          setIsPlaying(false);
+        });
     }
   }, [isPlaying]);
 
   return {
     isPlaying,
+    autoplayBlocked,
     progress,
     currentTime,
     duration,
+    unlockAudio,
     playSong,
     stop,
     toggle,

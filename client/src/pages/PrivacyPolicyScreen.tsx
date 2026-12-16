@@ -10,11 +10,12 @@ import {
   Users,
   CheckCircle2,
   LogIn,
+  FileText,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { useAuth } from '../context/AuthContext';
 
-export type LegalPageMode = 'privacy' | 'delete_account';
+export type LegalPageMode = 'privacy' | 'terms' | 'delete_account';
 
 interface PrivacyPolicyScreenProps {
   mode: LegalPageMode;
@@ -60,10 +61,10 @@ export const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({
           Volver
         </button>
 
-        <div className="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800 p-1 rounded-xl">
+        <div className="flex items-center gap-1 bg-slate-900/90 border border-slate-800 p-1 rounded-xl">
           <button
             onClick={() => onSwitchMode('privacy')}
-            className={`px-3 py-1 rounded-lg text-[11px] font-bold transition ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
               mode === 'privacy'
                 ? 'bg-pink-600 text-white'
                 : 'text-slate-400 hover:text-slate-200'
@@ -72,14 +73,24 @@ export const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({
             Privacidad
           </button>
           <button
+            onClick={() => onSwitchMode('terms')}
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+              mode === 'terms'
+                ? 'bg-purple-600 text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Términos
+          </button>
+          <button
             onClick={() => onSwitchMode('delete_account')}
-            className={`px-3 py-1 rounded-lg text-[11px] font-bold transition ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
               mode === 'delete_account'
                 ? 'bg-rose-600 text-white'
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Eliminar Cuenta
+            Eliminar
           </button>
         </div>
       </header>
@@ -176,6 +187,48 @@ export const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({
               github.com/EstebanFC/EraSpin
             </a>
             .
+          </section>
+        </article>
+      ) : mode === 'terms' ? (
+        <article className="flex flex-col gap-5 text-slate-300 text-xs sm:text-sm leading-relaxed">
+          <div className="bg-gradient-to-br from-purple-950/50 via-slate-900 to-slate-900 border border-purple-500/40 rounded-3xl p-5 sm:p-6">
+            <div className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-purple-300 bg-purple-500/15 border border-purple-500/30 px-2.5 py-1 rounded-full mb-2.5">
+              <FileText className="w-3.5 h-3.5" /> Condiciones de Uso
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-white">
+              Términos de Uso de EraSpin
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
+              Última actualización: diciembre 2026 • Uso gratuito con fines de entretenimiento social.
+            </p>
+          </div>
+
+          <section className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-2">
+            <h2 className="text-sm sm:text-base font-black text-white">1. Aceptación y uso apropiado</h2>
+            <p>
+              Al usar EraSpin aceptas respetar a otros jugadores. No está permitido utilizar nombres de usuario o apodos ofensivos, suplantar identidades, abusar del sistema de invitaciones ni intentar manipular el funcionamiento del juego.
+            </p>
+          </section>
+
+          <section className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-2">
+            <h2 className="text-sm sm:text-base font-black text-white">2. Moderación y bloqueo</h2>
+            <p>
+              Puedes bloquear en cualquier momento a cualquier usuario desde la pestaña <strong>Amigos</strong> para impedir que te encuentre, envíe solicitudes o te invite a partidas. Nos reservamos el derecho de suspender cuentas que infrinjan estas normas.
+            </p>
+          </section>
+
+          <section className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-2">
+            <h2 className="text-sm sm:text-base font-black text-white">3. Contenido musical y propiedad intelectual</h2>
+            <p>
+              EraSpin reproduce exclusivamente fragmentos oficiales de vista previa (30 segundos) en streaming provistos por iTunes / Apple Music. Todos los derechos de autor de las canciones y portadas pertenecen a sus respectivos artistas y sellos discográficos.
+            </p>
+          </section>
+
+          <section className="bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-2">
+            <h2 className="text-sm sm:text-base font-black text-white">4. Actualizaciones y disponibilidad</h2>
+            <p>
+              Para mantener la compatibilidad en partidas multijugador, algunas actualizaciones pueden ser obligatorias. Puedes eliminar tu cuenta en cualquier momento sin costo.
+            </p>
           </section>
         </article>
       ) : (

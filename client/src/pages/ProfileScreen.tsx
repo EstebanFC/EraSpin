@@ -14,21 +14,32 @@ import {
   ShieldCheck,
   AlertTriangle,
   X,
+  KeyRound,
+  FileText,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
 
 interface ProfileScreenProps {
   onOpenPrivacyPolicy?: () => void;
+  onOpenTerms?: () => void;
 }
 
-export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolicy }) => {
-  const { user, isAuthenticated, updateProfile, logout, deleteAccount, exitGuestToAuth } = useAuth();
+export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolicy, onOpenTerms }) => {
+  const { user, isAuthenticated, updateProfile, logout, deleteAccount, changePassword, exitGuestToAuth } = useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [avatar, setAvatar] = useState(user?.avatar || '🎵');
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Change Password collapsible state
+  const [showChangePwd, setShowChangePwd] = useState(false);
+  const [currentPwd, setCurrentPwd] = useState('');
+  const [newPwd, setNewPwd] = useState('');
+  const [confirmNewPwd, setConfirmNewPwd] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
+  const [pwdFeedback, setPwdFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   // Delete Account modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -92,6 +103,31 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // ignore
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (changingPwd) return;
+    setPwdFeedback(null);
+    if (newPwd.length < 6 || newPwd.length > 72) {
+      setPwdFeedback({ ok: false, text: 'La nueva contraseña debe tener entre 6 y 72 caracteres.' });
+      return;
+    }
+    if (newPwd !== confirmNewPwd) {
+      setPwdFeedback({ ok: false, text: 'Las contraseñas nuevas no coinciden.' });
+      return;
+    }
+    setChangingPwd(true);
+    const res = await changePassword(currentPwd, newPwd);
+    setChangingPwd(false);
+    if (res.success) {
+      setPwdFeedback({ ok: true, text: '¡Contraseña actualizada! Se cerraron otras sesiones por seguridad.' });
+      setCurrentPwd('');
+      setNewPwd('');
+      setConfirmNewPwd('');
+    } else {
+      setPwdFeedback({ ok: false, text: res.error || 'No se pudo cambiar la contraseña.' });
     }
   };
 
@@ -249,18 +285,91 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
       {/* Privacy & Session Actions */}
       <div className="bg-slate-900/70 border border-slate-800 rounded-3xl p-4 flex flex-col gap-2.5">
         <h2 className="text-xs font-black uppercase tracking-wider text-slate-400">
-          Cuenta y Privacidad
+          Cuenta, Seguridad y Privacidad
         </h2>
 
-        {onOpenPrivacyPolicy && (
-          <button
-            onClick={onOpenPrivacyPolicy}
-            className="w-full py-2.5 px-4 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
-          >
-            <ShieldCheck className="w-4 h-4 text-cyan-400" />
-            Ver Política de Privacidad
-          </button>
+        {/* Change Password Toggle & Form */}
+        <button
+          type="button"
+          onClick={() => {
+            setShowChangePwd((v) => !v);
+            setPwdFeedback(null);
+          }}
+          className="w-full py-2.5 px-4 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+        >
+          <KeyRound className="w-4 h-4 text-amber-400" />
+          {showChangePwd ? 'Ocultar Cambio de Contraseña' : 'Cambiar Contraseña'}
+        </button>
+
+        {showChangePwd && (
+          <form onSubmit={handleChangePassword} className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 flex flex-col gap-2.5">
+            <input
+              type="password"
+              required
+              maxLength={72}
+              autoComplete="current-password"
+              value={currentPwd}
+              onChange={(e) => setCurrentPwd(e.target.value)}
+              placeholder="Contraseña actual"
+              className="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-white outline-none"
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="password"
+                required
+                maxLength={72}
+                autoComplete="new-password"
+                value={newPwd}
+                onChange={(e) => setNewPwd(e.target.value)}
+                placeholder="Nueva contraseña (mín. 6)"
+                className="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              />
+              <input
+                type="password"
+                required
+                maxLength={72}
+                autoComplete="new-password"
+                value={confirmNewPwd}
+                onChange={(e) => setConfirmNewPwd(e.target.value)}
+                placeholder="Confirmar nueva contraseña"
+                className="w-full bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-2 text-xs text-white outline-none"
+              />
+            </div>
+            {pwdFeedback && (
+              <p className={`text-xs font-semibold ${pwdFeedback.ok ? 'text-emerald-400' : 'text-rose-300'}`}>
+                {pwdFeedback.text}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={changingPwd || currentPwd.length < 6 || newPwd.length < 6}
+              className="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs transition"
+            >
+              {changingPwd ? 'Actualizando...' : 'Guardar Nueva Contraseña'}
+            </button>
+          </form>
         )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {onOpenPrivacyPolicy && (
+            <button
+              onClick={onOpenPrivacyPolicy}
+              className="w-full py-2.5 px-4 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+            >
+              <ShieldCheck className="w-4 h-4 text-cyan-400" />
+              Política de Privacidad
+            </button>
+          )}
+          {onOpenTerms && (
+            <button
+              onClick={onOpenTerms}
+              className="w-full py-2.5 px-4 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+            >
+              <FileText className="w-4 h-4 text-purple-400" />
+              Términos de Uso
+            </button>
+          )}
+        </div>
 
         <button
           onClick={logout}
