@@ -11,7 +11,9 @@ export const USER_AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '�
 interface AuthActionResult {
   success: boolean;
   error?: string;
+  message?: string;
   retryAfterSeconds?: number;
+  cooldownSeconds?: number;
 }
 
 interface AuthContextValue {
@@ -31,6 +33,8 @@ interface AuthContextValue {
   logout: () => Promise<void>;
   deleteAccount: (password: string) => Promise<AuthActionResult>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<AuthActionResult>;
+  requestPasswordReset: (identifier: string) => Promise<AuthActionResult>;
+  resetPassword: (payload: { identifier: string; code: string; newPassword: string }) => Promise<AuthActionResult>;
   continueAsGuest: () => void;
   exitGuestToAuth: () => void;
   updateProfile: (payload: { displayName?: string; avatar?: string }) => Promise<AuthActionResult>;
@@ -303,6 +307,66 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
     [authFetch]
   );
 
+  const requestPasswordReset = useCallback(async (identifier: string): Promise<AuthActionResult> => {
+    try {
+      const res = await fetch(getApiUrl('/api/auth/forgot-password'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        return {
+          success: false,
+          error: data?.error || 'No se pudo enviar el código de recuperación.',
+          retryAfterSeconds: data?.retryAfterSeconds,
+        };
+      }
+      return {
+        success: true,
+        message: data?.message,
+        cooldownSeconds: data?.cooldownSeconds,
+      };
+    } catch {
+      return { success: false, error: 'Sin conexión con el servidor. Verifica tu internet.' };
+    }
+  }, []);
+
+  const resetPassword = useCallback(
+    async (payload: { identifier: string; code: string; newPassword: string }): Promise<AuthActionResult> => {
+      try {
+        const res = await fetch(getApiUrl('/api/auth/reset-password'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success) {
+          return {
+            success: false,
+            error: data?.error || 'No se pudo restablecer la contraseña.',
+            retryAfterSeconds: data?.retryAfterSeconds,
+          };
+        }
+        // Purge any stale local session or guest flag so user lands cleanly on Login
+        try {
+          sessionStorage.removeItem(GUEST_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+        setIsGuest(false);
+        purgeStoredSession();
+        return {
+          success: true,
+          message: data?.message,
+        };
+      } catch {
+        return { success: false, error: 'Sin conexión con el servidor. Verifica tu internet.' };
+      }
+    },
+    [purgeStoredSession]
+  );
+
   const continueAsGuest = useCallback(() => {
     try {
       sessionStorage.setItem(GUEST_STORAGE_KEY, '1');
@@ -354,6 +418,8 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
         logout,
         deleteAccount,
         changePassword,
+        requestPasswordReset,
+        resetPassword,
         continueAsGuest,
         exitGuestToAuth,
         updateProfile,

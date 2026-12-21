@@ -10,6 +10,10 @@ const TOKEN_SECRET =
 const SESSION_DURATION_DAYS = 30;
 const DUMMY_SALT = '0123456789abcdef0123456789abcdef';
 const DUMMY_HASH = crypto.scryptSync('dummy-constant-time-password', DUMMY_SALT, 64).toString('hex');
+const DUMMY_RESET_HASH = crypto
+  .createHmac('sha256', TOKEN_SECRET)
+  .update('pwd-reset:0:000000')
+  .digest('hex');
 
 export interface PublicUserProfile {
   id: number;
@@ -68,6 +72,28 @@ export function verifyPasswordTimingSafe(password: string, storedHash?: string, 
   if (computed.length !== targetBuf.length) return false;
   const match = crypto.timingSafeEqual(computed, targetBuf);
   return Boolean(storedHash && storedSalt && match);
+}
+
+// --- Password Reset OTP Codes (CSPRNG + HMAC-SHA256 + constant-time verification) ---
+export function generateResetCode(): string {
+  return String(crypto.randomInt(100000, 1000000));
+}
+
+export function hashResetCode(userId: number, code: string): string {
+  return crypto
+    .createHmac('sha256', TOKEN_SECRET)
+    .update(`pwd-reset:${userId}:${code}`)
+    .digest('hex');
+}
+
+export function verifyResetCodeTimingSafe(userId: number, code: string, storedHash?: string): boolean {
+  const computedHex = hashResetCode(userId, code);
+  const targetHex = storedHash && storedHash.length === computedHex.length ? storedHash : DUMMY_RESET_HASH;
+  const computedBuf = Buffer.from(computedHex, 'hex');
+  const targetBuf = Buffer.from(targetHex, 'hex');
+  if (computedBuf.length !== targetBuf.length) return false;
+  const match = crypto.timingSafeEqual(computedBuf, targetBuf);
+  return Boolean(storedHash && match);
 }
 
 // --- Signed Session Tokens (HMAC-SHA256 JWT) ---
@@ -222,6 +248,49 @@ export function recordLoginFailure(key: string): { locked: boolean; retryAfterSe
 
 export function clearLoginFailures(key: string): void {
   loginAttempts.delete(key);
+}
+
+// --- Fixed-Window Cooldown & Action Rate Limiting (e.g., password reset emails) ---
+interface ActionWindow {
+  count: number;
+  windowStart: number;
+  lastAt: number;
+}
+
+const actionWindows = new Map<string, ActionWindow>();
+
+export function checkAndRecordActionLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+  minIntervalMs = 0
+): { allowed: boolean; retryAfterSeconds: number } {
+  const now = Date.now();
+  const entry = actionWindows.get(key);
+
+  if (!entry || now - entry.windowStart > windowMs) {
+    actionWindows.set(key, { count: 1, windowStart: now, lastAt: now });
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  if (minIntervalMs > 0 && now - entry.lastAt < minIntervalMs) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.ceil((minIntervalMs - (now - entry.lastAt)) / 1000),
+    };
+  }
+
+  if (entry.count >= maxRequests) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.ceil((windowMs - (now - entry.windowStart)) / 1000),
+    };
+  }
+
+  entry.count += 1;
+  entry.lastAt = now;
+  actionWindows.set(key, entry);
+  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 // --- Express Fail-Closed Auth Middleware ---

@@ -5,7 +5,7 @@ import { PassAndPlayScreen } from './pages/PassAndPlayScreen';
 import { RoyalRumbleHostScreen } from './pages/RoyalRumbleHostScreen';
 import { RoyalRumblePlayerScreen } from './pages/RoyalRumblePlayerScreen';
 import { TvScreen } from './pages/TvScreen';
-import { AuthScreen } from './pages/AuthScreen';
+import { AuthScreen, InitialResetParams } from './pages/AuthScreen';
 import { FriendsScreen } from './pages/FriendsScreen';
 import { ProfileScreen } from './pages/ProfileScreen';
 import { PrivacyPolicyScreen, LegalPageMode } from './pages/PrivacyPolicyScreen';
@@ -42,6 +42,19 @@ function getInitialLegalScreen(): LegalPageMode | null {
   return null;
 }
 
+function getInitialResetParams(): InitialResetParams | null {
+  if (typeof window === 'undefined') return null;
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+  if (path === '/reset-password' || path === '/restablecer-contrasena') {
+    const params = new URLSearchParams(window.location.search);
+    return {
+      email: (params.get('email') || '').trim().slice(0, 120),
+      code: (params.get('code') || '').replace(/\D/g, '').slice(0, 6),
+    };
+  }
+  return null;
+}
+
 function isTvEnvironment(): boolean {
   if (typeof window === 'undefined') return false;
   const path = window.location.pathname.toLowerCase();
@@ -75,6 +88,9 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
   const { user, isAuthenticated, isGuest, isLoading, authFetch } = useAuth();
   const { status: versionStatus, versionInfo, checking: checkingVersion, recheck: recheckVersion } = useAppVersion(socket);
   const [optionalUpdateDismissed, setOptionalUpdateDismissed] = useState(false);
+  const [pendingResetParams, setPendingResetParams] = useState<InitialResetParams | null>(() =>
+    getInitialResetParams()
+  );
   const [screen, setScreen] = useState<AppScreen>(() => {
     const legal = getInitialLegalScreen();
     if (legal) return legal;
@@ -107,6 +123,14 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
   const [selectedPartyMode, setSelectedPartyMode] = useState<PartyGameMode>('classic');
   const [activeInvite, setActiveInvite] = useState<MatchInvite | null>(null);
   const [incomingFriendsCount, setIncomingFriendsCount] = useState<number>(0);
+
+  // Clean sensitive reset code out of the browser URL right away
+  useEffect(() => {
+    if (!pendingResetParams || typeof window === 'undefined' || Capacitor.isNativePlatform()) return;
+    if (window.location.pathname !== '/' || window.location.search) {
+      window.history.replaceState({}, '', '/');
+    }
+  }, [pendingResetParams]);
 
   // Check URL query parameters on load for QR-code direct joins (?join=A4X9)
   useEffect(() => {
@@ -281,10 +305,14 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     );
   }
 
-  if (!bypassAuthGate && !isAuthenticated && !isGuest) {
+  if (pendingResetParams || (!bypassAuthGate && !isAuthenticated && !isGuest)) {
     return (
       <div className="w-full min-h-[100dvh]">
-        <AuthScreen onOpenPrivacyPolicy={() => openLegalPage('privacy', 'home')} />
+        <AuthScreen
+          onOpenPrivacyPolicy={() => openLegalPage('privacy', 'home')}
+          initialResetParams={pendingResetParams}
+          onClearResetParams={() => setPendingResetParams(null)}
+        />
       </div>
     );
   }

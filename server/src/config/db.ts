@@ -165,6 +165,19 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         CONSTRAINT fk_invite_sender FOREIGN KEY (sender_id) REFERENCES users (id) ON DELETE CASCADE,
         CONSTRAINT fk_invite_receiver FOREIGN KEY (receiver_id) REFERENCES users (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        id INT NOT NULL AUTO_INCREMENT,
+        user_id INT NOT NULL,
+        code_hash VARCHAR(128) NOT NULL,
+        expires_at DATETIME NOT NULL,
+        attempts TINYINT NOT NULL DEFAULT 0,
+        used TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_pwd_reset_user (user_id, used, expires_at),
+        CONSTRAINT fk_pwd_reset_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

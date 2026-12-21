@@ -1,16 +1,44 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Mail, Lock, User, Eye, EyeOff, ArrowRight, Sparkles, ShieldCheck, AlertCircle } from 'lucide-react';
+import {
+  Disc3,
+  Mail,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  ArrowLeft,
+  Sparkles,
+  ShieldCheck,
+  AlertCircle,
+  CheckCircle2,
+  KeyRound,
+  RefreshCw,
+} from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
 
-interface AuthScreenProps {
-  onOpenPrivacyPolicy?: () => void;
+export interface InitialResetParams {
+  email: string;
+  code: string;
 }
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) => {
-  const { login, register, continueAsGuest } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+interface AuthScreenProps {
+  onOpenPrivacyPolicy?: () => void;
+  initialResetParams?: InitialResetParams | null;
+  onClearResetParams?: () => void;
+}
+
+type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  onOpenPrivacyPolicy,
+  initialResetParams,
+  onClearResetParams,
+}) => {
+  const { login, register, requestPasswordReset, resetPassword, continueAsGuest } = useAuth();
+  const [mode, setMode] = useState<AuthMode>(() => (initialResetParams ? 'reset' : 'login'));
 
   // Login fields
   const [identifier, setIdentifier] = useState('');
@@ -23,10 +51,37 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
   const [avatar, setAvatar] = useState('🎵');
   const [confirmPassword, setConfirmPassword] = useState('');
 
+  // Password Reset fields
+  const [resetIdentifier, setResetIdentifier] = useState(() => initialResetParams?.email || '');
+  const [resetCode, setResetCode] = useState(() =>
+    (initialResetParams?.code || '').replace(/\D/g, '').slice(0, 6)
+  );
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [resendCooldownSec, setResendCooldownSec] = useState(0);
+  const [isResending, setIsResending] = useState(false);
+
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(() =>
+    initialResetParams
+      ? 'Ingresa tu nueva contraseña para completar el restablecimiento.'
+      : null
+  );
   const [cooldownSec, setCooldownSec] = useState(0);
+
+  // Sync if deep-link reset params arrive while mounted
+  useEffect(() => {
+    if (!initialResetParams) return;
+    setResetIdentifier(initialResetParams.email || '');
+    setResetCode((initialResetParams.code || '').replace(/\D/g, '').slice(0, 6));
+    setNewPassword('');
+    setConfirmNewPassword('');
+    setError(null);
+    setInfoMessage('Ingresa tu nueva contraseña para completar el restablecimiento.');
+    setMode('reset');
+  }, [initialResetParams]);
 
   useEffect(() => {
     if (cooldownSec <= 0) return;
@@ -36,9 +91,58 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
     return () => clearInterval(t);
   }, [cooldownSec]);
 
-  const switchMode = (next: 'login' | 'register') => {
+  useEffect(() => {
+    if (resendCooldownSec <= 0) return;
+    const t = setInterval(() => {
+      setResendCooldownSec((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [resendCooldownSec]);
+
+  const switchMode = (next: AuthMode, preserveInfo = false) => {
     setMode(next);
     setError(null);
+    if (!preserveInfo) {
+      setInfoMessage(null);
+    }
+    if ((next === 'login' || next === 'register') && onClearResetParams) {
+      onClearResetParams();
+    }
+  };
+
+  const openForgotFlow = () => {
+    if (identifier.trim() && !resetIdentifier.trim()) {
+      setResetIdentifier(identifier.trim());
+    }
+    setResetCode('');
+    setNewPassword('');
+    setConfirmNewPassword('');
+    switchMode('forgot');
+  };
+
+  const handleResendCode = async () => {
+    if (isResending || resendCooldownSec > 0) return;
+    const cleanId = resetIdentifier.trim();
+    if (cleanId.length < 3) {
+      setError('Ingresa tu usuario o correo electrónico primero.');
+      return;
+    }
+    setError(null);
+    setIsResending(true);
+    const res = await requestPasswordReset(cleanId);
+    setIsResending(false);
+    if (!res.success) {
+      setError(res.error || 'No se pudo reenviar el código.');
+      if (res.retryAfterSeconds && res.retryAfterSeconds > 0) {
+        setResendCooldownSec(res.retryAfterSeconds);
+      }
+      return;
+    }
+    setInfoMessage(
+      res.message ||
+        'Si existe una cuenta asociada a ese usuario o correo, enviamos un nuevo código de 6 dígitos.'
+    );
+    setResendCooldownSec(res.cooldownSeconds || 60);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -61,7 +165,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
           setCooldownSec(res.retryAfterSeconds);
         }
       }
-    } else {
+      return;
+    }
+
+    if (mode === 'register') {
       const cleanUser = username.trim();
       const cleanEmail = email.trim().toLowerCase();
       const cleanDisplay = (displayName.trim() || cleanUser).slice(0, 24);
@@ -98,8 +205,85 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
           setCooldownSec(res.retryAfterSeconds);
         }
       }
+      return;
+    }
+
+    if (mode === 'forgot') {
+      const cleanId = resetIdentifier.trim();
+      if (cleanId.length < 3) {
+        setError('Ingresa tu nombre de usuario o correo electrónico.');
+        return;
+      }
+      setIsSubmitting(true);
+      const res = await requestPasswordReset(cleanId);
+      setIsSubmitting(false);
+      if (!res.success) {
+        setError(res.error || 'No se pudo enviar el código de recuperación.');
+        if (res.retryAfterSeconds && res.retryAfterSeconds > 0) {
+          setCooldownSec(res.retryAfterSeconds);
+        }
+        return;
+      }
+      setInfoMessage(
+        res.message ||
+          'Si existe una cuenta asociada a ese usuario o correo, enviamos un código de 6 dígitos a su correo electrónico.'
+      );
+      setResendCooldownSec(res.cooldownSeconds || 60);
+      setMode('reset');
+      return;
+    }
+
+    if (mode === 'reset') {
+      const cleanId = resetIdentifier.trim();
+      const cleanCode = resetCode.replace(/\D/g, '');
+
+      if (cleanId.length < 3) {
+        setError('Ingresa tu nombre de usuario o correo electrónico.');
+        return;
+      }
+      if (!/^\d{6}$/.test(cleanCode)) {
+        setError('Ingresa el código de 6 dígitos que enviamos a tu correo.');
+        return;
+      }
+      if (newPassword.length < 6 || newPassword.length > 72) {
+        setError('La nueva contraseña debe tener entre 6 y 72 caracteres.');
+        return;
+      }
+      if (newPassword !== confirmNewPassword) {
+        setError('Las contraseñas nuevas no coinciden.');
+        return;
+      }
+
+      setIsSubmitting(true);
+      const res = await resetPassword({
+        identifier: cleanId,
+        code: cleanCode,
+        newPassword,
+      });
+      setIsSubmitting(false);
+
+      if (!res.success) {
+        setError(res.error || 'No se pudo restablecer la contraseña.');
+        if (res.retryAfterSeconds && res.retryAfterSeconds > 0) {
+          setCooldownSec(res.retryAfterSeconds);
+        }
+        return;
+      }
+
+      // Success: return cleanly to login with identifier prefilled
+      setIdentifier(cleanId);
+      setPassword('');
+      setResetCode('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setInfoMessage(
+        res.message || 'Contraseña restablecida con éxito. Inicia sesión con tu nueva contraseña.'
+      );
+      switchMode('login', true);
     }
   };
+
+  const isRecoveryMode = mode === 'forgot' || mode === 'reset';
 
   return (
     <MobileContainer variant="narrow" className="px-5 py-7 justify-between">
@@ -135,34 +319,71 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
         animate={{ y: 0, opacity: 1 }}
         className="relative z-10 w-full bg-slate-900/90 border border-slate-800 rounded-3xl p-5 shadow-2xl backdrop-blur-xl"
       >
-        {/* Segmented Mode Switcher */}
-        <div className="grid grid-cols-2 bg-slate-950/80 p-1 rounded-2xl border border-slate-800 mb-5">
-          <button
-            type="button"
-            onClick={() => switchMode('login')}
-            className={`py-2 rounded-xl text-xs font-bold transition-all ${
-              mode === 'login'
-                ? 'bg-gradient-to-r from-pink-600 to-purple-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Iniciar Sesión
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode('register')}
-            className={`py-2 rounded-xl text-xs font-bold transition-all ${
-              mode === 'register'
-                ? 'bg-gradient-to-r from-pink-600 to-purple-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Crear Cuenta
-          </button>
-        </div>
+        {!isRecoveryMode ? (
+          /* Segmented Mode Switcher */
+          <div className="grid grid-cols-2 bg-slate-950/80 p-1 rounded-2xl border border-slate-800 mb-5">
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                mode === 'login'
+                  ? 'bg-gradient-to-r from-pink-600 to-purple-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Iniciar Sesión
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode('register')}
+              className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                mode === 'register'
+                  ? 'bg-gradient-to-r from-pink-600 to-purple-600 text-white shadow-md'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              Crear Cuenta
+            </button>
+          </div>
+        ) : (
+          /* Password Recovery Header */
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={() => switchMode(mode === 'reset' ? 'forgot' : 'login')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-white transition-colors mb-3"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              {mode === 'reset' ? 'Cambiar usuario o correo' : 'Volver a Iniciar Sesión'}
+            </button>
+
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-pink-500/20 to-purple-500/25 border border-pink-500/35 flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5 text-pink-400" />
+              </div>
+              <div>
+                <h2 className="text-base font-black text-white leading-tight">
+                  {mode === 'forgot' ? 'Recuperar Contraseña' : 'Crear Nueva Contraseña'}
+                </h2>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  {mode === 'forgot'
+                    ? 'Te enviaremos un código de 6 dígitos a tu correo.'
+                    : 'Ingresa el código recibido y elige tu nueva contraseña.'}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-3.5" noValidate>
-          {mode === 'login' ? (
+          {infoMessage && (
+            <div className="bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 rounded-xl px-3 py-2.5 text-xs flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <span>{infoMessage}</span>
+            </div>
+          )}
+
+          {mode === 'login' && (
             <>
               <div>
                 <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
@@ -183,9 +404,18 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
               </div>
 
               <div>
-                <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
-                  Contraseña
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                    Contraseña
+                  </label>
+                  <button
+                    type="button"
+                    onClick={openForgotFlow}
+                    className="text-[11px] font-semibold text-pink-400 hover:text-pink-300 transition-colors"
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
+                </div>
                 <div className="relative">
                   <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -208,7 +438,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
                 </div>
               </div>
             </>
-          ) : (
+          )}
+
+          {mode === 'register' && (
             <>
               {/* Avatar Picker */}
               <div>
@@ -324,6 +556,133 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
             </>
           )}
 
+          {mode === 'forgot' && (
+            <>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
+                  Usuario o Correo Registrado
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={resetIdentifier}
+                    onChange={(e) => setResetIdentifier(e.target.value)}
+                    maxLength={120}
+                    autoComplete="username"
+                    placeholder="tu@correo.com o tu usuario"
+                    className="w-full bg-slate-950/90 border border-slate-700/80 focus:border-pink-500 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition-colors"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => switchMode('reset')}
+                className="text-[11px] text-cyan-400 hover:text-cyan-300 font-semibold text-left transition-colors"
+              >
+                ¿Ya recibiste un código de 6 dígitos? Ingrésalo aquí →
+              </button>
+            </>
+          )}
+
+          {mode === 'reset' && (
+            <>
+              <div>
+                <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                  Usuario o Correo
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={resetIdentifier}
+                    onChange={(e) => setResetIdentifier(e.target.value)}
+                    maxLength={120}
+                    autoComplete="username"
+                    placeholder="tu@correo.com o tu usuario"
+                    className="w-full bg-slate-950/90 border border-slate-700/80 focus:border-pink-500 rounded-xl pl-10 pr-3.5 py-2 text-sm text-white placeholder-slate-500 outline-none transition-colors"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider">
+                    Código de 6 Dígitos
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleResendCode}
+                    disabled={isResending || resendCooldownSec > 0}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isResending ? 'animate-spin' : ''}`} />
+                    {resendCooldownSec > 0
+                      ? `Reenviar en ${resendCooldownSec}s`
+                      : isResending
+                        ? 'Enviando...'
+                        : 'Reenviar código'}
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  maxLength={6}
+                  placeholder="000000"
+                  className="w-full bg-slate-950/90 border border-slate-700/80 focus:border-pink-500 rounded-xl px-4 py-2.5 text-center text-xl font-mono font-black tracking-[0.45em] text-white placeholder-slate-600 outline-none transition-colors"
+                />
+                <p className="text-[10px] text-slate-500 mt-1 text-center">
+                  Revisa tu bandeja de entrada o carpeta de spam (expira en 15 min).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                    Nueva Contraseña
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      maxLength={72}
+                      autoComplete="new-password"
+                      placeholder="Mín. 6"
+                      className="w-full bg-slate-950/90 border border-slate-700/80 focus:border-pink-500 rounded-xl px-3 pr-8 py-2 text-sm text-white placeholder-slate-500 outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    >
+                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block mb-1">
+                    Confirmar
+                  </label>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    maxLength={72}
+                    autoComplete="new-password"
+                    placeholder="Repetir"
+                    className="w-full bg-slate-950/90 border border-slate-700/80 focus:border-pink-500 rounded-xl px-3 py-2 text-sm text-white placeholder-slate-500 outline-none"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
           {error && (
             <div className="bg-rose-500/15 border border-rose-500/40 text-rose-200 rounded-xl px-3 py-2.5 text-xs flex items-start gap-2">
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
@@ -337,7 +696,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
             className="w-full mt-1 bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-600 hover:from-pink-500 hover:to-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-xl glow-pink transition-all active:scale-[0.98]"
           >
             {isSubmitting ? (
-              <span>Conectando...</span>
+              <span>{mode === 'forgot' ? 'Enviando código...' : 'Procesando...'}</span>
             ) : cooldownSec > 0 ? (
               <span>Espera {cooldownSec}s para reintentar</span>
             ) : mode === 'login' ? (
@@ -345,10 +704,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
                 <span>Entrar a EraSpin</span>
                 <ArrowRight className="w-4 h-4" />
               </>
-            ) : (
+            ) : mode === 'register' ? (
               <>
                 <Sparkles className="w-4 h-4" />
                 <span>Crear Cuenta Gratis</span>
+              </>
+            ) : mode === 'forgot' ? (
+              <>
+                <Mail className="w-4 h-4" />
+                <span>Enviar Código de Verificación</span>
+              </>
+            ) : (
+              <>
+                <KeyRound className="w-4 h-4" />
+                <span>Restablecer Contraseña</span>
               </>
             )}
           </button>
@@ -356,19 +725,33 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onOpenPrivacyPolicy }) =
 
         <div className="mt-4 pt-3.5 border-t border-slate-800/80 flex items-center justify-center gap-1.5 text-[10px] text-slate-500">
           <ShieldCheck className="w-3.5 h-3.5 text-emerald-500/80" />
-          <span>Sesión cifrada con token firmado y revocable</span>
+          <span>
+            {isRecoveryMode
+              ? 'Al restablecer se cerrarán tus sesiones activas por seguridad'
+              : 'Sesión cifrada con token firmado y revocable'}
+          </span>
         </div>
       </motion.div>
 
       {/* Guest Option & Privacy Link */}
       <div className="relative z-10 w-full pt-4 pb-2 flex flex-col items-center gap-2.5">
-        <button
-          type="button"
-          onClick={continueAsGuest}
-          className="w-full py-2.5 px-4 rounded-2xl bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold transition-colors"
-        >
-          Continuar como Invitado (sin lista de amigos)
-        </button>
+        {isRecoveryMode ? (
+          <button
+            type="button"
+            onClick={() => switchMode('login')}
+            className="w-full py-2.5 px-4 rounded-2xl bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold transition-colors"
+          >
+            Recordé mi contraseña — Volver a Iniciar Sesión
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={continueAsGuest}
+            className="w-full py-2.5 px-4 rounded-2xl bg-slate-900/70 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold transition-colors"
+          >
+            Continuar como Invitado (sin lista de amigos)
+          </button>
+        )}
 
         {onOpenPrivacyPolicy && (
           <button

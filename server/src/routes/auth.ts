@@ -2,11 +2,14 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../config/db.js';
 import {
   AuthenticatedRequest,
+  checkAndRecordActionLimit,
   checkLoginRateLimit,
   clearLoginFailures,
   createUserSession,
+  generateResetCode,
   generateTagCode,
   hashPassword,
+  hashResetCode,
   isValidEmail,
   isValidUsername,
   mapUserRow,
@@ -14,7 +17,9 @@ import {
   requireAuth,
   sanitizeString,
   verifyPasswordTimingSafe,
+  verifyResetCodeTimingSafe,
 } from '../services/authService.js';
+import { isEmailProviderConfigured, sendPasswordResetEmail } from '../services/emailService.js';
 
 export const authRouter = Router();
 
@@ -267,6 +272,228 @@ authRouter.post('/change-password', requireAuth, async (req: AuthenticatedReques
   } catch (err: any) {
     console.error('[auth/change-password error]:', err.message);
     return res.status(500).json({ success: false, error: 'No se pudo cambiar la contraseña.' });
+  }
+});
+
+const RESET_CODE_EXPIRES_MINUTES = 15;
+const RESET_CODE_MAX_ATTEMPTS = 5;
+const RESET_RESEND_COOLDOWN_SECONDS = 60;
+const GENERIC_FORGOT_MESSAGE =
+  'Si existe una cuenta asociada a ese usuario o correo, enviamos un código de 6 dígitos a su correo electrónico.';
+
+// POST /api/auth/forgot-password
+authRouter.post('/forgot-password', async (req: Request, res: Response) => {
+  try {
+    if (process.env.NODE_ENV === 'production' && !isEmailProviderConfigured()) {
+      return res.status(503).json({
+        success: false,
+        error: 'El servicio de correo aún no está configurado en el servidor. Intenta más tarde.',
+      });
+    }
+
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const identifier = sanitizeString(req.body?.identifier, 120).toLowerCase();
+
+    if (identifier.length < 3) {
+      return res.status(400).json({
+        success: false,
+        error: 'Ingresa tu nombre de usuario o correo electrónico.',
+      });
+    }
+
+    // Rate limit per IP (max 6 reset emails / 10 min)
+    const ipLimit = checkAndRecordActionLimit(`forgot-ip:${ip}`, 6, 10 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Demasiadas solicitudes. Espera ${ipLimit.retryAfterSeconds} segundos antes de volver a intentar.`,
+        retryAfterSeconds: ipLimit.retryAfterSeconds,
+      });
+    }
+
+    // Uniform per-identifier cooldown (applied before DB lookup to prevent account enumeration)
+    const idLimit = checkAndRecordActionLimit(
+      `forgot-id:${identifier}`,
+      5,
+      30 * 60 * 1000,
+      RESET_RESEND_COOLDOWN_SECONDS * 1000
+    );
+    if (!idLimit.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Ya enviamos un código recientemente. Espera ${idLimit.retryAfterSeconds} segundos para solicitar otro.`,
+        retryAfterSeconds: idLimit.retryAfterSeconds,
+      });
+    }
+
+    const [rows]: any = await pool.query(
+      'SELECT id, email, display_name FROM users WHERE LOWER(username) = ? OR LOWER(email) = ? LIMIT 1',
+      [identifier, identifier]
+    );
+    const userRow = rows[0];
+
+    if (!userRow) {
+      // Constant-work dummy hash so response timing is closer to existing-user path
+      hashResetCode(0, generateResetCode());
+      return res.json({
+        success: true,
+        message: GENERIC_FORGOT_MESSAGE,
+        cooldownSeconds: RESET_RESEND_COOLDOWN_SECONDS,
+      });
+    }
+
+    // Invalidate any previous unused codes for this user
+    await pool.query('UPDATE password_reset_tokens SET used = 1 WHERE user_id = ? AND used = 0', [userRow.id]);
+
+    const code = generateResetCode();
+    const codeHash = hashResetCode(userRow.id, code);
+
+    const [insertRes]: any = await pool.query(
+      `INSERT INTO password_reset_tokens (user_id, code_hash, expires_at, attempts, used)
+       VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? MINUTE), 0, 0)`,
+      [userRow.id, codeHash, RESET_CODE_EXPIRES_MINUTES]
+    );
+
+    const emailResult = await sendPasswordResetEmail({
+      to: userRow.email,
+      displayName: userRow.display_name || 'jugador',
+      code,
+      expiresMinutes: RESET_CODE_EXPIRES_MINUTES,
+    });
+
+    if (!emailResult.sent) {
+      await pool.query('UPDATE password_reset_tokens SET used = 1 WHERE id = ?', [insertRes.insertId]);
+      return res.status(502).json({
+        success: false,
+        error: 'No se pudo enviar el correo de recuperación en este momento. Intenta de nuevo más tarde.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: GENERIC_FORGOT_MESSAGE,
+      cooldownSeconds: RESET_RESEND_COOLDOWN_SECONDS,
+    });
+  } catch (err: any) {
+    console.error('[auth/forgot-password error]:', err.message);
+    return res.status(500).json({
+      success: false,
+      error: 'No se pudo procesar la solicitud. Intenta de nuevo.',
+    });
+  }
+});
+
+// POST /api/auth/reset-password
+authRouter.post('/reset-password', async (req: Request, res: Response) => {
+  try {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const identifier = sanitizeString(req.body?.identifier, 120).toLowerCase();
+    const code = sanitizeString(req.body?.code, 20).replace(/[\s-]/g, '');
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    const rateKey = `reset:${ip}:${identifier || 'anon'}`;
+
+    const rateCheck = checkLoginRateLimit(rateKey);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Demasiados intentos fallidos. Espera ${rateCheck.retryAfterSeconds} segundos.`,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+      });
+    }
+
+    if (identifier.length < 3) {
+      return res.status(400).json({
+        success: false,
+        error: 'Ingresa tu usuario o correo electrónico.',
+      });
+    }
+
+    if (!/^\d{6}$/.test(code)) {
+      recordLoginFailure(rateKey);
+      return res.status(400).json({
+        success: false,
+        error: 'El código de verificación debe tener exactamente 6 dígitos.',
+      });
+    }
+
+    if (newPassword.length < 6 || newPassword.length > 72) {
+      return res.status(400).json({
+        success: false,
+        error: 'La nueva contraseña debe tener entre 6 y 72 caracteres.',
+      });
+    }
+
+    const [users]: any = await pool.query(
+      'SELECT id FROM users WHERE LOWER(username) = ? OR LOWER(email) = ? LIMIT 1',
+      [identifier, identifier]
+    );
+    const userRow = users[0];
+
+    let tokenRow: any = null;
+    if (userRow) {
+      const [tokens]: any = await pool.query(
+        `SELECT id, code_hash, attempts
+         FROM password_reset_tokens
+         WHERE user_id = ? AND used = 0 AND expires_at > NOW()
+         ORDER BY id DESC
+         LIMIT 1`,
+        [userRow.id]
+      );
+      tokenRow = tokens[0] || null;
+    }
+
+    const isCodeValid = verifyResetCodeTimingSafe(userRow?.id || 0, code, tokenRow?.code_hash);
+
+    if (!userRow || !tokenRow || !isCodeValid) {
+      if (tokenRow) {
+        const nextAttempts = Number(tokenRow.attempts || 0) + 1;
+        const invalidate = nextAttempts >= RESET_CODE_MAX_ATTEMPTS ? 1 : 0;
+        await pool.query('UPDATE password_reset_tokens SET attempts = ?, used = ? WHERE id = ?', [
+          nextAttempts,
+          invalidate,
+          tokenRow.id,
+        ]);
+      }
+
+      const failure = recordLoginFailure(rateKey);
+      if (failure.locked) {
+        return res.status(429).json({
+          success: false,
+          error: `Demasiados intentos fallidos. Espera ${failure.retryAfterSeconds} segundos.`,
+          retryAfterSeconds: failure.retryAfterSeconds,
+        });
+      }
+
+      return res.status(400).json({
+        success: false,
+        error: 'El código es incorrecto o ha expirado. Verifica el correo o solicita uno nuevo.',
+      });
+    }
+
+    const { hash, salt } = hashPassword(newPassword);
+    await pool.query('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?', [
+      hash,
+      salt,
+      userRow.id,
+    ]);
+
+    // Invalidate all reset tokens and revoke all existing sessions for security
+    await pool.query('UPDATE password_reset_tokens SET used = 1 WHERE user_id = ? AND used = 0', [userRow.id]);
+    await pool.query('UPDATE user_sessions SET revoked = 1 WHERE user_id = ?', [userRow.id]);
+
+    clearLoginFailures(rateKey);
+    clearLoginFailures(`login:${ip}:${identifier}`);
+
+    return res.json({
+      success: true,
+      message: 'Contraseña restablecida con éxito. Ya puedes iniciar sesión con tu nueva contraseña.',
+    });
+  } catch (err: any) {
+    console.error('[auth/reset-password error]:', err.message);
+    return res.status(500).json({
+      success: false,
+      error: 'No se pudo restablecer la contraseña. Intenta de nuevo.',
+    });
   }
 });
 
