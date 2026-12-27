@@ -16,9 +16,17 @@ import {
   X,
   KeyRound,
   FileText,
+  UserPlus,
+  Volume2,
+  VolumeX,
+  Shield,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
+import { AchievementsShowcase } from '../components/AchievementsShowcase';
+import { FavoriteSongsCard } from '../components/FavoriteSongsCard';
+import { AdminDashboardModal } from '../components/AdminDashboardModal';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
+import { isSfxMuted, toggleSfxMuted } from '../lib/soundFx';
 
 interface ProfileScreenProps {
   onOpenPrivacyPolicy?: () => void;
@@ -30,6 +38,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [avatar, setAvatar] = useState(user?.avatar || '🎵');
   const [saving, setSaving] = useState(false);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [savingTitle, setSavingTitle] = useState(false);
+  const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isSfxMuted());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -43,6 +54,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
 
   // Delete Account modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showAdminModal, setShowAdminModal] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -133,6 +145,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   };
 
   const requiresPasswordForAccount = user.hasPassword !== false;
+  const acceptFriendRequests = user.acceptFriendRequests !== false;
+
+  const handleToggleAcceptFriendRequests = async () => {
+    if (savingPrivacy) return;
+    setSavingPrivacy(true);
+    await updateProfile({ acceptFriendRequests: !acceptFriendRequests });
+    setSavingPrivacy(false);
+  };
+
+  const handleEquipTitle = async (title: string | null) => {
+    if (savingTitle) return;
+    setSavingTitle(true);
+    await updateProfile({ equippedTitle: title });
+    setSavingTitle(false);
+  };
 
   const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,8 +193,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
             {user.avatar}
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-black text-white truncate">{user.displayName}</h1>
+              {user.equippedTitle && (
+                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500/25 to-purple-500/25 border border-pink-400/50 text-pink-200">
+                  {user.equippedTitle}
+                </span>
+              )}
             </div>
             <button
               onClick={handleCopyTag}
@@ -244,6 +276,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
         </div>
       </div>
 
+      {/* Achievements / Equippable Titles Showcase */}
+      <AchievementsShowcase
+        user={user}
+        onEquipTitle={handleEquipTitle}
+        savingTitle={savingTitle}
+      />
+
+      {/* Saved Favorite Songs ("Mis Rolones Guardados") */}
+      <FavoriteSongsCard />
+
       {/* Edit Profile Card */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 flex flex-col gap-3">
         <h2 className="text-xs font-black uppercase tracking-wider text-slate-300">
@@ -298,6 +340,95 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
         <h2 className="text-xs font-black uppercase tracking-wider text-slate-400">
           Cuenta, Seguridad y Privacidad
         </h2>
+
+        {/* Private Admin Dashboard Button (Strictly visible ONLY to admin account) */}
+        {user.isAdmin && (
+          <button
+            type="button"
+            onClick={() => setShowAdminModal(true)}
+            className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600/30 to-indigo-600/30 hover:from-purple-600/45 hover:to-indigo-600/45 border border-purple-400/50 text-purple-100 font-black text-xs flex items-center justify-center gap-2 shadow-md transition active:scale-[0.98]"
+          >
+            <Shield className="w-4 h-4 text-purple-300" />
+            Panel Admin (Usuarios, Alpha y Reportes)
+          </button>
+        )}
+
+        {/* Accept Friend Requests Privacy Toggle */}
+        <div className="w-full py-3 px-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+              acceptFriendRequests ? 'bg-cyan-500/15 text-cyan-400' : 'bg-slate-800 text-slate-400'
+            }`}>
+              <UserPlus className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-100">
+                Aceptar solicitudes de amistad
+              </div>
+              <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                {acceptFriendRequests
+                  ? 'Otros jugadores pueden buscarte y enviarte solicitudes.'
+                  : 'Oculto en búsquedas; nadie puede enviarte nuevas solicitudes.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={acceptFriendRequests}
+            aria-label="Aceptar solicitudes de amistad"
+            disabled={savingPrivacy}
+            onClick={handleToggleAcceptFriendRequests}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${
+              acceptFriendRequests ? 'bg-gradient-to-r from-pink-500 to-cyan-500' : 'bg-slate-700'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                acceptFriendRequests ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Sound FX & Haptics Toggle */}
+        <div className="w-full py-3 px-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+              !sfxMuted ? 'bg-pink-500/15 text-pink-400' : 'bg-slate-800 text-slate-400'
+            }`}>
+              {!sfxMuted ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-100">
+                Efectos de sonido y vibración
+              </div>
+              <p className="text-[11px] text-slate-400 leading-snug mt-0.5">
+                {!sfxMuted
+                  ? 'Sonidos al acertar, fallar, ganar y vibración táctil.'
+                  : 'Efectos silenciados (la música del juego sigue sonando).'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!sfxMuted}
+            aria-label="Efectos de sonido y vibración"
+            onClick={() => setSfxMutedState(toggleSfxMuted())}
+            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors ${
+              !sfxMuted ? 'bg-gradient-to-r from-pink-500 to-purple-500' : 'bg-slate-700'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                !sfxMuted ? 'translate-x-6' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
 
         {/* Change Password Toggle & Form (only shown when user has a local password) */}
         {requiresPasswordForAccount ? (
@@ -501,6 +632,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
             </form>
           </div>
         </div>
+      )}
+      {/* Admin Private Dashboard Modal */}
+      {user.isAdmin && (
+        <AdminDashboardModal
+          isOpen={showAdminModal}
+          onClose={() => setShowAdminModal(false)}
+        />
       )}
     </MobileContainer>
   );

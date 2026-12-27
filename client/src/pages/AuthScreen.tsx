@@ -15,8 +15,11 @@ import {
   CheckCircle2,
   KeyRound,
   RefreshCw,
+  Smartphone,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
+import { AlphaTesterModal } from '../components/AlphaTesterModal';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
 
 export interface InitialResetParams {
@@ -40,6 +43,8 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const { login, loginWithGoogle, register, requestPasswordReset, resetPassword, continueAsGuest } = useAuth();
   const [mode, setMode] = useState<AuthMode>(() => (initialResetParams ? 'reset' : 'login'));
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
+  const [showAlphaModal, setShowAlphaModal] = useState(false);
+  const isWebBrowser = !Capacitor.isNativePlatform();
 
   // Login fields
   const [identifier, setIdentifier] = useState('');
@@ -806,6 +811,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </button>
         )}
 
+        {isWebBrowser && !isRecoveryMode && (
+          <button
+            type="button"
+            onClick={() => setShowAlphaModal(true)}
+            className="w-full py-2.5 px-4 rounded-2xl bg-emerald-950/50 hover:bg-emerald-900/50 border border-emerald-500/40 text-emerald-200 hover:text-emerald-100 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+          >
+            <Smartphone className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Únete a la Alpha en Android (Google Play)</span>
+          </button>
+        )}
+
         {onOpenPrivacyPolicy && (
           <button
             type="button"
@@ -816,6 +832,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </button>
         )}
       </div>
+
+      {isWebBrowser && (
+        <AlphaTesterModal
+          isOpen={showAlphaModal}
+          onClose={() => setShowAlphaModal(false)}
+        />
+      )}
     </MobileContainer>
   );
 };

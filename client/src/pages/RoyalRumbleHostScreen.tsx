@@ -22,14 +22,16 @@ import {
   Bomb,
   Swords,
   ShieldAlert,
-  Headphones
+  Headphones,
+  HelpCircle,
+  Share2,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
 import { TimelineTrack } from '../components/TimelineTrack';
 import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
-import { RoomState, RumbleVariant, RoomAudioMode, Genre, Song } from '../types';
+import { RoomState, RumbleVariant, RoomAudioMode, PartyChallengeMode, Genre, Song } from '../types';
 import { Socket } from 'socket.io-client';
 import { getApiUrl, getPublicAppUrl } from '../config/api';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
@@ -38,7 +40,19 @@ import { StealCardModal } from '../components/StealCardModal';
 import { useFullscreenLandscape } from '../hooks/useFullscreenLandscape';
 import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/LandscapeFullscreenBar';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
+import { ReportSongButton } from '../components/ReportSongButton';
+import { FavoriteSongButton } from '../components/FavoriteSongButton';
+import { ModeInstructionsCard, ModeInstructionsModal } from '../components/ModeInstructionsModal';
+import { PartyChallengeSelector, PartyChallengeBanner } from '../lib/partyChallenges';
+import {
+  LiveReactionsOverlay,
+  LiveReactionBar,
+  LiveReactionEvent,
+} from '../components/LiveReactionsOverlay';
 import { useAuth } from '../context/AuthContext';
+import { DECADE_PRESETS, getDecadePreset } from '../lib/decadeFilters';
+import { playBonus, playVictory, playTap } from '../lib/soundFx';
+import { shareMatchResult } from '../lib/share';
 
 interface RoyalRumbleHostScreenProps {
   socket: Socket | null;
@@ -56,9 +70,15 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   const [isCreating, setIsCreating] = useState(true);
   const [variant, setVariant] = useState<RumbleVariant>('survival');
   const [audioMode, setAudioMode] = useState<RoomAudioMode>('host_only');
+  const [partyChallengeMode, setPartyChallengeMode] = useState<PartyChallengeMode>('off');
   const [genres, setGenres] = useState<Genre[]>([]);
   const [selectedGenreId, setSelectedGenreId] = useState<number | null>(null);
+  const [selectedGenreIds, setSelectedGenreIds] = useState<number[]>([]);
+  const [selectedDecadeId, setSelectedDecadeId] = useState<string>('all');
+  const [showInstructionsModal, setShowInstructionsModal] = useState(false);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [reactions, setReactions] = useState<LiveReactionEvent[]>([]);
 
   // Room state
   const [room, setRoom] = useState<RoomState | null>(null);
@@ -168,11 +188,20 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         instrument: payload.instrument,
         matchedAnswer: payload.matchedAnswer,
       });
+      playBonus();
       fireConfetti('small', { y: 0.2 });
 
       setTimeout(() => {
         setAwardNotification((curr) => (curr?.id === notifId ? null : curr));
       }, 5000);
+    });
+
+    socket.on('reaction_received', (evt: LiveReactionEvent) => {
+      if (!evt?.id) return;
+      setReactions((prev) => [...prev.slice(-11), evt]);
+      window.setTimeout(() => {
+        setReactions((prev) => prev.filter((r) => r.id !== evt.id));
+      }, 2500);
     });
 
     socket.on('round_evaluated', (payload: any) => {
@@ -182,6 +211,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       setRoom(payload.roomState);
 
       if (payload.isGameOver) {
+        playVictory();
         fireConfetti('victory');
       }
     });
@@ -209,6 +239,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       socket.off('timer_tick');
       socket.off('player_locked_in');
       socket.off('instrument_awarded');
+      socket.off('reaction_received');
       socket.off('round_evaluated');
       socket.off('room_restarted');
       resetConfetti();
@@ -219,16 +250,22 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   const handleCreateRoom = () => {
     if (!socket) return;
 
+    const decade = getDecadePreset(selectedDecadeId);
     socket.emit(
       'create_room',
       {
         rumbleVariant: variant,
         audioMode,
+        partyChallengeMode,
         initialLives: 3,
         targetCards: 10,
-        selectedGenreId,
+        selectedGenreId: selectedGenreIds.length === 1 ? selectedGenreIds[0] : selectedGenreId,
+        selectedGenreIds: selectedGenreIds.length > 0 ? selectedGenreIds : null,
+        minYear: decade.minYear,
+        maxYear: decade.maxYear,
         hostNickname: user?.displayName || 'Host',
         avatar: user?.avatar || '👑',
+        title: user?.equippedTitle || null,
       },
       (res: any) => {
         if (res.success) {
@@ -323,6 +360,9 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
               selectedVariant={variant}
               onSelectVariant={setVariant}
             />
+            <div className="mt-2.5">
+              <ModeInstructionsCard mode={variant} />
+            </div>
           </div>
 
           {/* Audio Playback Mode Selector (Host Only vs All Devices) */}
@@ -377,28 +417,95 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
             </div>
           </div>
 
-          {/* Genre Filter */}
-          <div>
-            <label className="text-xs font-bold text-slate-300 block mb-2">
-              3. Catálogo de Canciones
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {genres.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => setSelectedGenreId(g.id)}
-                  className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all ${
-                    selectedGenreId === g.id || (!selectedGenreId && g.slug === 'all')
-                      ? 'border-amber-400 bg-amber-950/40 text-amber-300'
-                      : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700'
-                  }`}
-                >
-                  <span className="text-base">{g.icon}</span>
-                  <span className="truncate">{g.name}</span>
-                </button>
-              ))}
+          {/* Genre Mix Filter + Decade Filter */}
+          <div className="flex flex-col gap-3">
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-xs font-bold text-slate-300">
+                  3. Catálogo de Canciones (Mix)
+                </label>
+                <span className="text-[10px] font-bold text-amber-300">
+                  {selectedGenreIds.length === 0
+                    ? 'Todos los Géneros'
+                    : selectedGenreIds.length === 1
+                      ? genres.find((g) => g.id === selectedGenreIds[0])?.name || '1 género'
+                      : `Mix (${selectedGenreIds.length} géneros)`}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {genres.map((g) => {
+                  const isAll = g.slug === 'all';
+                  const active = isAll
+                    ? selectedGenreIds.length === 0
+                    : selectedGenreIds.includes(g.id);
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        playTap();
+                        if (isAll) {
+                          setSelectedGenreIds([]);
+                          setSelectedGenreId(null);
+                        } else {
+                          setSelectedGenreIds((prev) =>
+                            prev.includes(g.id)
+                              ? prev.filter((id) => id !== g.id)
+                              : [...prev, g.id]
+                          );
+                        }
+                      }}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all ${
+                        active
+                          ? 'border-amber-400 bg-amber-950/40 text-amber-300'
+                          : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <span className="text-base">{g.icon}</span>
+                      <span className="truncate">{g.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-bold text-slate-300">
+                  4. Filtro por Décadas
+                </label>
+                <span className="text-[10px] font-bold text-cyan-300">
+                  {getDecadePreset(selectedDecadeId).label}
+                </span>
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                {DECADE_PRESETS.map((dec) => (
+                  <button
+                    key={dec.id}
+                    type="button"
+                    onClick={() => {
+                      playTap();
+                      setSelectedDecadeId(dec.id);
+                    }}
+                    className={`shrink-0 px-3 py-1.5 rounded-xl border text-[11px] font-semibold transition-all ${
+                      selectedDecadeId === dec.id
+                        ? 'border-cyan-400 bg-cyan-950/50 text-cyan-200'
+                        : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    {dec.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <PartyChallengeSelector
+              value={partyChallengeMode}
+              onChange={(next) => {
+                playTap();
+                setPartyChallengeMode(next);
+              }}
+            />
           </div>
         </div>
 
@@ -481,6 +588,11 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
                   >
                     <span>{p.avatar}</span>
                     <span>{p.nickname}</span>
+                    {p.title && (
+                      <span className="text-[9px] text-purple-300 bg-purple-500/20 px-1.5 py-0.2 rounded-full">
+                        {p.title}
+                      </span>
+                    )}
                   </span>
                 ))}
               </div>
@@ -489,6 +601,13 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         </div>
 
         <div className="flex flex-col gap-2 w-full">
+          <LiveReactionsOverlay reactions={reactions} />
+          <div className="flex justify-center">
+            <LiveReactionBar
+              compact
+              onSend={(emoji) => socket?.emit('send_reaction', { code: room.code, emoji })}
+            />
+          </div>
           {isAuthenticated && (
             <button
               onClick={() => setShowInviteModal(true)}
@@ -590,6 +709,9 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
   return (
     <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
+      {/* Live Floating Emoji Reactions */}
+      <LiveReactionsOverlay reactions={reactions} />
+
       {/* Live Instrument Announcement Banner */}
       <TriviaAnnouncementBanner
         notification={awardNotification}
@@ -610,8 +732,16 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           </div>
         </div>
 
-        {/* Round number, Rematch & Fullscreen Horizontal */}
+        {/* Round number, Instructions, Rematch & Fullscreen Horizontal */}
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowInstructionsModal(true)}
+            className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-cyan-300 flex items-center justify-center transition"
+            title="Instrucciones del modo"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
           <button
             onClick={handleOpenRematch}
             className="bg-purple-950/80 border border-purple-500/50 px-2.5 py-1 rounded-xl text-xs font-bold text-purple-200 flex items-center gap-1 active:scale-95"
@@ -637,6 +767,15 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         rotateHint={rotateHint}
         onEnterFullscreenLandscape={enterFullscreenLandscape}
       />
+
+      {room?.code && (
+        <div className="w-full flex justify-center">
+          <LiveReactionBar
+            compact
+            onSend={(emoji) => socket?.emit('send_reaction', { code: room.code, emoji })}
+          />
+        </div>
+      )}
 
       {/* Synchronized Countdown & Audio Progress Bar */}
       <div className="w-full px-1 my-1">
@@ -726,7 +865,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           <motion.div
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="flex flex-col items-center"
+            className="flex flex-col items-center gap-2"
           >
             <VinylCard
               size="normal"
@@ -736,6 +875,32 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
               coverUrl={revealedSong.cover_url}
               isRevealed={true}
             />
+            <div className="flex items-center justify-center gap-2 flex-wrap">
+              <FavoriteSongButton
+                songId={revealedSong.id}
+                songTitle={revealedSong.title}
+                songArtist={revealedSong.artist}
+                songYear={revealedSong.year}
+                coverUrl={revealedSong.cover_url}
+                compact
+              />
+              <ReportSongButton
+                songId={revealedSong.id}
+                songTitle={revealedSong.title}
+                songArtist={revealedSong.artist}
+                songYear={revealedSong.year}
+                compact
+              />
+            </div>
+            {room?.partyChallengeMode && room.partyChallengeMode !== 'off' && roundResults.some((r) => !r.correct) && (
+              <div className="w-full max-w-[360px]">
+                <PartyChallengeBanner
+                  mode={room.partyChallengeMode}
+                  seed={revealedSong.id + (room.currentRound || 1)}
+                  playerName="Quienes fallaron"
+                />
+              </div>
+            )}
           </motion.div>
         ) : (
           <div className="flex flex-col items-center text-center">
@@ -939,6 +1104,29 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
               🏆 ¡Partida Finalizada! {room.winner ? `Ganador: ${room.winner.avatar} ${room.winner.nickname}` : 'Empate'}
             </div>
             <button
+              onClick={async () => {
+                const winnerText = room.winner
+                  ? `🏆 ¡${room.winner.avatar} ${room.winner.nickname} ganó nuestra partida Live Party en EraSpin!`
+                  : '🎵 ¡Partidaza Live Party en EraSpin!';
+                const outcome = await shareMatchResult({
+                  title: '¡Resultado Live Party - EraSpin!',
+                  text: `${winnerText}\nModo: ${getRumbleModeMeta(room.rumbleVariant).name} • ${playersList.length} jugadores\n¡Juega gratis con tus amigos!`,
+                  url: 'https://eraspin.app',
+                });
+                if (outcome === 'copied') {
+                  setShareMsg('¡Resultado copiado para WhatsApp!');
+                  setTimeout(() => setShareMsg(null), 2500);
+                } else if (outcome === 'shared') {
+                  setShareMsg('¡Compartido!');
+                  setTimeout(() => setShareMsg(null), 2000);
+                }
+              }}
+              className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 text-xs font-black flex items-center justify-center gap-2 shadow-lg active:scale-95"
+            >
+              {shareMsg ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
+              <span>{shareMsg || 'Compartir Resultado'}</span>
+            </button>
+            <button
               onClick={handleOpenRematch}
               className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 text-white text-xs font-black shadow-xl glow-pink flex items-center justify-center gap-2 active:scale-95"
             >
@@ -954,6 +1142,12 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           </div>
         )}
       </div>
+
+      <ModeInstructionsModal
+        mode={room?.rumbleVariant || variant}
+        isOpen={showInstructionsModal}
+        onClose={() => setShowInstructionsModal(false)}
+      />
 
       {/* Rematch / Change Game Mode Modal for Mobile Host */}
       {showRematchModal && (

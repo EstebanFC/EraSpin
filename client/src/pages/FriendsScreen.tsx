@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Socket } from 'socket.io-client';
-import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff } from 'lucide-react';
+import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff, Trophy, Flame } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { useAuth } from '../context/AuthContext';
 import { FriendProfile, SearchUserResult, PresenceStatus, UserProfile } from '../types';
@@ -11,12 +11,28 @@ interface FriendsScreenProps {
   onIncomingCountChange?: (count: number) => void;
 }
 
+function formatLastSeen(iso?: string | null): string {
+  if (!iso) return 'Desconectado';
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (Number.isNaN(diffMs) || diffMs < 0) return 'Hace un momento';
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 2) return 'Hace un momento';
+  if (mins < 60) return `Últ. vez hace ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Últ. vez hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `Últ. vez hace ${days} d`;
+  return 'Hace más de 1 mes';
+}
+
 export const FriendsScreen: React.FC<FriendsScreenProps> = ({
   socket,
   onJoinFriendRoom,
   onIncomingCountChange,
 }) => {
-  const { user, isAuthenticated, authFetch, exitGuestToAuth } = useAuth();
+  const { user, isAuthenticated, authFetch, updateProfile, exitGuestToAuth } = useAuth();
+  const [togglingRequests, setTogglingRequests] = useState(false);
+  const [rankingSort, setRankingSort] = useState<'xp' | 'wins'>('xp');
   const [friends, setFriends] = useState<FriendProfile[]>([]);
   const [incoming, setIncoming] = useState<FriendProfile[]>([]);
   const [outgoing, setOutgoing] = useState<FriendProfile[]>([]);
@@ -219,6 +235,26 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
     }
   };
 
+  const acceptFriendRequests = user?.acceptFriendRequests !== false;
+
+  const handleToggleAcceptRequests = async () => {
+    if (togglingRequests || !user) return;
+    setTogglingRequests(true);
+    const nextVal = !acceptFriendRequests;
+    const res = await updateProfile({ acceptFriendRequests: nextVal });
+    setTogglingRequests(false);
+    if (res.success) {
+      showFeedback(
+        'ok',
+        nextVal
+          ? 'Solicitudes de amistad activadas.'
+          : 'Solicitudes desactivadas. Ya nadie podrá agregarte.'
+      );
+    } else {
+      showFeedback('err', res.error || 'No se pudo actualizar la privacidad.');
+    }
+  };
+
   if (!isAuthenticated || !user) {
     return (
       <MobileContainer variant="hub" className="px-5 pt-8 pb-28 justify-center items-center text-center">
@@ -282,6 +318,37 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
           {copiedTag ? 'Copiado' : 'Copiar'}
         </span>
       </button>
+
+      {/* Quick Friend-Request Privacy Switch */}
+      <div className="w-full bg-slate-900/80 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-bold text-slate-200">
+            Aceptar solicitudes de amistad
+          </div>
+          <div className="text-[10px] text-slate-400 truncate">
+            {acceptFriendRequests
+              ? 'Visible en búsquedas para recibir solicitudes'
+              : 'Privado — nadie puede buscarte ni agregarte'}
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={acceptFriendRequests}
+          aria-label="Aceptar solicitudes de amistad"
+          disabled={togglingRequests}
+          onClick={handleToggleAcceptRequests}
+          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors disabled:opacity-50 ${
+            acceptFriendRequests ? 'bg-gradient-to-r from-pink-500 to-cyan-500' : 'bg-slate-700'
+          }`}
+        >
+          <span
+            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+              acceptFriendRequests ? 'translate-x-6' : 'translate-x-1'
+            }`}
+          />
+        </button>
+      </div>
 
       {/* Search Bar */}
       <div className="relative">
@@ -449,11 +516,16 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                   </div>
 
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-white truncate flex items-center gap-1.5">
+                    <div className="text-sm font-bold text-white truncate flex items-center gap-1.5 flex-wrap">
                       <span>{friend.displayName}</span>
                       <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded-md">
                         Nv.{friend.level}
                       </span>
+                      {friend.equippedTitle && (
+                        <span className="text-[9px] font-bold text-purple-200 bg-purple-500/20 border border-purple-400/40 px-1.5 py-0.5 rounded-full">
+                          {friend.equippedTitle}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11px] flex items-center gap-1.5 mt-0.5">
                       {isInGame ? (
@@ -463,7 +535,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                       ) : isOnline ? (
                         <span className="text-emerald-400 font-semibold">● En línea</span>
                       ) : (
-                        <span className="text-slate-500">Desconectado</span>
+                        <span className="text-slate-500">{formatLastSeen(friend.lastConnection)}</span>
                       )}
                     </div>
                   </div>
@@ -499,6 +571,96 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
           })
         )}
       </section>
+
+      {/* Friends Ranking Leaderboard */}
+      {friends.length > 0 && (
+        <section className="bg-slate-900/80 border border-amber-500/25 rounded-3xl p-4 flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <Trophy className="w-4 h-4 text-amber-400" />
+              Ranking de Amigos
+            </h2>
+            <div className="flex bg-slate-950 p-0.5 rounded-xl border border-slate-800 text-[10px] font-bold">
+              <button
+                type="button"
+                onClick={() => setRankingSort('xp')}
+                className={`px-2.5 py-1 rounded-lg transition ${
+                  rankingSort === 'xp' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                XP / Nivel
+              </button>
+              <button
+                type="button"
+                onClick={() => setRankingSort('wins')}
+                className={`px-2.5 py-1 rounded-lg transition ${
+                  rankingSort === 'wins' ? 'bg-amber-500 text-slate-950' : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Victorias
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            {[
+              { ...user, isMe: true },
+              ...friends.map((f) => ({ ...f, isMe: false })),
+            ]
+              .sort((a, b) =>
+                rankingSort === 'xp'
+                  ? b.xp - a.xp || b.gamesWon - a.gamesWon
+                  : b.gamesWon - a.gamesWon || b.xp - a.xp
+              )
+              .slice(0, 10)
+              .map((entry, idx) => {
+                const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+                return (
+                  <div
+                    key={entry.id}
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${
+                      entry.isMe
+                        ? 'bg-purple-500/15 border-purple-400/40'
+                        : 'bg-slate-950/70 border-slate-800/80'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6 text-center font-black text-sm shrink-0">{medal}</span>
+                      <span className="text-lg shrink-0">{entry.avatar}</span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-white truncate flex items-center gap-1.5">
+                          <span className="truncate">{entry.displayName}</span>
+                          {entry.isMe && (
+                            <span className="text-[9px] font-black uppercase bg-purple-500/30 text-purple-200 px-1.5 py-0.5 rounded">
+                              Tú
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-400 flex items-center gap-2">
+                          <span>Nv.{entry.level}</span>
+                          {entry.bestStreak > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-orange-300/90">
+                              <Flame className="w-2.5 h-2.5" /> {entry.bestStreak}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0 font-mono">
+                      <div className="font-black text-amber-300">
+                        {rankingSort === 'xp' ? `${entry.xp} XP` : `${entry.gamesWon} 🏆`}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {rankingSort === 'xp' ? `${entry.gamesWon} vic.` : `${entry.xp} XP`}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+          </div>
+        </section>
+      )}
 
       {/* Outgoing Requests */}
       {outgoing.length > 0 && (

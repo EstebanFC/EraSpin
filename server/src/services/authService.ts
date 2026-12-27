@@ -29,9 +29,14 @@ export interface PublicUserProfile {
   gamesWon: number;
   currentStreak: number;
   bestStreak: number;
+  soloBestScore?: number;
   lastConnection?: string | null;
   hasPassword?: boolean;
   hasGoogle?: boolean;
+  acceptFriendRequests?: boolean;
+  equippedTitle?: string | null;
+  isAlphaFounder?: boolean;
+  isAdmin?: boolean;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -147,6 +152,18 @@ export function decodeAndVerifyToken(token: string): { sub: number; jti: string;
   }
 }
 
+const ADMIN_EMAILS = new Set(
+  (process.env.ADMIN_EMAIL || 'estebanfracos@gmail.com')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+export function isAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return ADMIN_EMAILS.has(email.trim().toLowerCase());
+}
+
 export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
   const profile: PublicUserProfile = {
     id: row.id,
@@ -161,12 +178,18 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
     gamesWon: row.games_won || 0,
     currentStreak: row.current_streak || 0,
     bestStreak: row.best_streak || 0,
+    soloBestScore: row.solo_best_score || 0,
     lastConnection: row.last_connection ? new Date(row.last_connection).toISOString() : null,
+    acceptFriendRequests:
+      row.accept_friend_requests === undefined ? true : Boolean(row.accept_friend_requests),
+    equippedTitle: row.equipped_title ? String(row.equipped_title) : null,
+    isAlphaFounder: row.is_alpha_founder === undefined ? true : Boolean(row.is_alpha_founder),
   };
   if (includeEmail) {
     profile.email = row.email;
     profile.hasPassword = row.has_password === undefined ? true : Boolean(row.has_password);
     profile.hasGoogle = Boolean(row.google_sub);
+    profile.isAdmin = isAdminEmail(row.email);
   }
   return profile;
 }

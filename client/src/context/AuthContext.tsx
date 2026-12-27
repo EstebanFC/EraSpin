@@ -40,7 +40,12 @@ interface AuthContextValue {
   resetPassword: (payload: { identifier: string; code: string; newPassword: string }) => Promise<AuthActionResult>;
   continueAsGuest: () => void;
   exitGuestToAuth: () => void;
-  updateProfile: (payload: { displayName?: string; avatar?: string }) => Promise<AuthActionResult>;
+  updateProfile: (payload: {
+    displayName?: string;
+    avatar?: string;
+    acceptFriendRequests?: boolean;
+    equippedTitle?: string | null;
+  }) => Promise<AuthActionResult>;
   refreshUser: () => Promise<void>;
   authFetch: (path: string, init?: RequestInit) => Promise<Response>;
 }
@@ -436,7 +441,11 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
   }, []);
 
   const updateProfile = useCallback(
-    async (payload: { displayName?: string; avatar?: string }): Promise<AuthActionResult> => {
+    async (payload: {
+      displayName?: string;
+      avatar?: string;
+      acceptFriendRequests?: boolean;
+    }): Promise<AuthActionResult> => {
       try {
         const res = await authFetch('/api/auth/profile', {
           method: 'PATCH',

@@ -13,8 +13,14 @@ import {
   Smartphone,
   Sparkles,
   Volume2,
+  Calendar,
+  Flame,
+  Infinity as InfinityIcon,
+  Swords,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
+import { AlphaTesterModal } from '../components/AlphaTesterModal';
 import { PartyGameMode } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { APP_VERSION } from '../config/version';
@@ -23,6 +29,9 @@ interface HomeScreenProps {
   onSelectPassAndPlay: (mode?: PartyGameMode) => void;
   onSelectHostRoom: () => void;
   onSelectJoinRoom: (code?: string) => void;
+  onSelectDailyChallenge?: () => void;
+  onSelectSoloEndless?: () => void;
+  onSelectDuel?: () => void;
   onSelectTvMode?: () => void;
   onOpenProfile?: () => void;
 }
@@ -31,11 +40,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectPassAndPlay,
   onSelectHostRoom,
   onSelectJoinRoom,
+  onSelectDailyChallenge,
+  onSelectSoloEndless,
+  onSelectDuel,
   onSelectTvMode,
   onOpenProfile,
 }) => {
   const { user, isAuthenticated, exitGuestToAuth } = useAuth();
   const [showHowToPlay, setShowHowToPlay] = useState(false);
+  const [showAlphaModal, setShowAlphaModal] = useState(false);
+  const isWebBrowser = !Capacitor.isNativePlatform();
+  const soloBest = (() => {
+    let local = 0;
+    try {
+      const n = Number(localStorage.getItem('eraspin_solo_best_v1'));
+      if (Number.isFinite(n) && n > 0) local = Math.floor(n);
+    } catch {
+      // ignore
+    }
+    return Math.max(user?.soloBestScore || 0, local);
+  })();
 
   return (
     <MobileContainer variant="hub" className="justify-between px-5 sm:px-8 pt-5 pb-28">
@@ -145,8 +169,33 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </div>
 
-      {/* Main Play Options: 2 Primary Cards side-by-side on desktop, stacked on mobile */}
+      {/* Main Play Options: Daily Challenge (ONLY for logged-in accounts!) + 2 Primary Cards */}
       <div className="relative z-10 flex flex-col gap-3.5 w-full">
+        {isAuthenticated && onSelectDailyChallenge && (
+          <button
+            onClick={onSelectDailyChallenge}
+            className="w-full bg-gradient-to-r from-amber-500/20 via-pink-600/20 to-purple-600/25 hover:from-amber-500/30 hover:to-purple-600/35 border border-amber-400/50 hover:border-amber-300 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 shadow-xl transition-all active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-slate-950 shadow-lg shrink-0">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div className="text-left min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-sm font-black text-white">EraSpin Diario</span>
+                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 flex items-center gap-0.5">
+                    <Flame className="w-2.5 h-2.5 text-amber-400" /> 5 Canciones Hoy
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-100/80 truncate mt-0.5">
+                  Reto del día • Gana XP extra y comparte tu racha
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-amber-300 shrink-0" />
+          </button>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 w-full">
           {/* Option 1: Pass & Play (1 Device) */}
           <div className="group bg-gradient-to-br from-pink-950/60 via-slate-900/95 to-purple-950/50 border border-pink-500/35 hover:border-pink-400/70 rounded-3xl p-5 flex flex-col justify-between gap-4 shadow-xl transition-all">
@@ -240,6 +289,90 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
         </div>
 
+        {/* Solo Endless & Async 1v1 Duel Strips */}
+        {(onSelectSoloEndless || onSelectDuel) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
+            {onSelectSoloEndless && (
+              <button
+                type="button"
+                onClick={onSelectSoloEndless}
+                className="w-full bg-gradient-to-r from-indigo-950/70 via-slate-900/95 to-fuchsia-950/60 hover:from-indigo-900/70 hover:to-fuchsia-900/60 border border-indigo-400/40 hover:border-indigo-300 text-slate-100 px-4 py-3 rounded-2xl flex items-center justify-between gap-3 shadow-lg transition-all active:scale-[0.99]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-fuchsia-500 flex items-center justify-center text-white shadow shrink-0">
+                    <InfinityIcon className="w-5 h-5" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <div className="font-black text-xs tracking-wide flex items-center gap-1.5 text-white flex-wrap">
+                      <span>SOLITARIO INFINITO</span>
+                      <span className="bg-indigo-500/25 text-indigo-200 border border-indigo-400/50 text-[9px] px-1.5 py-0.5 rounded-full font-mono uppercase font-bold">
+                        {soloBest > 0 ? `Récord: ${soloBest}` : '3 Vidas'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-indigo-100/75 truncate">
+                      Racha sin límite con tu mix de géneros
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-indigo-300 shrink-0" />
+              </button>
+            )}
+
+            {onSelectDuel && (
+              <button
+                type="button"
+                onClick={onSelectDuel}
+                className="w-full bg-gradient-to-r from-rose-950/70 via-slate-900/95 to-amber-950/60 hover:from-rose-900/70 hover:to-amber-900/60 border border-amber-400/40 hover:border-amber-300 text-slate-100 px-4 py-3 rounded-2xl flex items-center justify-between gap-3 shadow-lg transition-all active:scale-[0.99]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 to-pink-600 flex items-center justify-center text-white shadow shrink-0">
+                    <Swords className="w-4 h-4" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <div className="font-black text-xs tracking-wide flex items-center gap-1.5 text-white flex-wrap">
+                      <span>DUELO 1 vs 1</span>
+                      <span className="bg-amber-500/25 text-amber-200 border border-amber-400/50 text-[9px] px-1.5 py-0.5 rounded-full font-mono uppercase font-bold">
+                        WhatsApp
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-amber-100/75 truncate">
+                      Reta por link con las mismas 5 canciones
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-amber-300 shrink-0" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Web-Only Android Alpha Tester Recruitment Strip (Hidden in Native Apps for Store Compliance) */}
+        {isWebBrowser && (
+          <button
+            type="button"
+            onClick={() => setShowAlphaModal(true)}
+            className="w-full bg-gradient-to-r from-emerald-950/70 via-slate-900/95 to-cyan-950/60 hover:from-emerald-900/70 hover:to-cyan-900/60 border border-emerald-500/40 hover:border-emerald-400 text-slate-100 px-4 py-3 rounded-2xl flex items-center justify-between gap-3 shadow-lg transition-all active:scale-[0.99]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                <Smartphone className="w-4 h-4" />
+              </div>
+              <div className="text-left min-w-0">
+                <div className="font-black text-xs tracking-wide flex items-center gap-1.5 text-emerald-200 flex-wrap">
+                  <span>ÚNETE A LA ALPHA EN ANDROID</span>
+                  <span className="bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 text-[9px] px-1.5 py-0.5 rounded-full font-mono uppercase font-bold">
+                    Google Play
+                  </span>
+                </div>
+                <div className="text-[11px] text-emerald-100/70 truncate">
+                  Prueba la app oficial y ayúdanos a salir a producción
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-emerald-300 shrink-0" />
+          </button>
+        )}
+
         {/* TV Mode Secondary Strip */}
         {onSelectTvMode && (
           <button
@@ -318,6 +451,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </button>
           </motion.div>
         </div>
+      )}
+
+      {isWebBrowser && (
+        <AlphaTesterModal
+          isOpen={showAlphaModal}
+          onClose={() => setShowAlphaModal(false)}
+        />
       )}
     </MobileContainer>
   );

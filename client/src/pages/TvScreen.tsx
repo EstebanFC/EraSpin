@@ -32,6 +32,7 @@ import { getApiUrl, getPublicAppUrl } from '../config/api';
 import { APP_VERSION } from '../config/version';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeSelector';
+import { LiveReactionsOverlay, LiveReactionEvent } from '../components/LiveReactionsOverlay';
 
 interface TvScreenProps {
   socket: Socket | null;
@@ -63,6 +64,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
 
   // Trivia Live Announcement state
   const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
+  const [reactions, setReactions] = useState<LiveReactionEvent[]>([]);
 
   // Rematch / Play Again with whole room modal state
   const [showRematchModal, setShowRematchModal] = useState(false);
@@ -143,6 +145,14 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       }, 5500);
     });
 
+    socket.on('reaction_received', (evt: LiveReactionEvent) => {
+      if (!evt?.id) return;
+      setReactions((prev) => [...prev.slice(-11), evt]);
+      window.setTimeout(() => {
+        setReactions((prev) => prev.filter((r) => r.id !== evt.id));
+      }, 2500);
+    });
+
     socket.on('round_evaluated', (payload: any) => {
       stop();
       setRevealedSong(payload.revealedSong);
@@ -173,6 +183,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       socket.off('round_started');
       socket.off('timer_tick');
       socket.off('instrument_awarded');
+      socket.off('reaction_received');
       socket.off('round_evaluated');
       socket.off('room_restarted');
     };
@@ -433,6 +444,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
   if (room && room.status === 'waiting') {
     return (
       <div className="w-full min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-6 lg:p-8 select-none overflow-y-auto relative">
+        <LiveReactionsOverlay reactions={reactions} large />
         {/* Glow lights */}
         <div className="absolute top-1/4 left-1/4 w-[500px] h-[500px] bg-pink-600/15 rounded-full blur-3xl pointer-events-none" />
         <div className="absolute bottom-1/4 right-1/4 w-[500px] h-[500px] bg-cyan-600/15 rounded-full blur-3xl pointer-events-none" />
@@ -518,9 +530,15 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                       <span className="text-2xl sm:text-3xl">{p.avatar}</span>
                       <div className="truncate">
                         <h4 className="font-bold text-xs sm:text-sm text-slate-100 truncate">{p.nickname}</h4>
-                        <span className="text-[9px] sm:text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
-                          ✓ Listo
-                        </span>
+                        {p.title ? (
+                          <span className="text-[9px] sm:text-[10px] text-purple-300 font-bold truncate block">
+                            {p.title}
+                          </span>
+                        ) : (
+                          <span className="text-[9px] sm:text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                            ✓ Listo
+                          </span>
+                        )}
                       </div>
                     </motion.div>
                   ))}
@@ -557,6 +575,9 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
   // 3. IN-GAME TV PARTY STAGE (Giant Visualizer, Big 25s Clock, Live Player Grid)
   return (
     <div className="w-full min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-6 lg:p-8 select-none overflow-y-auto relative">
+      {/* Giant Live Emoji Reactions on TV */}
+      <LiveReactionsOverlay reactions={reactions} large />
+
       {/* Real-time Instrument Celebration Announcement on TV */}
       <TriviaAnnouncementBanner
         notification={awardNotification}

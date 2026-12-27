@@ -34,6 +34,7 @@ export interface RemotePlayer {
   socketId: string;
   nickname: string;
   avatar: string;
+  title?: string | null;
   isHost: boolean;
   lives: number;
   score: number;
@@ -81,12 +82,14 @@ export type RumbleVariant =
   | 'quantum_jump';
 export type RoomStatus = 'waiting' | 'playing' | 'round_active' | 'round_trivia_extra' | 'round_result' | 'finished';
 export type RoomAudioMode = 'host_only' | 'all_devices';
+export type PartyChallengeMode = 'off' | 'family' | 'party';
 
 export interface RoomState {
   code: string;
   gameMode: GameMode;
   rumbleVariant: RumbleVariant;
   audioMode?: RoomAudioMode;
+  partyChallengeMode?: PartyChallengeMode;
   maxPlayers: number;
   initialLives: number;
   targetCards: number;
@@ -116,9 +119,14 @@ export interface UserProfile {
   gamesWon: number;
   currentStreak: number;
   bestStreak: number;
+  soloBestScore?: number;
   lastConnection?: string | null;
   hasPassword?: boolean;
   hasGoogle?: boolean;
+  acceptFriendRequests?: boolean;
+  equippedTitle?: string | null;
+  isAlphaFounder?: boolean;
+  isAdmin?: boolean;
 }
 
 export type PresenceStatus = 'online' | 'in_game' | 'offline';

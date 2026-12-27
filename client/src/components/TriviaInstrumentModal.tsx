@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { fireConfetti } from '../lib/confetti';
+import { playBonus } from '../lib/soundFx';
 import { Sparkles, Music2, Wand2, Lightbulb, Check, AlertCircle, User, Disc, Trophy } from 'lucide-react';
 import { isFuzzyMatch } from '../lib/stringSimilarity';
 import { Song } from '../types';
@@ -68,6 +69,7 @@ export const TriviaInstrumentModal: React.FC<TriviaInstrumentModalProps> = ({
     const artistRes = isFuzzyMatch(guessArtist, currentSong.artist, 0.95);
 
     if (titleRes.isMatch && artistRes.isMatch) {
+      playBonus();
       fireConfetti('bonus', { y: 0.6 });
       const nextInstrument = INSTRUMENT_ICONS[Math.floor(Math.random() * INSTRUMENT_ICONS.length)];
       setHasWonInstrument(true);

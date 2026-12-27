@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { fireConfetti, resetConfetti } from '../lib/confetti';
 import { 
   ArrowLeft, Users, Trophy, Sparkles, CheckCircle2, XCircle, RotateCcw, Volume2, 
-  Bomb, Swords, ShieldAlert, EyeOff, Heart, Flame, Shield, HelpCircle
+  Bomb, Swords, ShieldAlert, EyeOff, Heart, Flame, Shield, HelpCircle, Share2, Check
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
@@ -16,8 +16,15 @@ import { GameModeSelector } from '../components/GameModeSelector';
 import { StealCardModal } from '../components/StealCardModal';
 import { useFullscreenLandscape } from '../hooks/useFullscreenLandscape';
 import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/LandscapeFullscreenBar';
-import { LocalPlayer, Song, TimelineCard, Genre, PartyGameMode } from '../types';
+import { ReportSongButton } from '../components/ReportSongButton';
+import { FavoriteSongButton } from '../components/FavoriteSongButton';
+import { ModeInstructionsCard, ModeInstructionsModal } from '../components/ModeInstructionsModal';
+import { LocalPlayer, Song, TimelineCard, Genre, PartyGameMode, PartyChallengeMode } from '../types';
 import { getApiUrl } from '../config/api';
+import { DECADE_PRESETS, getDecadePreset } from '../lib/decadeFilters';
+import { PartyChallengeSelector, PartyChallengeBanner } from '../lib/partyChallenges';
+import { playCorrect, playWrong, playBonus, playVictory, playTap } from '../lib/soundFx';
+import { shareMatchResult } from '../lib/share';
 
 interface PassAndPlayScreenProps {
   initialMode?: PartyGameMode;
@@ -43,7 +50,11 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
   const [selectedAvatars, setSelectedAvatars] = useState<string[]>(['🎵', '🎸']);
   const [targetCards, setTargetCards] = useState<number>(6); // First to 6 cards wins
   const [genres, setGenres] = useState<Genre[]>([]);
-  const [selectedGenreId, setSelectedGenreId] = useState<number | null>(null);
+  const [selectedGenreIds, setSelectedGenreIds] = useState<number[]>([]);
+  const [selectedDecadeId, setSelectedDecadeId] = useState<string>('all');
+  const [partyChallengeMode, setPartyChallengeMode] = useState<PartyChallengeMode>('off');
+  const [showInstructionsModal, setShowInstructionsModal] = useState(false);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
 
   // Active game state
   const [players, setPlayers] = useState<LocalPlayer[]>([]);
@@ -124,12 +135,19 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
     loadGenres();
   }, []);
 
-  // Fetch songs whenever genre changes or on start (up to 200 unique songs per category!)
+  // Fetch songs whenever genre mix or decade filter changes (up to 200 unique songs!)
   useEffect(() => {
     async function loadSongs() {
       try {
-        const genreParam = selectedGenreId ? `&genre_id=${selectedGenreId}` : '';
-        const res = await fetch(getApiUrl(`/api/songs/random?limit=200${genreParam}&_t=${Date.now()}`));
+        const genreParam =
+          selectedGenreIds.length > 0 ? `&genre_ids=${selectedGenreIds.join(',')}` : '';
+        const decade = getDecadePreset(selectedDecadeId);
+        const yearParam = `${decade.minYear ? `&min_year=${decade.minYear}` : ''}${
+          decade.maxYear ? `&max_year=${decade.maxYear}` : ''
+        }`;
+        const res = await fetch(
+          getApiUrl(`/api/songs/random?limit=200${genreParam}${yearParam}&_t=${Date.now()}`)
+        );
         const json = await res.json();
         if (json.success && json.data.length > 0) {
           const deck = [...json.data];
@@ -146,7 +164,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       }
     }
     loadSongs();
-  }, [selectedGenreId]);
+  }, [selectedGenreIds, selectedDecadeId]);
 
   // Add player
   const addPlayer = () => {
@@ -300,6 +318,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
     if (survivors.length === 1 && updatedPlayers.length > 1) {
       setTimeout(() => {
         setWinner(survivors[0]);
+        playVictory();
         fireConfetti('victory');
       }, 1500);
     }
@@ -332,8 +351,10 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         artist: currentSong.artist,
       });
 
+      playBonus();
       fireConfetti('bonus', { y: 0.6 });
     } else {
+      playWrong();
       // False alarm! Song was not cursed
       setSabotageSuccess(false);
       setTurnResult({
@@ -433,6 +454,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         setCanSteal(true);
       }
 
+      playCorrect();
       fireConfetti('correct', { y: 0.7 });
 
       const newCard: TimelineCard = {
@@ -457,9 +479,12 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       if (updatedTimeline.length >= targetCards) {
         setTimeout(() => {
           setWinner(updatedPlayers[activePlayerIndex]);
+          playVictory();
           fireConfetti('victory');
         }, 1200);
       }
+    } else {
+      playWrong();
     }
   };
 
@@ -559,11 +584,13 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       matchedAnswer: `¡Le arrebató "${stolenCard.title}" a ${targetPlayer.name}!`,
     });
 
+    playBonus();
     fireConfetti('bonus', { y: 0.6 });
 
     if (activePlayer.timeline.length >= targetCards) {
       setTimeout(() => {
         setWinner(activePlayer);
+        playVictory();
         fireConfetti('victory');
       }, 1200);
     }
@@ -639,11 +666,13 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       artist: currentSong.artist,
     });
 
+    playBonus();
     fireConfetti('bonus', { y: 0.6 });
 
     if (p.timeline.length >= targetCards) {
       setTimeout(() => {
         setWinner(p);
+        playVictory();
         fireConfetti('victory');
       }, 1200);
     }
@@ -703,12 +732,13 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         </header>
 
         <div className="flex flex-col gap-4 py-2">
-          {/* Game Mode Selector */}
-          <div className="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl">
+          {/* Game Mode Selector + Inline Mode Instructions */}
+          <div className="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl flex flex-col gap-2.5">
             <GameModeSelector
               selectedMode={gameMode}
               onSelectMode={setGameMode}
             />
+            <ModeInstructionsCard mode={gameMode} />
           </div>
 
           <div className="text-center pt-1">
@@ -781,31 +811,81 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
             </button>
           )}
 
-          {/* Genre Selection */}
+          {/* Genre Mix Selection (Multi-Select) + Decade Filter */}
           {genres.length > 0 && (
-            <div className="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-300">Catálogo Musical</span>
-                <span className="text-[10px] text-pink-400 font-semibold">
-                  {genres.find(g => g.id === selectedGenreId)?.name || 'Todos los Géneros'}
+            <div className="bg-slate-900/60 border border-slate-800 p-3 rounded-2xl flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-300">Catálogo Musical (Mix)</span>
+                <span className="text-[10px] text-pink-400 font-semibold truncate">
+                  {selectedGenreIds.length === 0
+                    ? 'Todos los Géneros'
+                    : selectedGenreIds.length === 1
+                      ? genres.find((g) => g.id === selectedGenreIds[0])?.name || '1 género'
+                      : `Mix (${selectedGenreIds.length} géneros)`}
                 </span>
               </div>
-              <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-1">
-                {genres.map((g) => (
-                  <button
-                    key={g.id}
-                    type="button"
-                    onClick={() => setSelectedGenreId(g.slug === 'all' ? null : g.id)}
-                    className={`shrink-0 px-2.5 py-1 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-all ${
-                      (selectedGenreId === g.id) || (!selectedGenreId && g.slug === 'all')
-                        ? 'border-pink-500 bg-pink-950/60 text-pink-300 glow-pink'
-                        : 'border-slate-800 bg-slate-900/90 text-slate-400 hover:border-slate-700'
-                    }`}
-                  >
-                    <span>{g.icon}</span>
-                    <span>{g.name}</span>
-                  </button>
-                ))}
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                {genres.map((g) => {
+                  const isAll = g.slug === 'all';
+                  const active = isAll
+                    ? selectedGenreIds.length === 0
+                    : selectedGenreIds.includes(g.id);
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => {
+                        playTap();
+                        if (isAll) {
+                          setSelectedGenreIds([]);
+                        } else {
+                          setSelectedGenreIds((prev) =>
+                            prev.includes(g.id)
+                              ? prev.filter((id) => id !== g.id)
+                              : [...prev, g.id]
+                          );
+                        }
+                      }}
+                      className={`shrink-0 px-2.5 py-1 rounded-xl text-xs font-medium border flex items-center gap-1.5 transition-all ${
+                        active
+                          ? 'border-pink-500 bg-pink-950/60 text-pink-300 glow-pink'
+                          : 'border-slate-800 bg-slate-900/90 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      <span>{g.icon}</span>
+                      <span>{g.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Decade / Era Range Filter */}
+              <div className="pt-1.5 border-t border-slate-800/80 flex flex-col gap-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-slate-400">Filtro por Décadas</span>
+                  <span className="text-[10px] text-cyan-400 font-semibold">
+                    {getDecadePreset(selectedDecadeId).label}
+                  </span>
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+                  {DECADE_PRESETS.map((dec) => (
+                    <button
+                      key={dec.id}
+                      type="button"
+                      onClick={() => {
+                        playTap();
+                        setSelectedDecadeId(dec.id);
+                      }}
+                      className={`shrink-0 px-2.5 py-1 rounded-xl text-[11px] font-semibold border transition-all ${
+                        selectedDecadeId === dec.id
+                          ? 'border-cyan-400 bg-cyan-950/50 text-cyan-200'
+                          : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700'
+                      }`}
+                    >
+                      {dec.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           )}
@@ -832,6 +912,15 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
               ))}
             </div>
           </div>
+
+          {/* Optional Party / Family Challenges on Miss */}
+          <PartyChallengeSelector
+            value={partyChallengeMode}
+            onChange={(next) => {
+              playTap();
+              setPartyChallengeMode(next);
+            }}
+          />
         </div>
 
         <button
@@ -894,15 +983,45 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
           </div>
         </div>
 
-        <button
-          onClick={() => {
-            setWinner(null);
-            setIsSettingUp(true);
-          }}
-          className="w-full bg-gradient-to-r from-pink-600 to-purple-600 text-white font-bold py-3.5 rounded-2xl text-sm shadow-xl glow-pink"
-        >
-          Jugar Otra Vez
-        </button>
+        <div className="w-full flex flex-col gap-2.5">
+          <button
+            onClick={async () => {
+              const sorted = [...players].sort(
+                (a, b) => b.timeline.length - a.timeline.length || b.score - a.score
+              );
+              const podium = sorted
+                .slice(0, 3)
+                .map((p, i) => `${i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'} ${p.avatar} ${p.name} (${p.timeline.length} cartas)`)
+                .join('\n');
+              const outcome = await shareMatchResult({
+                title: '¡Resultado de EraSpin!',
+                text: `🏆 ¡${winner.avatar} ${winner.name} ganó la partida en EraSpin!\n${podium}\n\n¡Juega gratis con tus amigos!`,
+                url: 'https://eraspin.app',
+              });
+              if (outcome === 'copied') {
+                setShareMsg('¡Podio copiado para WhatsApp!');
+                setTimeout(() => setShareMsg(null), 2500);
+              } else if (outcome === 'shared') {
+                setShareMsg('¡Compartido!');
+                setTimeout(() => setShareMsg(null), 2000);
+              }
+            }}
+            className="w-full bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black py-3 rounded-2xl text-sm flex items-center justify-center gap-2 shadow-lg transition active:scale-[0.98]"
+          >
+            {shareMsg ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
+            <span>{shareMsg || 'Compartir Podio'}</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setWinner(null);
+              setIsSettingUp(true);
+            }}
+            className="w-full bg-gradient-to-r from-pink-600 to-purple-600 text-white font-bold py-3.5 rounded-2xl text-sm shadow-xl glow-pink"
+          >
+            Jugar Otra Vez
+          </button>
+        </div>
       </MobileContainer>
     );
   }
@@ -1026,8 +1145,16 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
           </div>
         </div>
 
-        {/* Mode, Score & Fullscreen/Horizontal button */}
+        {/* Mode, Score, Instructions & Fullscreen/Horizontal button */}
         <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setShowInstructionsModal(true)}
+            className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-cyan-300 flex items-center justify-center transition"
+            title="Instrucciones del modo"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
           {gameMode === 'steal' && canSteal && (
             <button
               onClick={() => setIsStealModalOpen(true)}
@@ -1258,10 +1385,45 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
                   </>
                 )}
               </div>
+              {currentSong && (
+                <div className="mt-1 flex items-center justify-center gap-2 flex-wrap">
+                  <FavoriteSongButton
+                    songId={currentSong.id}
+                    songTitle={currentSong.title}
+                    songArtist={currentSong.artist}
+                    songYear={currentSong.release_year}
+                    coverUrl={currentSong.cover_url}
+                    compact
+                  />
+                  <ReportSongButton
+                    songId={currentSong.id}
+                    songTitle={currentSong.title}
+                    songArtist={currentSong.artist}
+                    songYear={currentSong.release_year}
+                    compact
+                  />
+                </div>
+              )}
+              {partyChallengeMode !== 'off' &&
+                !(sabotageSuccess === true || (turnResult.correct && !cursedTrapTriggered && !bombExploded)) && (
+                  <div className="mt-1.5 w-full">
+                    <PartyChallengeBanner
+                      mode={partyChallengeMode}
+                      seed={(currentSong?.id || 1) + currentSongIndex + activePlayerIndex}
+                      playerName={activePlayer?.name}
+                    />
+                  </div>
+                )}
             </motion.div>
           )}
         </AnimatePresence>
       </div>
+
+      <ModeInstructionsModal
+        mode={gameMode}
+        isOpen={showInstructionsModal}
+        onClose={() => setShowInstructionsModal(false)}
+      />
 
       {/* Trivia Instrument Live Announcement Banner */}
       <TriviaAnnouncementBanner

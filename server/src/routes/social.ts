@@ -16,7 +16,8 @@ socialRouter.get('/friends', async (req: AuthenticatedRequest, res: Response) =>
     const [rows]: any = await pool.query(
       `SELECT f.id AS friendship_id, f.requester_id, f.addressee_id, f.status, f.created_at,
               u.id, u.username, u.tag_code, u.display_name, u.avatar, u.xp, u.level,
-              u.games_played, u.games_won, u.current_streak, u.best_streak, u.last_connection
+              u.games_played, u.games_won, u.current_streak, u.best_streak, u.last_connection,
+              u.equipped_title, u.is_alpha_founder
        FROM friendships f
        INNER JOIN users u ON u.id = IF(f.requester_id = ?, f.addressee_id, f.requester_id)
        WHERE (f.requester_id = ? OR f.addressee_id = ?) AND f.status != 'blocked'
@@ -80,7 +81,7 @@ socialRouter.get('/search', async (req: AuthenticatedRequest, res: Response) => 
     if (raw.includes('#')) {
       const [uPart, tPart] = raw.split('#');
       const [r]: any = await pool.query(
-        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak
+        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests
          FROM users
          WHERE id != ? AND LOWER(username) LIKE LOWER(?) AND tag_code LIKE ?
          LIMIT 15`,
@@ -89,7 +90,7 @@ socialRouter.get('/search', async (req: AuthenticatedRequest, res: Response) => 
       rows = r;
     } else {
       const [r]: any = await pool.query(
-        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak
+        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests
          FROM users
          WHERE id != ? AND (LOWER(username) LIKE LOWER(?) OR LOWER(display_name) LIKE LOWER(?) OR tag_code = ?)
          LIMIT 15`,
@@ -125,7 +126,15 @@ socialRouter.get('/search', async (req: AuthenticatedRequest, res: Response) => 
     }
 
     const results = rows
-      .filter((row) => !blockedIds.has(row.id))
+      .filter((row) => {
+        if (blockedIds.has(row.id)) return false;
+        const relationship = relMap.get(row.id) || 'none';
+        // Hide users who disabled friend requests from stranger search (still show existing friends/pending)
+        if (row.accept_friend_requests === 0 && relationship === 'none') {
+          return false;
+        }
+        return true;
+      })
       .map((row) => {
         const p = mapUserRow(row, false);
         return {
@@ -170,6 +179,16 @@ socialRouter.post('/friends/request', async (req: AuthenticatedRequest, res: Res
       return res.status(400).json({ success: false, error: 'Jugador no encontrado o inválido.' });
     }
 
+    // Verify target user exists and accepts incoming friend requests
+    const [targetRows]: any = await pool.query(
+      'SELECT id, accept_friend_requests FROM users WHERE id = ? LIMIT 1',
+      [targetUserId]
+    );
+    if (!targetRows || targetRows.length === 0) {
+      return res.status(404).json({ success: false, error: 'Jugador no encontrado.' });
+    }
+    const targetAcceptsRequests = targetRows[0].accept_friend_requests !== 0;
+
     // Check existing relationship in either direction
     const [existing]: any = await pool.query(
       `SELECT id, requester_id, addressee_id, status FROM friendships
@@ -195,6 +214,13 @@ socialRouter.post('/friends/request', async (req: AuthenticatedRequest, res: Res
         return res.json({ success: true, status: 'accepted', message: '¡Solicitud aceptada mutuamente!' });
       }
       return res.status(409).json({ success: false, error: 'Ya enviaste una solicitud pendiente.' });
+    }
+
+    if (!targetAcceptsRequests) {
+      return res.status(403).json({
+        success: false,
+        error: 'Este jugador no acepta solicitudes de amistad en este momento.',
+      });
     }
 
     const [ins]: any = await pool.query(

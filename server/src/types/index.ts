@@ -25,6 +25,7 @@ export interface Player {
   socketId?: string;
   nickname: string;
   avatar: string;
+  title?: string | null;
   isHost: boolean;
   lives: number;
   score: number;
@@ -65,16 +66,21 @@ export type RumbleVariant =
   | 'quantum_jump';
 export type RoomStatus = 'waiting' | 'playing' | 'round_active' | 'round_trivia_extra' | 'round_result' | 'finished';
 export type RoomAudioMode = 'host_only' | 'all_devices';
+export type PartyChallengeMode = 'off' | 'family' | 'party';
 
 export interface RoomState {
   code: string;
   gameMode: GameMode;
   rumbleVariant: RumbleVariant;
   audioMode?: RoomAudioMode;
+  partyChallengeMode?: PartyChallengeMode;
   maxPlayers: number;
   initialLives: number;
   targetCards: number;
   selectedGenreId: number | null;
+  selectedGenreIds?: number[] | null;
+  minYear?: number | null;
+  maxYear?: number | null;
   status: RoomStatus;
   currentRound: number;
   currentSong: (Song & { preview_url: string; cover_url: string }) | null;

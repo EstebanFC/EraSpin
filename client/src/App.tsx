@@ -8,6 +8,9 @@ import { TvScreen } from './pages/TvScreen';
 import { AuthScreen, InitialResetParams } from './pages/AuthScreen';
 import { FriendsScreen } from './pages/FriendsScreen';
 import { ProfileScreen } from './pages/ProfileScreen';
+import { DailyChallengeScreen } from './pages/DailyChallengeScreen';
+import { SoloEndlessScreen } from './pages/SoloEndlessScreen';
+import { DuelScreen } from './pages/DuelScreen';
 import { PrivacyPolicyScreen, LegalPageMode } from './pages/PrivacyPolicyScreen';
 import { BottomNavBar, HubTab } from './components/BottomNavBar';
 import { MatchInviteBanner } from './components/MatchInviteBanner';
@@ -25,6 +28,9 @@ type AppScreen =
   | 'home'
   | 'friends'
   | 'profile'
+  | 'daily_challenge'
+  | 'solo_endless'
+  | 'duel'
   | 'pass_and_play'
   | 'royal_rumble_host'
   | 'royal_rumble_player'
@@ -119,6 +125,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     }
   };
   const [joinCode, setJoinCode] = useState<string>('');
+  const [duelCode, setDuelCode] = useState<string>('');
   const [autoJoinInvite, setAutoJoinInvite] = useState<boolean>(false);
   const [selectedPartyMode, setSelectedPartyMode] = useState<PartyGameMode>('classic');
   const [activeInvite, setActiveInvite] = useState<MatchInvite | null>(null);
@@ -147,6 +154,13 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
       setJoinCode(codeParam.toUpperCase());
       setAutoJoinInvite(false);
       setScreen('royal_rumble_player');
+      return;
+    }
+
+    const duelParam = params.get('duel');
+    if (duelParam) {
+      setDuelCode(duelParam.trim().toUpperCase());
+      setScreen('duel');
     }
   }, []);
 
@@ -274,10 +288,11 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     );
   }
 
-  // TV mode, direct QR join, and public legal pages bypass the login gate
+  // TV mode, direct QR join, 1v1 duel links, and public legal pages bypass the login gate
   const bypassAuthGate =
     screen === 'tv' ||
     screen === 'royal_rumble_player' ||
+    screen === 'duel' ||
     screen === 'privacy' ||
     screen === 'terms' ||
     screen === 'delete_account';
@@ -353,6 +368,12 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
             setAutoJoinInvite(false);
             setScreen('royal_rumble_player');
           }}
+          onSelectDailyChallenge={isAuthenticated ? () => setScreen('daily_challenge') : undefined}
+          onSelectSoloEndless={() => setScreen('solo_endless')}
+          onSelectDuel={() => {
+            setDuelCode('');
+            setScreen('duel');
+          }}
           onSelectTvMode={() => setScreen('tv')}
           onOpenProfile={() => setScreen('profile')}
         />
@@ -374,6 +395,24 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
         <ProfileScreen
           onOpenPrivacyPolicy={() => openLegalPage('privacy', 'profile')}
           onOpenTerms={() => openLegalPage('terms', 'profile')}
+        />
+      )}
+
+      {screen === 'daily_challenge' && isAuthenticated && (
+        <DailyChallengeScreen onBackToHome={() => setScreen('home')} />
+      )}
+
+      {screen === 'solo_endless' && (
+        <SoloEndlessScreen onBackToHome={() => setScreen('home')} />
+      )}
+
+      {screen === 'duel' && (
+        <DuelScreen
+          initialCode={duelCode}
+          onBackToHome={() => {
+            setDuelCode('');
+            setScreen('home');
+          }}
         />
       )}
 

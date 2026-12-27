@@ -332,15 +332,28 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
     const userId = req.user!.id;
     const displayName = sanitizeString(req.body?.displayName, 24);
     const avatar = sanitizeString(req.body?.avatar, 8);
+    const hasAcceptFlag = typeof req.body?.acceptFriendRequests === 'boolean';
+    const hasTitleField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedTitle');
 
     const nextDisplayName = displayName.length >= 2 ? displayName : req.user!.displayName;
     const nextAvatar = ALLOWED_AVATARS.includes(avatar) ? avatar : req.user!.avatar;
+    const nextAcceptRequests = hasAcceptFlag
+      ? req.body.acceptFriendRequests
+        ? 1
+        : 0
+      : req.user!.acceptFriendRequests === false
+        ? 0
+        : 1;
+    const nextTitle = hasTitleField
+      ? req.body.equippedTitle
+        ? sanitizeString(req.body.equippedTitle, 38) || null
+        : null
+      : req.user!.equippedTitle ?? null;
 
-    await pool.query('UPDATE users SET display_name = ?, avatar = ? WHERE id = ?', [
-      nextDisplayName,
-      nextAvatar,
-      userId,
-    ]);
+    await pool.query(
+      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ? WHERE id = ?',
+      [nextDisplayName, nextAvatar, nextAcceptRequests, nextTitle, userId]
+    );
 
     const [[updated]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
     return res.json({

@@ -17,7 +17,10 @@ import {
   Bomb,
   Swords,
   ShieldAlert,
-  Headphones
+  Headphones,
+  HelpCircle,
+  Share2,
+  Check,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
@@ -31,7 +34,18 @@ import { StealCardModal } from '../components/StealCardModal';
 import { getRumbleModeMeta } from '../components/RumbleModeSelector';
 import { useFullscreenLandscape } from '../hooks/useFullscreenLandscape';
 import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/LandscapeFullscreenBar';
+import { ReportSongButton } from '../components/ReportSongButton';
+import { FavoriteSongButton } from '../components/FavoriteSongButton';
+import { ModeInstructionsModal } from '../components/ModeInstructionsModal';
+import { PartyChallengeBanner } from '../lib/partyChallenges';
+import {
+  LiveReactionsOverlay,
+  LiveReactionBar,
+  LiveReactionEvent,
+} from '../components/LiveReactionsOverlay';
 import { useAuth } from '../context/AuthContext';
+import { playCorrect, playWrong, playBonus, playVictory } from '../lib/soundFx';
+import { shareMatchResult } from '../lib/share';
 
 interface RoyalRumblePlayerScreenProps {
   socket: Socket | null;
@@ -74,6 +88,9 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
   const [isStealModalOpen, setIsStealModalOpen] = useState(false);
   const [isYearsIlluminated, setIsYearsIlluminated] = useState(false);
+  const [showInstructionsModal, setShowInstructionsModal] = useState(false);
+  const [shareMsg, setShareMsg] = useState<string | null>(null);
+  const [reactions, setReactions] = useState<LiveReactionEvent[]>([]);
 
   // Round evaluation state
   const [revealedSong, setRevealedSong] = useState<{
@@ -179,6 +196,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         instrument: payload.instrument,
         matchedAnswer: payload.matchedAnswer,
       });
+      playBonus();
       fireConfetti('small', { y: 0.2 });
 
       setTimeout(() => {
@@ -195,7 +213,10 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         if (myResult) {
           setTurnResult(myResult);
           if (myResult.correct && !payload.isGameOver) {
+            playCorrect();
             fireConfetti('correct', { y: 0.7 });
+          } else if (!myResult.correct && !payload.isGameOver) {
+            playWrong();
           }
         }
         if (payload.roomState.players[socket.id]) {
@@ -204,9 +225,18 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       }
 
       if (payload.isGameOver) {
+        playVictory();
         fireConfetti('victory');
       }
       stopAudio();
+    });
+
+    socket.on('reaction_received', (evt: LiveReactionEvent) => {
+      if (!evt?.id) return;
+      setReactions((prev) => [...prev.slice(-11), evt]);
+      window.setTimeout(() => {
+        setReactions((prev) => prev.filter((r) => r.id !== evt.id));
+      }, 2500);
     });
 
     socket.on('room_restarted', (restartedRoom: RoomState) => {
@@ -240,6 +270,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       socket.off('play_audio_room');
       socket.off('timer_tick');
       socket.off('instrument_awarded');
+      socket.off('reaction_received');
       socket.off('round_evaluated');
       socket.off('room_restarted');
     };
@@ -269,7 +300,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
 
     socket.emit(
       'join_room',
-      { code: targetCode, nickname: targetName, avatar: targetAvatar },
+      { code: targetCode, nickname: targetName, avatar: targetAvatar, title: user?.equippedTitle || null },
       (res: any) => {
         if (res?.success) {
           setRoom(res.room);
@@ -305,6 +336,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         code: code.trim().toUpperCase(),
         nickname: nickname.trim(),
         avatar: selectedAvatar,
+        title: user?.equippedTitle || null,
       },
       (res: any) => {
         if (res.success) {
@@ -389,6 +421,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     socket.emit('use_wildcard', { code: room.code }, (res: any) => {
       if (res.success) {
         setHasLockedIn(true);
+        playBonus();
         fireConfetti('bonus', { y: 0.6 });
       } else {
         alert(res.error);
@@ -424,6 +457,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     socket.emit('steal_card', { code: room.code, targetSocketId, cardIndex }, (res: any) => {
       setIsStealModalOpen(false);
       if (res?.success && !res.blocked) {
+        playBonus();
         fireConfetti('bonus', { y: 0.6 });
       }
     });
@@ -433,6 +467,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     if (!socket || !room) return;
     socket.emit('use_extra_life', { code: room.code }, (res: any) => {
       if (res?.success) {
+        playBonus();
         fireConfetti('bonus', { y: 0.5 });
       } else if (res?.error) {
         alert(res.error);
@@ -536,17 +571,35 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   if (room && room.status === 'waiting') {
     return (
       <MobileContainer variant="hub" className="px-5 py-6 justify-between items-center text-center">
+        <LiveReactionsOverlay reactions={reactions} />
         <header className="w-full flex items-center justify-between pb-2 border-b border-slate-800">
           <button onClick={onBackToHome} className="text-xs font-bold text-slate-400 hover:text-white">
             Salir
           </button>
           <span className="text-sm font-mono font-bold text-cyan-400">Sala: {room.code}</span>
-          <LandscapeFullscreenButton
-            isFullscreen={isFullscreen}
-            isLandscape={isLandscape}
-            onToggle={toggleFullscreenLandscape}
-          />
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowInstructionsModal(true)}
+              className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-cyan-300 flex items-center justify-center transition"
+              title="Instrucciones del modo"
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+
+            <LandscapeFullscreenButton
+              isFullscreen={isFullscreen}
+              isLandscape={isLandscape}
+              onToggle={toggleFullscreenLandscape}
+            />
+          </div>
         </header>
+
+        <ModeInstructionsModal
+          mode={room.rumbleVariant}
+          isOpen={showInstructionsModal}
+          onClose={() => setShowInstructionsModal(false)}
+        />
 
         <LandscapePromptBanner
           isFullscreen={isFullscreen}
@@ -591,8 +644,14 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           </div>
         </div>
 
-        <div className="text-xs text-slate-400 font-medium">
-          Esperando que el Host presione "Iniciar Partida"...
+        <div className="flex flex-col items-center gap-2.5">
+          <LiveReactionBar
+            compact
+            onSend={(emoji) => socket?.emit('send_reaction', { code: room.code, emoji })}
+          />
+          <div className="text-xs text-slate-400 font-medium">
+            Esperando que el Host presione "Iniciar Partida"...
+          </div>
         </div>
       </MobileContainer>
     );
@@ -618,6 +677,9 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
 
   return (
     <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
+      {/* Live Floating Emoji Reactions */}
+      <LiveReactionsOverlay reactions={reactions} />
+
       {/* Real-time Instrument Celebration Announcement */}
       <TriviaAnnouncementBanner
         notification={awardNotification}
@@ -680,6 +742,15 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
             R{room?.currentRound}
           </div>
 
+          <button
+            type="button"
+            onClick={() => setShowInstructionsModal(true)}
+            className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-cyan-300 flex items-center justify-center transition"
+            title="Instrucciones del modo"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
+
           <LandscapeFullscreenButton
             isFullscreen={isFullscreen}
             isLandscape={isLandscape}
@@ -695,6 +766,15 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         rotateHint={rotateHint}
         onEnterFullscreenLandscape={enterFullscreenLandscape}
       />
+
+      {room?.code && (
+        <div className="w-full flex justify-center">
+          <LiveReactionBar
+            compact
+            onSend={(emoji) => socket?.emit('send_reaction', { code: room.code, emoji })}
+          />
+        </div>
+      )}
 
       {/* Host Audio Notification & Timer */}
       <div className="w-full my-1">
@@ -863,6 +943,30 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           <p className="text-xs font-bold text-slate-100 mt-1">
             {room.winner ? `Campeón: ${room.winner.avatar} ${room.winner.nickname}` : 'Empate'}
           </p>
+          <button
+            type="button"
+            onClick={async () => {
+              const winnerText = room.winner
+                ? `🏆 ¡${room.winner.avatar} ${room.winner.nickname} ganó nuestra partida Live Party en EraSpin!`
+                : '🎵 ¡Partida Live Party en EraSpin!';
+              const outcome = await shareMatchResult({
+                title: '¡Resultado EraSpin!',
+                text: `${winnerText}\nModo: ${getRumbleModeMeta(room.rumbleVariant).name}\n¡Juega gratis con tus amigos!`,
+                url: 'https://eraspin.app',
+              });
+              if (outcome === 'copied') {
+                setShareMsg('¡Copiado para WhatsApp!');
+                setTimeout(() => setShareMsg(null), 2400);
+              } else if (outcome === 'shared') {
+                setShareMsg('¡Compartido!');
+                setTimeout(() => setShareMsg(null), 2000);
+              }
+            }}
+            className="mt-2.5 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition active:scale-95"
+          >
+            {shareMsg ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
+            <span>{shareMsg || 'Compartir Resultado'}</span>
+          </button>
           <p className="text-[11px] text-amber-200/80 mt-2">
             🔄 No cierres esta pantalla: el Anfitrión / TV puede iniciar la revancha o cambiar el modo de juego con toda la sala.
           </p>
@@ -1076,9 +1180,44 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
                 </motion.div>
               )}
             </AnimatePresence>
+
+            {isRoundResult && revealedSong && (
+              <div className="mt-1.5 flex flex-col items-center gap-1.5 w-full">
+                <div className="flex items-center justify-center gap-2 flex-wrap">
+                  <FavoriteSongButton
+                    songId={revealedSong.id}
+                    songTitle={revealedSong.title}
+                    songArtist={revealedSong.artist}
+                    songYear={revealedSong.year}
+                    coverUrl={revealedSong.cover_url}
+                    compact
+                  />
+                  <ReportSongButton
+                    songId={revealedSong.id}
+                    songTitle={revealedSong.title}
+                    songArtist={revealedSong.artist}
+                    songYear={revealedSong.year}
+                    compact
+                  />
+                </div>
+                {room?.partyChallengeMode && room.partyChallengeMode !== 'off' && turnResult && !turnResult.correct && (
+                  <PartyChallengeBanner
+                    mode={room.partyChallengeMode}
+                    seed={revealedSong.id + (room.currentRound || 1)}
+                    playerName={player?.nickname}
+                  />
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
+
+      <ModeInstructionsModal
+        mode={room?.rumbleVariant || 'survival'}
+        isOpen={showInstructionsModal}
+        onClose={() => setShowInstructionsModal(false)}
+      />
 
       {/* Bottom / Right in Landscape: Player Timeline Track */}
       <div className="w-full landscape:col-span-8 bg-slate-900/80 border-t landscape:border border-slate-800/80 rounded-t-3xl landscape:rounded-3xl pt-2 pb-2 backdrop-blur-md">

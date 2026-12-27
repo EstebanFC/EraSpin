@@ -87,17 +87,30 @@ async function fetchStarterSongsForRoom(room: RoomState, count: number): Promise
     SELECT DISTINCT s.id, s.title, s.artist, s.release_year, s.cover_url
     FROM songs s
   `;
-  const params: any[] = [];
+  const activeGenreIds =
+    Array.isArray(room.selectedGenreIds) && room.selectedGenreIds.length > 0
+      ? room.selectedGenreIds.filter((g) => Number.isInteger(g) && g > 1)
+      : room.selectedGenreId && room.selectedGenreId !== 1
+        ? [room.selectedGenreId]
+        : [];
 
-  if (room.selectedGenreId && room.selectedGenreId !== 1) {
-    query += `
-      INNER JOIN song_genres sg ON s.id = sg.song_id
-      WHERE sg.genre_id = ? AND s.is_active = TRUE AND s.preview_url IS NOT NULL AND s.preview_url != ''
-    `;
-    params.push(room.selectedGenreId);
-  } else {
-    query += " WHERE s.is_active = TRUE AND s.preview_url IS NOT NULL AND s.preview_url != ''";
+  const params: any[] = [];
+  const where: string[] = ["s.is_active = TRUE", "s.preview_url IS NOT NULL", "s.preview_url != ''"];
+
+  if (activeGenreIds.length > 0) {
+    query += ' INNER JOIN song_genres sg ON s.id = sg.song_id ';
+    where.push(`sg.genre_id IN (${activeGenreIds.map(() => '?').join(',')})`);
+    params.push(...activeGenreIds);
   }
+  if (room.minYear) {
+    where.push('s.release_year >= ?');
+    params.push(room.minYear);
+  }
+  if (room.maxYear) {
+    where.push('s.release_year <= ?');
+    params.push(room.maxYear);
+  }
+  query += ` WHERE ${where.join(' AND ')}`;
 
   let [candidates]: any = await pool.query(query, params);
   if (candidates.length < count) {
@@ -350,11 +363,16 @@ export function setupGameSockets(io: Server) {
       gameMode?: 'royal_rumble';
       rumbleVariant?: RumbleVariant;
       audioMode?: RoomAudioMode;
+      partyChallengeMode?: 'off' | 'family' | 'party';
       initialLives?: number;
       targetCards?: number;
       selectedGenreId?: number | null;
+      selectedGenreIds?: number[] | null;
+      minYear?: number | null;
+      maxYear?: number | null;
       hostNickname?: string;
       avatar?: string;
+      title?: string | null;
     }, callback) => {
       try {
         if (!versionOk) {
@@ -369,11 +387,28 @@ export function setupGameSockets(io: Server) {
         const code = generateRoomCode();
         const rumbleVariant: RumbleVariant = payload.rumbleVariant || 'survival';
         const audioMode: RoomAudioMode = payload.audioMode === 'all_devices' ? 'all_devices' : 'host_only';
+        const partyChallengeMode: 'off' | 'family' | 'party' =
+          payload.partyChallengeMode === 'family' || payload.partyChallengeMode === 'party'
+            ? payload.partyChallengeMode
+            : 'off';
         const initialLives = payload.initialLives || 3;
         const targetCards = payload.targetCards || 10;
-        const selectedGenreId = payload.selectedGenreId || null;
+        const selectedGenreIds = Array.isArray(payload.selectedGenreIds)
+          ? Array.from(new Set(payload.selectedGenreIds.map(Number).filter((g) => Number.isInteger(g) && g > 1)))
+          : [];
+        const selectedGenreId =
+          selectedGenreIds.length === 1
+            ? selectedGenreIds[0]
+            : selectedGenreIds.length > 1
+              ? null
+              : payload.selectedGenreId || null;
+        const minYear =
+          payload.minYear && payload.minYear >= 1950 && payload.minYear <= 2030 ? Number(payload.minYear) : null;
+        const maxYear =
+          payload.maxYear && payload.maxYear >= 1950 && payload.maxYear <= 2030 ? Number(payload.maxYear) : null;
         const hostNickname = payload.hostNickname || 'Host';
         const hostAvatar = payload.avatar || '👑';
+        const hostTitle = typeof payload.title === 'string' ? payload.title.trim().slice(0, 38) || null : null;
 
         // Insert into MySQL (fallback to survival if column is still strict ENUM)
         let roomId = 0;
@@ -401,6 +436,7 @@ export function setupGameSockets(io: Server) {
           socketId: socket.id,
           nickname: hostNickname,
           avatar: hostAvatar,
+          title: hostTitle,
           isHost: true,
           lives: initialLives,
           score: 0,
@@ -414,10 +450,14 @@ export function setupGameSockets(io: Server) {
           gameMode: 'royal_rumble',
           rumbleVariant,
           audioMode,
+          partyChallengeMode,
           maxPlayers: 16,
           initialLives,
           targetCards,
           selectedGenreId,
+          selectedGenreIds: selectedGenreIds.length > 0 ? selectedGenreIds : null,
+          minYear,
+          maxYear,
           status: 'waiting',
           currentRound: 0,
           currentSong: null,
@@ -454,6 +494,7 @@ export function setupGameSockets(io: Server) {
       code: string;
       nickname: string;
       avatar?: string;
+      title?: string | null;
     }, callback) => {
       try {
         if (!versionOk) {
@@ -515,12 +556,14 @@ export function setupGameSockets(io: Server) {
 
         // Add player
         const joinedUserId = presenceStore.getUserIdBySocket(socket.id);
+        const playerTitle = typeof payload.title === 'string' ? payload.title.trim().slice(0, 38) || null : null;
         const player: Player = {
           id: socket.id,
           userId: joinedUserId,
           socketId: socket.id,
           nickname: payload.nickname.trim(),
           avatar: payload.avatar || '🎵',
+          title: playerTitle,
           isHost: false,
           lives: roomState.initialLives,
           score: 0,
@@ -620,33 +663,59 @@ export function setupGameSockets(io: Server) {
         // Select an unplayed song strictly from the chosen category (deduplicated by ID and normalized title|artist!)
         const playedKeys = getPlayedKeysSet(room.code);
 
-        const buildCategoryQuery = (excludePlayedIds: boolean) => {
+        const activeGenreIds =
+          Array.isArray(room.selectedGenreIds) && room.selectedGenreIds.length > 0
+            ? room.selectedGenreIds.filter((g) => Number.isInteger(g) && g > 1)
+            : room.selectedGenreId && room.selectedGenreId !== 1
+              ? [room.selectedGenreId]
+              : [];
+
+        const buildCategoryQuery = (excludePlayedIds: boolean, includeYears = true) => {
           let q = "SELECT * FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != ''";
           const p: any[] = [];
           if (excludePlayedIds && room.playedSongIds.length > 0) {
             q += ` AND id NOT IN (${room.playedSongIds.map(() => '?').join(',')})`;
             p.push(...room.playedSongIds);
           }
-          if (room.selectedGenreId && room.selectedGenreId !== 1) {
-            q += ` AND id IN (SELECT song_id FROM song_genres WHERE genre_id = ?)`;
-            p.push(room.selectedGenreId);
+          if (activeGenreIds.length > 0) {
+            q += ` AND id IN (SELECT song_id FROM song_genres WHERE genre_id IN (${activeGenreIds.map(() => '?').join(',')}))`;
+            p.push(...activeGenreIds);
+          }
+          if (includeYears && room.minYear) {
+            q += ' AND release_year >= ?';
+            p.push(room.minYear);
+          }
+          if (includeYears && room.maxYear) {
+            q += ' AND release_year <= ?';
+            p.push(room.maxYear);
           }
           return { q, p };
         };
 
-        let { q, p } = buildCategoryQuery(true);
+        let { q, p } = buildCategoryQuery(true, true);
         let [candidateRows]: any = await pool.query(q, p);
 
         // Filter out any song whose normalized title+artist was already played in this room
         let freshCandidates = candidateRows.filter((s: any) => !playedKeys.has(getSongKey(s)));
 
+        if (freshCandidates.length === 0 && (room.minYear || room.maxYear)) {
+          // If decade+genre slice ran dry, relax decade filter first while staying in same genre(s)
+          const relaxed = buildCategoryQuery(true, false);
+          [candidateRows] = await pool.query(relaxed.q, relaxed.p);
+          freshCandidates = candidateRows.filter((s: any) => !playedKeys.has(getSongKey(s)));
+        }
+
         if (freshCandidates.length === 0) {
           // Entire category has been played — reset history for this room and stay within the SAME category!
           room.playedSongIds = [];
           playedKeys.clear();
-          const resetQ = buildCategoryQuery(false);
+          const resetQ = buildCategoryQuery(false, true);
           [candidateRows] = await pool.query(resetQ.q, resetQ.p);
           freshCandidates = candidateRows;
+          if (freshCandidates.length === 0) {
+            const resetNoYear = buildCategoryQuery(false, false);
+            [freshCandidates] = await pool.query(resetNoYear.q, resetNoYear.p);
+          }
           if (freshCandidates.length === 0) {
             [freshCandidates] = await pool.query(
               "SELECT * FROM songs WHERE is_active = TRUE AND preview_url IS NOT NULL AND preview_url != ''"
@@ -1111,6 +1180,9 @@ export function setupGameSockets(io: Server) {
       rumbleVariant?: RumbleVariant;
       audioMode?: RoomAudioMode;
       selectedGenreId?: number | null;
+      selectedGenreIds?: number[] | null;
+      minYear?: number | null;
+      maxYear?: number | null;
       targetCards?: number;
       initialLives?: number;
       immediateStart?: boolean;
@@ -1128,6 +1200,16 @@ export function setupGameSockets(io: Server) {
         if (payload.rumbleVariant) room.rumbleVariant = payload.rumbleVariant;
         if (payload.audioMode) room.audioMode = payload.audioMode;
         if (payload.selectedGenreId !== undefined) room.selectedGenreId = payload.selectedGenreId;
+        if (payload.selectedGenreIds !== undefined) {
+          const cleanIds = Array.isArray(payload.selectedGenreIds)
+            ? Array.from(new Set(payload.selectedGenreIds.map(Number).filter((g) => Number.isInteger(g) && g > 1)))
+            : [];
+          room.selectedGenreIds = cleanIds.length > 0 ? cleanIds : null;
+          if (cleanIds.length === 1) room.selectedGenreId = cleanIds[0];
+          else if (cleanIds.length > 1) room.selectedGenreId = null;
+        }
+        if (payload.minYear !== undefined) room.minYear = payload.minYear || null;
+        if (payload.maxYear !== undefined) room.maxYear = payload.maxYear || null;
         if (payload.targetCards) room.targetCards = payload.targetCards;
         if (payload.initialLives) room.initialLives = payload.initialLives;
 
@@ -1225,6 +1307,31 @@ export function setupGameSockets(io: Server) {
     });
 
     // Disconnect
+    const ALLOWED_REACTIONS = new Set(['🔥', '😂', '😱', '👏', '💀']);
+    let lastReactionAt = 0;
+
+    // LIVE REACTIONS: Floating emoji reactions in Live Party & Smart TV rooms
+    socket.on('send_reaction', (payload: { code?: string; emoji?: string }) => {
+      const now = Date.now();
+      if (now - lastReactionAt < 750) return;
+      const code = (payload?.code || '').trim().toUpperCase();
+      const emoji = typeof payload?.emoji === 'string' ? payload.emoji.trim() : '';
+      if (!code || !ALLOWED_REACTIONS.has(emoji)) return;
+
+      const room = activeRooms.get(code);
+      if (!room) return;
+      const sender = room.players[socket.id];
+      if (!sender) return;
+
+      lastReactionAt = now;
+      io.to(code).emit('reaction_received', {
+        id: `${now}_${socket.id}_${Math.random().toString(36).slice(2, 6)}`,
+        emoji,
+        senderName: sender.nickname,
+        senderAvatar: sender.avatar,
+      });
+    });
+
     socket.on('disconnect', () => {
       console.log(`[Socket] Disconnected: ${socket.id}`);
       const presenceRes = presenceStore.unregisterSocket(socket.id);

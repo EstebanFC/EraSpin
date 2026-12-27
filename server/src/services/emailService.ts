@@ -240,3 +240,72 @@ export async function sendPasswordResetEmail(payload: PasswordResetEmailPayload)
   );
   return { sent: false, provider: 'none', error: 'Email provider not configured' };
 }
+
+export async function sendBetaTesterAlertEmail(tester: {
+  email: string;
+  name?: string | null;
+}): Promise<void> {
+  const adminEmail = (process.env.BETA_ADMIN_EMAIL || 'eraspin.support@gmail.com').trim();
+  const safeEmail = escapeHtml(tester.email);
+  const safeName = escapeHtml(tester.name || 'Sin nombre');
+  const subject = `🤖 Nuevo tester Alpha para EraSpin: ${tester.email}`;
+  const text = [
+    '¡Nuevo interesado en la Alpha cerrada de EraSpin en Google Play!',
+    '',
+    `Correo Gmail: ${tester.email}`,
+    `Nombre: ${tester.name || 'Sin nombre'}`,
+    '',
+    'Agrégalo en Google Play Console -> Prueba cerrada -> Verificadores (Jugadores Beta).',
+  ].join('\n');
+  const html = `
+    <div style="font-family:sans-serif;background:#0f172a;color:#e2e8f0;padding:24px;border-radius:16px;max-width:480px;">
+      <h2 style="margin:0 0 12px;color:#34d399;">🤖 Nuevo tester para EraSpin Alpha</h2>
+      <p style="margin:6px 0;"><strong>Correo Gmail:</strong> ${safeEmail}</p>
+      <p style="margin:6px 0;"><strong>Nombre:</strong> ${safeName}</p>
+      <p style="margin:16px 0 0;font-size:13px;color:#94a3b8;">
+        Agrégalo en <strong>Google Play Console → Prueba cerrada → Verificadores</strong> y compártele acceso a <code>https://play.google.com/apps/testing/com.eraspin.mobile</code>.
+      </p>
+    </div>
+  `;
+
+  const brevoApiKey = process.env.BREVO_API_KEY?.trim();
+  if (brevoApiKey) {
+    const rawFrom = process.env.MAIL_FROM?.trim() || 'EraSpin <eraspin.support@gmail.com>';
+    const sender = parseFromField(rawFrom);
+    await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'api-key': brevoApiKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender,
+        to: [{ email: adminEmail, name: 'EraSpin Soporte' }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
+    }).catch(() => {});
+    return;
+  }
+
+  const resendApiKey = process.env.RESEND_API_KEY?.trim();
+  if (resendApiKey) {
+    const from = process.env.MAIL_FROM?.trim() || 'EraSpin <onboarding@resend.dev>';
+    await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [adminEmail],
+        subject,
+        html,
+        text,
+      }),
+    }).catch(() => {});
+  }
+}

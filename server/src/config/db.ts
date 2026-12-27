@@ -114,12 +114,16 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         password_salt VARCHAR(64) NOT NULL,
         google_sub VARCHAR(64) NULL DEFAULT NULL,
         has_password TINYINT(1) NOT NULL DEFAULT 1,
+        accept_friend_requests TINYINT(1) NOT NULL DEFAULT 1,
+        equipped_title VARCHAR(40) NULL DEFAULT NULL,
+        is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
         xp INT NOT NULL DEFAULT 0,
         level INT NOT NULL DEFAULT 1,
         games_played INT NOT NULL DEFAULT 0,
         games_won INT NOT NULL DEFAULT 0,
         current_streak INT NOT NULL DEFAULT 0,
         best_streak INT NOT NULL DEFAULT 0,
+        solo_best_score INT NOT NULL DEFAULT 0,
         last_connection TIMESTAMP NULL DEFAULT NULL,
         created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
@@ -182,6 +186,79 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         KEY idx_pwd_reset_user (user_id, used, expires_at),
         CONSTRAINT fk_pwd_reset_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS song_reports (
+        id INT NOT NULL AUTO_INCREMENT,
+        song_id INT NOT NULL,
+        user_id INT NULL DEFAULT NULL,
+        reason VARCHAR(40) NOT NULL,
+        note VARCHAR(255) NULL DEFAULT NULL,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        KEY idx_song_reports_song (song_id),
+        CONSTRAINT fk_report_song FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE,
+        CONSTRAINT fk_report_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS daily_challenge_results (
+        id INT NOT NULL AUTO_INCREMENT,
+        user_id INT NOT NULL,
+        challenge_date DATE NOT NULL,
+        score TINYINT NOT NULL DEFAULT 0,
+        total TINYINT NOT NULL DEFAULT 5,
+        results_json JSON NOT NULL,
+        xp_awarded INT NOT NULL DEFAULT 0,
+        completed_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_daily_user_date (user_id, challenge_date),
+        KEY idx_daily_date (challenge_date),
+        CONSTRAINT fk_daily_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS beta_testers (
+        id INT NOT NULL AUTO_INCREMENT,
+        email VARCHAR(140) NOT NULL,
+        name VARCHAR(60) NULL DEFAULT NULL,
+        user_id INT NULL DEFAULT NULL,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_beta_email (email),
+        CONSTRAINT fk_beta_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS user_favorite_songs (
+        user_id INT NOT NULL,
+        song_id INT NOT NULL,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, song_id),
+        KEY idx_fav_user_created (user_id, created_at),
+        CONSTRAINT fk_fav_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+        CONSTRAINT fk_fav_song FOREIGN KEY (song_id) REFERENCES songs (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS duels (
+        code VARCHAR(10) NOT NULL,
+        creator_user_id INT NULL DEFAULT NULL,
+        creator_name VARCHAR(60) NOT NULL,
+        creator_avatar VARCHAR(16) NOT NULL DEFAULT '🎵',
+        creator_title VARCHAR(40) NULL DEFAULT NULL,
+        anchor_song_id INT NOT NULL,
+        song_ids_json JSON NOT NULL,
+        creator_score TINYINT NOT NULL DEFAULT 0,
+        creator_results_json JSON NOT NULL,
+        creator_time_ms INT NOT NULL DEFAULT 0,
+        challenger_user_id INT NULL DEFAULT NULL,
+        challenger_name VARCHAR(60) NULL DEFAULT NULL,
+        challenger_avatar VARCHAR(16) NULL DEFAULT NULL,
+        challenger_title VARCHAR(40) NULL DEFAULT NULL,
+        challenger_score TINYINT NULL DEFAULT NULL,
+        challenger_results_json JSON NULL DEFAULT NULL,
+        challenger_time_ms INT NULL DEFAULT NULL,
+        completed_at TIMESTAMP NULL DEFAULT NULL,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (code),
+        KEY idx_duels_created (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
 
     // Idempotent column migrations for existing databases (MySQL 8 compatible)
@@ -207,6 +284,38 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         'ALTER TABLE users ADD COLUMN has_password TINYINT(1) NOT NULL DEFAULT 1 AFTER google_sub'
       );
       console.log('✅ Added has_password column to users table.');
+    }
+
+    const [acceptReqCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'accept_friend_requests'");
+    if (!acceptReqCols || acceptReqCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN accept_friend_requests TINYINT(1) NOT NULL DEFAULT 1 AFTER has_password'
+      );
+      console.log('✅ Added accept_friend_requests column to users table.');
+    }
+
+    const [soloBestCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'solo_best_score'");
+    if (!soloBestCols || soloBestCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN solo_best_score INT NOT NULL DEFAULT 0 AFTER best_streak'
+      );
+      console.log('✅ Added solo_best_score column to users table.');
+    }
+
+    const [titleCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'equipped_title'");
+    if (!titleCols || titleCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN equipped_title VARCHAR(40) NULL DEFAULT NULL AFTER accept_friend_requests'
+      );
+      console.log('✅ Added equipped_title column to users table.');
+    }
+
+    const [alphaCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'is_alpha_founder'");
+    if (!alphaCols || alphaCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1 AFTER equipped_title'
+      );
+      console.log('✅ Added is_alpha_founder column to users table.');
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {
