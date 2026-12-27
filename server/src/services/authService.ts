@@ -29,6 +29,7 @@ export interface PublicUserProfile {
   gamesWon: number;
   currentStreak: number;
   bestStreak: number;
+  lastConnection?: string | null;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -158,6 +159,7 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
     gamesWon: row.games_won || 0,
     currentStreak: row.current_streak || 0,
     bestStreak: row.best_streak || 0,
+    lastConnection: row.last_connection ? new Date(row.last_connection).toISOString() : null,
   };
   if (includeEmail) {
     profile.email = row.email;
@@ -193,6 +195,24 @@ export async function verifyActiveSession(token: string): Promise<{ user: Public
 
   if (!rows || rows.length === 0) return null;
   return { user: mapUserRow(rows[0], true), jti: decoded.jti };
+}
+
+// --- Last Connection Tracking (throttled to avoid excessive DB writes) ---
+const lastConnectionTouchMap = new Map<number, number>();
+const LAST_CONNECTION_THROTTLE_MS = 60 * 1000;
+
+export function touchUserLastConnection(userId: number, force = false): void {
+  const now = Date.now();
+  const prev = lastConnectionTouchMap.get(userId) || 0;
+  if (!force && now - prev < LAST_CONNECTION_THROTTLE_MS) {
+    return;
+  }
+  lastConnectionTouchMap.set(userId, now);
+  pool
+    .query('UPDATE users SET last_connection = NOW() WHERE id = ?', [userId])
+    .catch((err: any) => {
+      console.error('[last_connection update warning]:', err?.message);
+    });
 }
 
 // --- Brute-Force Rate Limiting & Progressive Cooldown ---
@@ -309,6 +329,7 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
 
     req.user = verified.user;
     req.sessionJti = verified.jti;
+    touchUserLastConnection(verified.user.id);
     return next();
   } catch {
     return res.status(401).json({ success: false, error: 'No autorizado' });

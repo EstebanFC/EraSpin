@@ -16,6 +16,7 @@ import {
   recordLoginFailure,
   requireAuth,
   sanitizeString,
+  touchUserLastConnection,
   verifyPasswordTimingSafe,
   verifyResetCodeTimingSafe,
 } from '../services/authService.js';
@@ -91,8 +92,8 @@ authRouter.post('/register', async (req: Request, res: Response) => {
     const tagCode = generateTagCode();
 
     const [insertRes]: any = await pool.query(
-      `INSERT INTO users (username, email, tag_code, display_name, avatar, password_hash, password_salt)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (username, email, tag_code, display_name, avatar, password_hash, password_salt, last_connection)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
       [username, email, tagCode, displayName, avatar, hash, salt]
     );
 
@@ -157,6 +158,8 @@ authRouter.post('/login', async (req: Request, res: Response) => {
 
     clearLoginFailures(rateKey);
     const token = await createUserSession(userRow.id);
+    touchUserLastConnection(userRow.id, true);
+    userRow.last_connection = new Date();
 
     return res.json({
       success: true,

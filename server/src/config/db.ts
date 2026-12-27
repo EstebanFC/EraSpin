@@ -118,6 +118,7 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         games_won INT NOT NULL DEFAULT 0,
         current_streak INT NOT NULL DEFAULT 0,
         best_streak INT NOT NULL DEFAULT 0,
+        last_connection TIMESTAMP NULL DEFAULT NULL,
         created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         UNIQUE KEY uniq_username (username),
@@ -179,6 +180,15 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         CONSTRAINT fk_pwd_reset_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
+
+    // Idempotent column migration for existing databases (MySQL 8 compatible)
+    const [lastConnCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'last_connection'");
+    if (!lastConnCols || lastConnCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN last_connection TIMESTAMP NULL DEFAULT NULL AFTER best_streak'
+      );
+      console.log('✅ Added last_connection column to users table.');
+    }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {
     console.error('⚠️ Auto-migration check warning:', err);

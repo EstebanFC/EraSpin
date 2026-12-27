@@ -16,7 +16,7 @@ socialRouter.get('/friends', async (req: AuthenticatedRequest, res: Response) =>
     const [rows]: any = await pool.query(
       `SELECT f.id AS friendship_id, f.requester_id, f.addressee_id, f.status, f.created_at,
               u.id, u.username, u.tag_code, u.display_name, u.avatar, u.xp, u.level,
-              u.games_played, u.games_won, u.current_streak, u.best_streak
+              u.games_played, u.games_won, u.current_streak, u.best_streak, u.last_connection
        FROM friendships f
        INNER JOIN users u ON u.id = IF(f.requester_id = ?, f.addressee_id, f.requester_id)
        WHERE (f.requester_id = ? OR f.addressee_id = ?) AND f.status != 'blocked'
@@ -314,7 +314,7 @@ socialRouter.get('/blocked', async (req: AuthenticatedRequest, res: Response) =>
     const myId = req.user!.id;
     const [rows]: any = await pool.query(
       `SELECT u.id, u.username, u.tag_code, u.display_name, u.avatar, u.xp, u.level,
-              u.games_played, u.games_won, u.current_streak, u.best_streak
+              u.games_played, u.games_won, u.current_streak, u.best_streak, u.last_connection
        FROM friendships f
        INNER JOIN users u ON u.id = f.addressee_id
        WHERE f.requester_id = ? AND f.status = 'blocked'

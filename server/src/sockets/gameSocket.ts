@@ -3,7 +3,7 @@ import { pool } from '../config/db.js';
 import { RoomState, Player, TimelineCard, Song, RumbleVariant, CursedDecadeInfo, RoomAudioMode } from '../types/index.js';
 import { generateRoomCode, isValidTimelinePlacement, insertCardIntoTimeline, isFuzzyMatch, normalizeString } from '../services/gameEngine.js';
 import { fetchTrackFromiTunes, isAudioUrlAlive } from '../services/itunes.js';
-import { verifyActiveSession, mapUserRow } from '../services/authService.js';
+import { verifyActiveSession, mapUserRow, touchUserLastConnection } from '../services/authService.js';
 import { presenceStore, PresenceStatus } from '../services/presenceStore.js';
 import { getAppVersionPayload, isVersionSupported } from '../config/version.js';
 
@@ -189,6 +189,7 @@ export function setupGameSockets(io: Server) {
         const userId = verified.user.id;
         socket.join(`user_${userId}`);
         const wasOffline = presenceStore.registerSocket(userId, socket.id);
+        touchUserLastConnection(userId, true);
 
         if (wasOffline) {
           notifyFriendsPresence(userId, 'online');
@@ -208,6 +209,7 @@ export function setupGameSockets(io: Server) {
     socket.on('logout_socket', () => {
       const res = presenceStore.unregisterSocket(socket.id);
       if (res) {
+        touchUserLastConnection(res.userId, true);
         socket.leave(`user_${res.userId}`);
         if (res.wentOffline) {
           notifyFriendsPresence(res.userId, 'offline');
@@ -1227,6 +1229,7 @@ export function setupGameSockets(io: Server) {
       console.log(`[Socket] Disconnected: ${socket.id}`);
       const presenceRes = presenceStore.unregisterSocket(socket.id);
       if (presenceRes && presenceRes.wentOffline) {
+        touchUserLastConnection(presenceRes.userId, true);
         notifyFriendsPresence(presenceRes.userId, 'offline');
       }
 
