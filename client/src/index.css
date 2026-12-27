@@ -39,22 +39,29 @@
   }
 }
 
-/* Vinyl rotation animation */
+/* Vinyl rotation animation (GPU-composited) */
 @keyframes spin-slow {
   from {
-    transform: rotate(0deg);
+    transform: translateZ(0) rotate(0deg);
   }
   to {
-    transform: rotate(360deg);
+    transform: translateZ(0) rotate(360deg);
   }
 }
 
 .animate-spin-slow {
   animation: spin-slow 8s linear infinite;
+  will-change: transform;
 }
 
 .animate-spin-paused {
   animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin-slow {
+    animation: none;
+  }
 }
 
 /* Card 3D Flip utilities */

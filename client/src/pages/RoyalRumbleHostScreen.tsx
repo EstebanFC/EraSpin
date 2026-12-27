@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
-import confetti from 'canvas-confetti';
+import { fireConfetti, resetConfetti } from '../lib/confetti';
 import {
   ArrowLeft,
   Crown,
@@ -31,7 +31,7 @@ import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RumbleVariant, RoomAudioMode, Genre, Song } from '../types';
 import { Socket } from 'socket.io-client';
-import { getApiUrl } from '../config/api';
+import { getApiUrl, getPublicAppUrl } from '../config/api';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeSelector';
 import { StealCardModal } from '../components/StealCardModal';
@@ -168,7 +168,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         instrument: payload.instrument,
         matchedAnswer: payload.matchedAnswer,
       });
-      confetti({ particleCount: 50, spread: 60, origin: { y: 0.2 } });
+      fireConfetti('small', { y: 0.2 });
 
       setTimeout(() => {
         setAwardNotification((curr) => (curr?.id === notifId ? null : curr));
@@ -182,11 +182,12 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       setRoom(payload.roomState);
 
       if (payload.isGameOver) {
-        confetti({ particleCount: 150, spread: 80 });
+        fireConfetti('victory');
       }
     });
 
     socket.on('room_restarted', (restartedRoom: RoomState) => {
+      resetConfetti();
       stop();
       setRoom({ ...restartedRoom });
       setVariant(restartedRoom.rumbleVariant);
@@ -210,6 +211,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       socket.off('instrument_awarded');
       socket.off('round_evaluated');
       socket.off('room_restarted');
+      resetConfetti();
     };
   }, [socket, playSong, stop]);
 
@@ -280,9 +282,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     }
   };
 
-  const joinUrl = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.host}/?join=${roomCode}`
-    : `http://localhost:5173/?join=${roomCode}`;
+  const joinUrl = `${getPublicAppUrl()}/?join=${roomCode}`;
 
   const playersList = room ? Object.values(room.players) : [];
   const joinedClients = playersList.filter((p) => !p.isHost);

@@ -23,7 +23,7 @@ function escapeHtml(text: string): string {
 }
 
 function getAppPublicUrl(): string {
-  const configured = process.env.APP_PUBLIC_URL || process.env.FRONTEND_URL || 'https://era-spin.vercel.app';
+  const configured = process.env.APP_PUBLIC_URL || process.env.FRONTEND_URL || 'https://eraspin.app';
   return configured.replace(/\/+$/, '');
 }
 

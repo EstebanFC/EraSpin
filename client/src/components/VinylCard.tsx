@@ -39,8 +39,11 @@ export const VinylCard: React.FC<VinylCardProps> = ({
       } ${className}`}
     >
       <motion.div
-        className="w-full h-full preserve-3d transition-transform duration-700 ease-out"
+        className="w-full h-full preserve-3d"
+        initial={false}
         animate={{ rotateY: isRevealed ? 180 : 0 }}
+        transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+        style={{ willChange: 'transform' }}
       >
         {/* FRONT: Mystery Card (Vinyl Record Face) */}
         <div
@@ -50,14 +53,19 @@ export const VinylCard: React.FC<VinylCardProps> = ({
               : 'border-slate-700/80 hover:border-pink-500/60'
           } bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950/80 shadow-xl overflow-hidden`}
         >
-          {/* Neon corner glow */}
-          <div className="absolute -top-10 -right-10 w-24 h-24 bg-pink-500/20 rounded-full blur-xl pointer-events-none" />
-          <div className="absolute -bottom-10 -left-10 w-24 h-24 bg-cyan-500/20 rounded-full blur-xl pointer-events-none" />
+          {/* Lightweight radial neon corner glow (avoids costly blur-xl inside 3D layers on mobile) */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle at 100% 0%, rgba(236,72,153,0.18) 0%, transparent 45%), radial-gradient(circle at 0% 100%, rgba(6,182,212,0.16) 0%, transparent 45%)',
+            }}
+          />
 
           {/* Top Mystery Badge */}
           <div className="w-full flex items-center justify-between text-xs text-slate-400 px-1">
             <span className="font-bold tracking-wider text-pink-400 flex items-center gap-1">
-              <Disc3 className="w-3.5 h-3.5 animate-spin-slow" />
+              <Disc3 className={`w-3.5 h-3.5 ${!isRevealed ? 'animate-spin-slow' : ''}`} />
               ERASPIN
             </span>
             <span className="bg-pink-950/80 text-pink-300 font-mono text-[10px] px-1.5 py-0.5 rounded-full border border-pink-700/40">

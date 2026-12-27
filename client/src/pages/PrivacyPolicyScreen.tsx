@@ -177,7 +177,14 @@ export const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({
           </section>
 
           <section className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 text-xs text-slate-400">
-            <strong className="text-slate-200">6. Contacto y soporte:</strong> Si tienes preguntas sobre privacidad o requieres asistencia con tus datos, puedes abrir una solicitud en el repositorio oficial del proyecto o desde el formulario de soporte en{' '}
+            <strong className="text-slate-200">6. Contacto y soporte:</strong> Si tienes preguntas sobre privacidad o requieres asistencia con tus datos, escríbenos a{' '}
+            <a
+              href="mailto:eraspin.support@gmail.com"
+              className="text-cyan-400 underline font-semibold"
+            >
+              eraspin.support@gmail.com
+            </a>{' '}
+            o abre una solicitud en{' '}
             <a
               href="https://github.com/EstebanFC/EraSpin/issues"
               target="_blank"

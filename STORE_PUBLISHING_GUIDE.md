@@ -11,8 +11,8 @@ Todo el código base de EraSpin (`v1.1.0+`) ya está preparado para pasar la rev
 
 ## URLs Oficiales para los Formularios de Ambas Tiendas
 
-- **Política de Privacidad:** `https://era-spin.vercel.app/privacy`
-- **Eliminación de Cuenta (Google Play Data Safety):** `https://era-spin.vercel.app/delete-account`
+- **Política de Privacidad:** `https://eraspin.app/privacy`
+- **Eliminación de Cuenta (Google Play Data Safety):** `https://eraspin.app/delete-account`
 - **Bundle ID / Application ID (Celular / iOS / Mac):** `com.eraspin.mobile`
 - **Application ID (Smart TV / Fire Stick):** `com.eraspin.tv`
 
@@ -53,8 +53,8 @@ Ve a tu repositorio en GitHub → **Settings → Secrets and variables → Actio
 2. Crea la app **EraSpin** (Juego / Música).
 3. En **Seguridad de los datos**, declara:
    - Se recopilan: Correo electrónico, Nombre/Apodo e ID de usuario (solo para funcionalidad de la app y gestión de cuenta; cifrados en tránsito; el usuario puede solicitar su eliminación).
-   - URL de Política de Privacidad: `https://era-spin.vercel.app/privacy`
-   - URL de Eliminación de Cuenta: `https://era-spin.vercel.app/delete-account`
+   - URL de Política de Privacidad: `https://eraspin.app/privacy`
+   - URL de Eliminación de Cuenta: `https://eraspin.app/delete-account`
 4. En **Pruebas cerradas**, sube `EraSpin-PlayStore-v1.1.0.aab`, invita al menos **12 testers** durante **14 días** (requisito de Google para cuentas personales nuevas) y después solicita acceso a Producción.
 5. Cuando esté publicada, configura en Railway la variable opcional:
    - `PLAY_STORE_URL=https://play.google.com/store/apps/details?id=com.eraspin.mobile`
@@ -100,6 +100,6 @@ En **App Store Connect → EraSpin → Pricing and Availability → iPhone and i
 
 ### 5. Checklist de App Review
 - **Demo Account:** Crea una cuenta de prueba (ej. `reviewer` / contraseña segura) y escríbela en **App Review Information → Sign-in required** para que el revisor de Apple pueda probar Perfil y Amigos.
-- **Privacy Policy URL:** `https://era-spin.vercel.app/privacy`
+- **Privacy Policy URL:** `https://eraspin.app/privacy`
 - Cuando Apple apruebe la app y te dé tu URL numérica, configura en Railway:
   - `APP_STORE_URL=https://apps.apple.com/app/idTU_APP_ID`

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
-import confetti from 'canvas-confetti';
+import { fireConfetti, resetConfetti } from '../lib/confetti';
 import {
   Tv,
   Crown,
@@ -28,7 +28,7 @@ import { VinylCard } from '../components/VinylCard';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RumbleVariant, Genre, RemotePlayer } from '../types';
 import { Socket } from 'socket.io-client';
-import { getApiUrl } from '../config/api';
+import { getApiUrl, getPublicAppUrl } from '../config/api';
 import { APP_VERSION } from '../config/version';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeSelector';
@@ -137,11 +137,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
         instrument: payload.instrument,
         matchedAnswer: payload.matchedAnswer,
       });
-      confetti({
-        particleCount: 100,
-        spread: 120,
-        origin: { y: 0.25 },
-      });
+      fireConfetti('bonus', { y: 0.25 });
       setTimeout(() => {
         setAwardNotification((curr) => (curr?.id === notifId ? null : curr));
       }, 5500);
@@ -154,11 +150,12 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
       setRoom(payload.roomState);
 
       if (payload.isGameOver) {
-        confetti({ particleCount: 200, spread: 120, origin: { y: 0.5 } });
+        fireConfetti('victory');
       }
     });
 
     socket.on('room_restarted', (restartedRoom: RoomState) => {
+      resetConfetti();
       stop();
       setRoom({ ...restartedRoom });
       setVariant(restartedRoom.rumbleVariant);
@@ -306,9 +303,7 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
     }
   };
 
-  const joinUrl = typeof window !== 'undefined'
-    ? `${window.location.protocol}//${window.location.host}/?join=${roomCode}`
-    : `http://localhost:5173/?join=${roomCode}`;
+  const joinUrl = `${getPublicAppUrl()}/?join=${roomCode}`;
 
   const playersList = room ? Object.values(room.players) : [];
   const joinedClients = playersList.filter((p) => !p.isHost);

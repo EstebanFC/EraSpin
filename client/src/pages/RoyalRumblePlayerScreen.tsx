@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import confetti from 'canvas-confetti';
+import { fireConfetti, resetConfetti } from '../lib/confetti';
 import {
   ArrowLeft,
   Clock,
@@ -179,7 +179,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         instrument: payload.instrument,
         matchedAnswer: payload.matchedAnswer,
       });
-      confetti({ particleCount: 45, spread: 65, origin: { y: 0.2 } });
+      fireConfetti('small', { y: 0.2 });
 
       setTimeout(() => {
         setAwardNotification((curr) => (curr?.id === notifId ? null : curr));
@@ -194,8 +194,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         const myResult = payload.results.find((r: any) => r.socketId === socket.id);
         if (myResult) {
           setTurnResult(myResult);
-          if (myResult.correct) {
-            confetti({ particleCount: 60, spread: 70, origin: { y: 0.7 } });
+          if (myResult.correct && !payload.isGameOver) {
+            fireConfetti('correct', { y: 0.7 });
           }
         }
         if (payload.roomState.players[socket.id]) {
@@ -204,12 +204,13 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       }
 
       if (payload.isGameOver) {
-        confetti({ particleCount: 150, spread: 90 });
+        fireConfetti('victory');
       }
       stopAudio();
     });
 
     socket.on('room_restarted', (restartedRoom: RoomState) => {
+      resetConfetti();
       stopAudio();
       setRoundAudioUrl(null);
       setRoom({ ...restartedRoom });
@@ -231,6 +232,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     });
 
     return () => {
+      resetConfetti();
       stopAudio();
       socket.off('room_updated');
       socket.off('game_started');
@@ -387,7 +389,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     socket.emit('use_wildcard', { code: room.code }, (res: any) => {
       if (res.success) {
         setHasLockedIn(true);
-        confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+        fireConfetti('bonus', { y: 0.6 });
       } else {
         alert(res.error);
       }
@@ -422,7 +424,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     socket.emit('steal_card', { code: room.code, targetSocketId, cardIndex }, (res: any) => {
       setIsStealModalOpen(false);
       if (res?.success && !res.blocked) {
-        confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
+        fireConfetti('bonus', { y: 0.6 });
       }
     });
   };
@@ -431,7 +433,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     if (!socket || !room) return;
     socket.emit('use_extra_life', { code: room.code }, (res: any) => {
       if (res?.success) {
-        confetti({ particleCount: 80, spread: 70, origin: { y: 0.5 } });
+        fireConfetti('bonus', { y: 0.5 });
       } else if (res?.error) {
         alert(res.error);
       }

@@ -21,8 +21,25 @@ export function getBackendUrl(): string {
     }
   }
 
-  // 4. In cloud production (e.g. era-spin.vercel.app or custom domain), default to production Railway backend
+  // 4. In cloud production (e.g. eraspin.app or custom domain), default to production Railway backend
   return 'https://era-spin-server.up.railway.app';
+}
+
+export function getPublicAppUrl(): string {
+  if (import.meta.env.VITE_PUBLIC_APP_URL) {
+    return import.meta.env.VITE_PUBLIC_APP_URL.replace(/\/+$/, '');
+  }
+
+  // Native APK / iOS / Smart TV runs on https://localhost internally — QR codes MUST point to public domain!
+  if (Capacitor.isNativePlatform()) {
+    return 'https://eraspin.app';
+  }
+
+  if (typeof window !== 'undefined') {
+    return `${window.location.protocol}//${window.location.host}`;
+  }
+
+  return 'https://eraspin.app';
 }
 
 export function getApiUrl(path: string): string {

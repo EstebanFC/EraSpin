@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import confetti from 'canvas-confetti';
+import { fireConfetti, resetConfetti } from '../lib/confetti';
 import { 
   ArrowLeft, Users, Trophy, Sparkles, CheckCircle2, XCircle, RotateCcw, Volume2, 
   Bomb, Swords, ShieldAlert, EyeOff, Heart, Flame, Shield, HelpCircle
@@ -97,6 +97,9 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
 
   // Audio player hook
   const { isPlaying, progress, currentTime, playSong, stop, toggle } = useAudioPlayer();
+
+  // Clear any active confetti burst on screen unmount
+  useEffect(() => () => resetConfetti(), []);
 
   // Fullscreen & Landscape orientation hook
   const {
@@ -297,7 +300,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
     if (survivors.length === 1 && updatedPlayers.length > 1) {
       setTimeout(() => {
         setWinner(survivors[0]);
-        confetti({ particleCount: 180, spread: 100 });
+        fireConfetti('victory');
       }, 1500);
     }
   };
@@ -329,7 +332,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         artist: currentSong.artist,
       });
 
-      confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 } });
+      fireConfetti('bonus', { y: 0.6 });
     } else {
       // False alarm! Song was not cursed
       setSabotageSuccess(false);
@@ -430,11 +433,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
         setCanSteal(true);
       }
 
-      confetti({
-        particleCount: 60,
-        spread: 70,
-        origin: { y: 0.7 },
-      });
+      fireConfetti('correct', { y: 0.7 });
 
       const newCard: TimelineCard = {
         song_id: currentSong.id,
@@ -458,7 +457,7 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       if (updatedTimeline.length >= targetCards) {
         setTimeout(() => {
           setWinner(updatedPlayers[activePlayerIndex]);
-          confetti({ particleCount: 160, spread: 90 });
+          fireConfetti('victory');
         }, 1200);
       }
     }
@@ -560,12 +559,12 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       matchedAnswer: `¡Le arrebató "${stolenCard.title}" a ${targetPlayer.name}!`,
     });
 
-    confetti({ particleCount: 100, spread: 80, origin: { y: 0.6 } });
+    fireConfetti('bonus', { y: 0.6 });
 
     if (activePlayer.timeline.length >= targetCards) {
       setTimeout(() => {
         setWinner(activePlayer);
-        confetti({ particleCount: 160, spread: 90 });
+        fireConfetti('victory');
       }, 1200);
     }
   };
@@ -640,18 +639,19 @@ export const PassAndPlayScreen: React.FC<PassAndPlayScreenProps> = ({ initialMod
       artist: currentSong.artist,
     });
 
-    confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+    fireConfetti('bonus', { y: 0.6 });
 
     if (p.timeline.length >= targetCards) {
       setTimeout(() => {
         setWinner(p);
-        confetti({ particleCount: 180, spread: 90 });
+        fireConfetti('victory');
       }, 1200);
     }
   };
 
   // Next player's turn
   const nextTurn = () => {
+    resetConfetti();
     const nextSongIdx = (currentSongIndex + 1) % songsDeck.length;
     setCurrentSongIndex(nextSongIdx);
     setCurrentSong(songsDeck[nextSongIdx]);
