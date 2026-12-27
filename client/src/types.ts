@@ -116,6 +116,9 @@ export interface UserProfile {
   gamesWon: number;
   currentStreak: number;
   bestStreak: number;
+  lastConnection?: string | null;
+  hasPassword?: boolean;
+  hasGoogle?: boolean;
 }
 
 export type PresenceStatus = 'online' | 'in_game' | 'offline';

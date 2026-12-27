@@ -112,6 +112,8 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         avatar VARCHAR(20) NOT NULL DEFAULT '🎵',
         password_hash VARCHAR(255) NOT NULL,
         password_salt VARCHAR(64) NOT NULL,
+        google_sub VARCHAR(64) NULL DEFAULT NULL,
+        has_password TINYINT(1) NOT NULL DEFAULT 1,
         xp INT NOT NULL DEFAULT 0,
         level INT NOT NULL DEFAULT 1,
         games_played INT NOT NULL DEFAULT 0,
@@ -123,6 +125,7 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         PRIMARY KEY (id),
         UNIQUE KEY uniq_username (username),
         UNIQUE KEY uniq_email (email),
+        UNIQUE KEY uniq_google_sub (google_sub),
         UNIQUE KEY uniq_username_tag (username, tag_code)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -181,13 +184,29 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
 
-    // Idempotent column migration for existing databases (MySQL 8 compatible)
+    // Idempotent column migrations for existing databases (MySQL 8 compatible)
     const [lastConnCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'last_connection'");
     if (!lastConnCols || lastConnCols.length === 0) {
       await conn.query(
         'ALTER TABLE users ADD COLUMN last_connection TIMESTAMP NULL DEFAULT NULL AFTER best_streak'
       );
       console.log('✅ Added last_connection column to users table.');
+    }
+
+    const [googleSubCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'google_sub'");
+    if (!googleSubCols || googleSubCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN google_sub VARCHAR(64) NULL DEFAULT NULL AFTER password_salt, ADD UNIQUE KEY uniq_google_sub (google_sub)'
+      );
+      console.log('✅ Added google_sub column to users table.');
+    }
+
+    const [hasPwdCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'has_password'");
+    if (!hasPwdCols || hasPwdCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN has_password TINYINT(1) NOT NULL DEFAULT 1 AFTER google_sub'
+      );
+      console.log('✅ Added has_password column to users table.');
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

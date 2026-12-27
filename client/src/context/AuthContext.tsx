@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
+import { initGoogleSignIn, requestGoogleIdToken, signOutGoogleBestEffort } from '../lib/googleAuth';
 import { UserProfile } from '../types';
 
 const TOKEN_STORAGE_KEY = 'eraspin_auth_token_v1';
@@ -10,6 +11,7 @@ export const USER_AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '�
 
 interface AuthActionResult {
   success: boolean;
+  cancelled?: boolean;
   error?: string;
   message?: string;
   retryAfterSeconds?: number;
@@ -23,6 +25,7 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (identifier: string, password: string) => Promise<AuthActionResult>;
+  loginWithGoogle: () => Promise<AuthActionResult>;
   register: (payload: {
     username: string;
     email: string;
@@ -31,7 +34,7 @@ interface AuthContextValue {
     avatar?: string;
   }) => Promise<AuthActionResult>;
   logout: () => Promise<void>;
-  deleteAccount: (password: string) => Promise<AuthActionResult>;
+  deleteAccount: (payload: string | { password?: string; confirmText?: string }) => Promise<AuthActionResult>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<AuthActionResult>;
   requestPasswordReset: (identifier: string) => Promise<AuthActionResult>;
   resetPassword: (payload: { identifier: string; code: string; newPassword: string }) => Promise<AuthActionResult>;
@@ -123,9 +126,12 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
     }
   }, [purgeStoredSession]);
 
-  // Verify persisted session against server on mount
+  // Verify persisted session against server on mount and initialize Google OAuth plugin early (handles web OAuth popups)
   useEffect(() => {
     refreshUser();
+    initGoogleSignIn().catch(() => {
+      // Ignore lazy init failure until user clicks Google Sign-In
+    });
   }, [refreshUser]);
 
   // Bind socket to authenticated user for live presence, invites & XP sync
@@ -162,6 +168,47 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
         return {
           success: false,
           error: data?.error || 'Usuario/correo o contraseña incorrectos.',
+          retryAfterSeconds: data?.retryAfterSeconds,
+        };
+      }
+      try {
+        localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+        sessionStorage.removeItem(GUEST_STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      setToken(data.token);
+      setUser(data.user);
+      setIsGuest(false);
+      return { success: true };
+    } catch {
+      return { success: false, error: 'Sin conexión con el servidor. Verifica tu internet.' };
+    }
+  }, []);
+
+  const loginWithGoogle = useCallback(async (): Promise<AuthActionResult> => {
+    const googleRes = await requestGoogleIdToken();
+    if (googleRes.cancelled) {
+      return { success: false, cancelled: true };
+    }
+    if (!googleRes.idToken) {
+      return {
+        success: false,
+        error: googleRes.error || 'No se pudo iniciar sesión con Google.',
+      };
+    }
+
+    try {
+      const res = await fetch(getApiUrl('/api/auth/google'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken: googleRes.idToken }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success || !data.token || !data.user) {
+        return {
+          success: false,
+          error: data?.error || 'No se pudo verificar tu cuenta de Google.',
           retryAfterSeconds: data?.retryAfterSeconds,
         };
       }
@@ -234,6 +281,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
         // Best-effort server-side revocation even if offline
       }
     }
+    void signOutGoogleBestEffort();
     try {
       sessionStorage.removeItem(GUEST_STORAGE_KEY);
     } catch {
@@ -244,11 +292,12 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
   }, [socket, purgeStoredSession]);
 
   const deleteAccount = useCallback(
-    async (password: string): Promise<AuthActionResult> => {
+    async (payload: string | { password?: string; confirmText?: string }): Promise<AuthActionResult> => {
       const currentToken = tokenRef.current;
       if (!currentToken) {
         return { success: false, error: 'Debes iniciar sesión para eliminar tu cuenta.' };
       }
+      const bodyPayload = typeof payload === 'string' ? { password: payload } : payload;
       try {
         const res = await fetch(getApiUrl('/api/auth/account'), {
           method: 'DELETE',
@@ -256,7 +305,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
             'Content-Type': 'application/json',
             Authorization: `Bearer ${currentToken}`,
           },
-          body: JSON.stringify({ password }),
+          body: JSON.stringify(bodyPayload),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.success) {
@@ -269,6 +318,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
         if (socket) {
           socket.emit('logout_socket');
         }
+        void signOutGoogleBestEffort();
         try {
           sessionStorage.removeItem(GUEST_STORAGE_KEY);
         } catch {
@@ -414,6 +464,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
         isLoading,
         isAuthenticated: Boolean(user && token),
         login,
+        loginWithGoogle,
         register,
         logout,
         deleteAccount,

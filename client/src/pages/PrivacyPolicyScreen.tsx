@@ -30,20 +30,29 @@ export const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({
 }) => {
   const { user, isAuthenticated, deleteAccount, exitGuestToAuth } = useAuth();
   const [password, setPassword] = useState('');
+  const [confirmText, setConfirmText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletedSuccess, setDeletedSuccess] = useState(false);
 
+  const requiresPassword = user?.hasPassword !== false;
+
   const handleDeleteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || !password) return;
+    if (submitting) return;
+    if (requiresPassword && !password) return;
+    if (!requiresPassword && confirmText.trim().toUpperCase() !== 'ELIMINAR') return;
+
     setError(null);
     setSubmitting(true);
-    const res = await deleteAccount(password);
+    const res = await deleteAccount(
+      requiresPassword ? { password } : { confirmText: confirmText.trim().toUpperCase() }
+    );
     setSubmitting(false);
     if (res.success) {
       setDeletedSuccess(true);
       setPassword('');
+      setConfirmText('');
     } else {
       setError(res.error || 'No se pudo eliminar la cuenta.');
     }
@@ -291,20 +300,37 @@ export const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({
                 </span>
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-slate-300 block mb-1.5">
-                  Confirma con tu contraseña actual
-                </label>
-                <input
-                  type="password"
-                  required
-                  maxLength={72}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Ingresa tu contraseña actual"
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-rose-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
-                />
-              </div>
+              {requiresPassword ? (
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    Confirma con tu contraseña actual
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    maxLength={72}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Ingresa tu contraseña actual"
+                    className="w-full bg-slate-950 border border-slate-700 focus:border-rose-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="text-xs font-bold text-slate-300 block mb-1.5">
+                    Escribe <span className="text-rose-400 font-mono">ELIMINAR</span> para confirmar
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={24}
+                    value={confirmText}
+                    onChange={(e) => setConfirmText(e.target.value)}
+                    placeholder="ELIMINAR"
+                    className="w-full bg-slate-950 border border-slate-700 focus:border-rose-500 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono uppercase outline-none"
+                  />
+                </div>
+              )}
 
               {error && (
                 <div className="bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs rounded-xl px-3 py-2">
@@ -314,7 +340,12 @@ export const PrivacyPolicyScreen: React.FC<PrivacyPolicyScreenProps> = ({
 
               <button
                 type="submit"
-                disabled={submitting || password.length < 6}
+                disabled={
+                  submitting ||
+                  (requiresPassword
+                    ? password.length < 6
+                    : confirmText.trim().toUpperCase() !== 'ELIMINAR')
+                }
                 className="w-full bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-black py-3 rounded-xl text-xs flex items-center justify-center gap-2 transition"
               >
                 <Trash2 className="w-4 h-4" />

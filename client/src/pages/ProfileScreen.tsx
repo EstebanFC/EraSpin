@@ -44,6 +44,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   // Delete Account modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -131,18 +132,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
     }
   };
 
+  const requiresPasswordForAccount = user.hasPassword !== false;
+
   const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (deleting || deletePassword.length < 6) return;
+    if (deleting) return;
+    if (requiresPasswordForAccount && deletePassword.length < 6) return;
+    if (!requiresPasswordForAccount && deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR') return;
+
     setDeleteError(null);
     setDeleting(true);
-    const res = await deleteAccount(deletePassword);
+    const res = await deleteAccount(
+      requiresPasswordForAccount
+        ? { password: deletePassword }
+        : { confirmText: deleteConfirmText.trim().toUpperCase() }
+    );
     setDeleting(false);
     if (!res.success) {
       setDeleteError(res.error || 'No se pudo eliminar la cuenta.');
     } else {
       setShowDeleteModal(false);
       setDeletePassword('');
+      setDeleteConfirmText('');
     }
   };
 
@@ -288,18 +299,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           Cuenta, Seguridad y Privacidad
         </h2>
 
-        {/* Change Password Toggle & Form */}
-        <button
-          type="button"
-          onClick={() => {
-            setShowChangePwd((v) => !v);
-            setPwdFeedback(null);
-          }}
-          className="w-full py-2.5 px-4 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
-        >
-          <KeyRound className="w-4 h-4 text-amber-400" />
-          {showChangePwd ? 'Ocultar Cambio de Contraseña' : 'Cambiar Contraseña'}
-        </button>
+        {/* Change Password Toggle & Form (only shown when user has a local password) */}
+        {requiresPasswordForAccount ? (
+          <button
+            type="button"
+            onClick={() => {
+              setShowChangePwd((v) => !v);
+              setPwdFeedback(null);
+            }}
+            className="w-full py-2.5 px-4 rounded-xl bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-200 font-semibold text-xs flex items-center justify-center gap-2 transition"
+          >
+            <KeyRound className="w-4 h-4 text-amber-400" />
+            {showChangePwd ? 'Ocultar Cambio de Contraseña' : 'Cambiar Contraseña'}
+          </button>
+        ) : (
+          <div className="w-full py-2 px-3.5 rounded-xl bg-slate-950/60 border border-slate-800/80 text-slate-400 text-[11px] flex items-center justify-center gap-2">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Inicio de sesión gestionado con tu cuenta de Google</span>
+          </div>
+        )}
 
         {showChangePwd && (
           <form onSubmit={handleChangePassword} className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 flex flex-col gap-2.5">
@@ -383,6 +401,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           onClick={() => {
             setDeleteError(null);
             setDeletePassword('');
+            setDeleteConfirmText('');
             setShowDeleteModal(true);
           }}
           className="w-full py-2.5 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-300 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98]"
@@ -418,21 +437,38 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
             </div>
 
             <form onSubmit={handleConfirmDeleteAccount} className="flex flex-col gap-3">
-              <div>
-                <label className="text-[11px] font-bold text-slate-300 block mb-1">
-                  Ingresa tu contraseña actual para confirmar
-                </label>
-                <input
-                  type="password"
-                  required
-                  maxLength={72}
-                  autoComplete="current-password"
-                  value={deletePassword}
-                  onChange={(e) => setDeletePassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full bg-slate-950 border border-slate-700 focus:border-rose-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
-                />
-              </div>
+              {requiresPasswordForAccount ? (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    Ingresa tu contraseña actual para confirmar
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    maxLength={72}
+                    autoComplete="current-password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full bg-slate-950 border border-slate-700 focus:border-rose-500 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none"
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-300 block mb-1">
+                    Escribe <span className="text-rose-400 font-mono">ELIMINAR</span> para confirmar
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    maxLength={24}
+                    value={deleteConfirmText}
+                    onChange={(e) => setDeleteConfirmText(e.target.value)}
+                    placeholder="ELIMINAR"
+                    className="w-full bg-slate-950 border border-slate-700 focus:border-rose-500 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono uppercase outline-none"
+                  />
+                </div>
+              )}
 
               {deleteError && (
                 <div className="bg-rose-500/15 border border-rose-500/40 text-rose-200 text-xs rounded-xl px-3 py-2">
@@ -450,7 +486,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                 </button>
                 <button
                   type="submit"
-                  disabled={deleting || deletePassword.length < 6}
+                  disabled={
+                    deleting ||
+                    (requiresPasswordForAccount
+                      ? deletePassword.length < 6
+                      : deleteConfirmText.trim().toUpperCase() !== 'ELIMINAR')
+                  }
                   className="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-black text-xs flex items-center justify-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" />

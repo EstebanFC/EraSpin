@@ -1,4 +1,6 @@
+import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
+import { OAuth2Client } from 'google-auth-library';
 import { pool } from '../config/db.js';
 import {
   AuthenticatedRequest,
@@ -25,6 +27,40 @@ import { isEmailProviderConfigured, sendPasswordResetEmail } from '../services/e
 export const authRouter = Router();
 
 const ALLOWED_AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥', '🎺', '🎻', '🪩', '⚡', '👑', '🌟', '🚀', '🦄'];
+
+const GOOGLE_CLIENT_ID = (
+  process.env.GOOGLE_CLIENT_ID ||
+  '679769659377-dv4lmbsvd9lodvuk1qhlnn3rjcjd3cc5.apps.googleusercontent.com'
+).trim();
+
+const googleOAuthClient = new OAuth2Client(GOOGLE_CLIENT_ID);
+
+async function buildUniqueUsername(email: string, givenName?: string): Promise<string> {
+  const emailPrefix = email.split('@')[0] || '';
+  const rawBase = (givenName || emailPrefix || 'player')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_.-]/g, '')
+    .slice(0, 18);
+
+  const base = rawBase.length >= 3 ? rawBase : `player${crypto.randomInt(100, 999)}`;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const candidate =
+      attempt === 0
+        ? base
+        : `${base.slice(0, 18)}_${crypto.randomInt(10, 9999)}`.slice(0, 24);
+    const [rows]: any = await pool.query('SELECT id FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1', [
+      candidate,
+    ]);
+    if (!rows || rows.length === 0) {
+      return candidate;
+    }
+  }
+
+  return `user_${crypto.randomBytes(4).toString('hex')}`;
+}
 
 // POST /api/auth/register
 authRouter.post('/register', async (req: Request, res: Response) => {
@@ -169,6 +205,116 @@ authRouter.post('/login', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('[auth/login error]:', err.message);
     return res.status(500).json({ success: false, error: 'Error al iniciar sesión. Intenta de nuevo.' });
+  }
+});
+
+// POST /api/auth/google — Verify Google ID token cryptographically and sign in or create account
+authRouter.post('/google', async (req: Request, res: Response) => {
+  try {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const rateKey = `google:${ip}`;
+    const rateCheck = checkLoginRateLimit(rateKey);
+    if (!rateCheck.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Demasiados intentos. Espera ${rateCheck.retryAfterSeconds} segundos.`,
+        retryAfterSeconds: rateCheck.retryAfterSeconds,
+      });
+    }
+
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
+    if (!idToken || idToken.length > 8192) {
+      recordLoginFailure(rateKey);
+      return res.status(400).json({
+        success: false,
+        error: 'Token de Google inválido.',
+      });
+    }
+
+    let payload: any = null;
+    try {
+      const ticket = await googleOAuthClient.verifyIdToken({
+        idToken,
+        audience: GOOGLE_CLIENT_ID,
+      });
+      payload = ticket.getPayload();
+    } catch (verifyErr: any) {
+      console.error('[auth/google verify error]:', verifyErr?.message);
+      recordLoginFailure(rateKey);
+      return res.status(401).json({
+        success: false,
+        error: 'No se pudo verificar tu sesión de Google. Intenta de nuevo.',
+      });
+    }
+
+    const googleSub = typeof payload?.sub === 'string' ? payload.sub.trim() : '';
+    const email = sanitizeString(payload?.email, 120).toLowerCase();
+    const emailVerified = Boolean(payload?.email_verified);
+
+    if (!googleSub || !isValidEmail(email) || !emailVerified) {
+      recordLoginFailure(rateKey);
+      return res.status(401).json({
+        success: false,
+        error: 'Tu cuenta de Google debe tener un correo electrónico verificado.',
+      });
+    }
+
+    // 1. Lookup by google_sub first, then fallback to verified email to seamlessly link existing accounts
+    let [rows]: any = await pool.query('SELECT * FROM users WHERE google_sub = ? LIMIT 1', [googleSub]);
+    let userRow = rows[0];
+    let isNewUser = false;
+
+    if (!userRow) {
+      const [byEmail]: any = await pool.query('SELECT * FROM users WHERE LOWER(email) = ? LIMIT 1', [email]);
+      userRow = byEmail[0];
+      if (userRow) {
+        await pool.query('UPDATE users SET google_sub = ?, last_connection = NOW() WHERE id = ?', [
+          googleSub,
+          userRow.id,
+        ]);
+        userRow.google_sub = googleSub;
+        userRow.last_connection = new Date();
+      }
+    }
+
+    if (!userRow) {
+      isNewUser = true;
+      const username = await buildUniqueUsername(email, payload?.given_name);
+      const rawDisplay = sanitizeString(payload?.given_name || payload?.name || username, 24);
+      const displayName = rawDisplay.length >= 2 ? rawDisplay : username.slice(0, 24);
+      const avatar = ALLOWED_AVATARS[crypto.randomInt(0, ALLOWED_AVATARS.length)];
+      const tagCode = generateTagCode();
+      // Store a random unguessable password hash for Google-only accounts (has_password = 0)
+      const { hash, salt } = hashPassword(crypto.randomBytes(32).toString('hex'));
+
+      const [insertRes]: any = await pool.query(
+        `INSERT INTO users (username, email, tag_code, display_name, avatar, password_hash, password_salt, google_sub, has_password, last_connection)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NOW())`,
+        [username, email, tagCode, displayName, avatar, hash, salt, googleSub]
+      );
+
+      const [[created]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [insertRes.insertId]);
+      userRow = created;
+    } else {
+      touchUserLastConnection(userRow.id, true);
+      userRow.last_connection = new Date();
+    }
+
+    clearLoginFailures(rateKey);
+    const token = await createUserSession(userRow.id);
+
+    return res.status(isNewUser ? 201 : 200).json({
+      success: true,
+      token,
+      user: mapUserRow(userRow, true),
+      isNewUser,
+    });
+  } catch (err: any) {
+    console.error('[auth/google error]:', err.message);
+    return res.status(500).json({
+      success: false,
+      error: 'No se pudo iniciar sesión con Google. Intenta de nuevo.',
+    });
   }
 });
 
@@ -474,7 +620,7 @@ authRouter.post('/reset-password', async (req: Request, res: Response) => {
     }
 
     const { hash, salt } = hashPassword(newPassword);
-    await pool.query('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?', [
+    await pool.query('UPDATE users SET password_hash = ?, password_salt = ?, has_password = 1 WHERE id = ?', [
       hash,
       salt,
       userRow.id,
@@ -526,34 +672,50 @@ authRouter.delete('/account', requireAuth, async (req: AuthenticatedRequest, res
       });
     }
 
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (password.length < 6 || password.length > 72) {
-      recordLoginFailure(rateKey);
-      return res.status(401).json({
-        success: false,
-        error: 'Contraseña incorrecta. Ingresa tu contraseña actual para confirmar.',
-      });
+    const [rows]: any = await pool.query(
+      'SELECT id, password_hash, password_salt, has_password FROM users WHERE id = ? LIMIT 1',
+      [userId]
+    );
+    const userRow = rows[0];
+    if (!userRow) {
+      return res.status(404).json({ success: false, error: 'Cuenta no encontrada.' });
     }
 
-    const [rows]: any = await pool.query('SELECT id, password_hash, password_salt FROM users WHERE id = ? LIMIT 1', [
-      userId,
-    ]);
-    const userRow = rows[0];
-    const isValid = verifyPasswordTimingSafe(password, userRow?.password_hash, userRow?.password_salt);
+    const requiresPassword = userRow.has_password !== 0;
 
-    if (!userRow || !isValid) {
-      const failure = recordLoginFailure(rateKey);
-      if (failure.locked) {
-        return res.status(429).json({
+    if (requiresPassword) {
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      if (password.length < 6 || password.length > 72) {
+        recordLoginFailure(rateKey);
+        return res.status(401).json({
           success: false,
-          error: `Demasiados intentos fallidos. Espera ${failure.retryAfterSeconds} segundos.`,
-          retryAfterSeconds: failure.retryAfterSeconds,
+          error: 'Contraseña incorrecta. Ingresa tu contraseña actual para confirmar.',
         });
       }
-      return res.status(401).json({
-        success: false,
-        error: 'Contraseña incorrecta. Ingresa tu contraseña actual para confirmar.',
-      });
+
+      const isValid = verifyPasswordTimingSafe(password, userRow?.password_hash, userRow?.password_salt);
+      if (!isValid) {
+        const failure = recordLoginFailure(rateKey);
+        if (failure.locked) {
+          return res.status(429).json({
+            success: false,
+            error: `Demasiados intentos fallidos. Espera ${failure.retryAfterSeconds} segundos.`,
+            retryAfterSeconds: failure.retryAfterSeconds,
+          });
+        }
+        return res.status(401).json({
+          success: false,
+          error: 'Contraseña incorrecta. Ingresa tu contraseña actual para confirmar.',
+        });
+      }
+    } else {
+      const confirmText = sanitizeString(req.body?.confirmText, 24).toUpperCase();
+      if (confirmText !== 'ELIMINAR') {
+        return res.status(400).json({
+          success: false,
+          error: 'Escribe ELIMINAR para confirmar el borrado permanente de tu cuenta.',
+        });
+      }
     }
 
     clearLoginFailures(rateKey);

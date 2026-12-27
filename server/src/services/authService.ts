@@ -30,6 +30,8 @@ export interface PublicUserProfile {
   currentStreak: number;
   bestStreak: number;
   lastConnection?: string | null;
+  hasPassword?: boolean;
+  hasGoogle?: boolean;
 }
 
 export interface AuthenticatedRequest extends Request {
@@ -163,6 +165,8 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
   };
   if (includeEmail) {
     profile.email = row.email;
+    profile.hasPassword = row.has_password === undefined ? true : Boolean(row.has_password);
+    profile.hasGoogle = Boolean(row.google_sub);
   }
   return profile;
 }
