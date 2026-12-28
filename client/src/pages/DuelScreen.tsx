@@ -14,6 +14,10 @@ import {
   Clock,
   SlidersHorizontal,
   HelpCircle,
+  History,
+  Flame,
+  LogIn,
+  RefreshCw,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { AudioBar } from '../components/AudioBar';
@@ -53,6 +57,42 @@ interface HeadToHeadVerdict {
   challenger: { name: string; avatar: string; title: string | null; score: number; results: boolean[]; timeMs: number };
 }
 
+interface DuelHistoryData {
+  stats: {
+    total: number;
+    completed: number;
+    wins: number;
+    losses: number;
+    ties: number;
+    pending: number;
+    winRate: number;
+  };
+  rivalries: Array<{
+    name: string;
+    avatar: string;
+    wins: number;
+    losses: number;
+    ties: number;
+    played: number;
+  }>;
+  duels: Array<{
+    code: string;
+    role: 'creator' | 'challenger';
+    status: 'pending' | 'won' | 'lost' | 'tie';
+    myScore: number;
+    myTimeMs: number;
+    myResults: boolean[];
+    opponentName: string | null;
+    opponentAvatar: string;
+    opponentScore: number | null;
+    opponentTimeMs: number | null;
+    opponentResults: boolean[] | null;
+    shareUrl: string;
+    createdAt: string;
+    completedAt: string | null;
+  }>;
+}
+
 function isValidPlacement(timeline: TimelineCard[], slotIndex: number, year: number): boolean {
   const prev = slotIndex > 0 ? timeline[slotIndex - 1] : null;
   const next = slotIndex < timeline.length ? timeline[slotIndex] : null;
@@ -69,13 +109,17 @@ function fmtSec(ms: number): string {
 }
 
 export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBackToHome }) => {
-  const { user, isAuthenticated, authFetch, refreshUser } = useAuth();
+  const { user, isAuthenticated, authFetch, refreshUser, exitGuestToAuth } = useAuth();
   const { isPlaying, progress, currentTime, playSong, stop, toggle, unlockAudio } = useAudioPlayer();
 
   const [duelCode, setDuelCode] = useState(initialCode.trim().toUpperCase());
   const isAcceptMode = duelCode.length >= 4;
 
   const [phase, setPhase] = useState<'intro' | 'playing' | 'created' | 'verdict'>('intro');
+  const [introTab, setIntroTab] = useState<'new' | 'history'>('new');
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyData, setHistoryData] = useState<DuelHistoryData | null>(null);
+  const [resentCode, setResentCode] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,6 +169,32 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
       resetConfetti();
     };
   }, [stop]);
+
+  const loadHistory = useCallback(async () => {
+    if (!isAuthenticated) return;
+    setHistoryLoading(true);
+    try {
+      const res = await authFetch('/api/duels/my/history');
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        setHistoryData({
+          stats: data.stats,
+          rivalries: data.rivalries || [],
+          duels: data.duels || [],
+        });
+      }
+    } catch {
+      // ignore offline
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [isAuthenticated, authFetch]);
+
+  useEffect(() => {
+    if (phase === 'intro' && !isAcceptMode && isAuthenticated) {
+      loadHistory();
+    }
+  }, [phase, isAcceptMode, isAuthenticated, loadHistory]);
 
   // If opened from ?duel=CODE, load that duel immediately
   const loadIncomingDuel = useCallback(async (codeToLoad: string) => {
@@ -484,10 +554,217 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
             </button>
           </div>
         ) : (
-          <div className="flex flex-col gap-3.5 my-auto">
-            <div className="bg-gradient-to-r from-pink-950/60 via-slate-900 to-amber-950/50 border border-pink-500/35 rounded-3xl p-4 text-xs text-slate-200 leading-relaxed">
-              <strong className="text-amber-300">¿Cómo funciona?</strong> Juega 5 canciones seguidas contra el reloj. Al terminar te damos un <strong>link de WhatsApp</strong> para que tu amigo juegue <strong>exactamente las mismas 5 canciones</strong> y vean quién gana.
+          <div className="flex flex-col gap-3.5 flex-1">
+            {/* Switch Tabs: Nuevo Duelo vs Mi Historial */}
+            <div className="grid grid-cols-2 bg-slate-900 border border-slate-800 p-1 rounded-2xl text-xs font-black">
+              <button
+                type="button"
+                onClick={() => setIntroTab('new')}
+                className={`py-2 rounded-xl flex items-center justify-center gap-1.5 transition ${
+                  introTab === 'new'
+                    ? 'bg-gradient-to-r from-pink-600 to-purple-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>Nuevo Duelo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIntroTab('history');
+                  if (isAuthenticated) loadHistory();
+                }}
+                className={`py-2 rounded-xl flex items-center justify-center gap-1.5 transition ${
+                  introTab === 'history'
+                    ? 'bg-gradient-to-r from-amber-500 to-pink-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Mi Historial</span>
+                {historyData && historyData.stats.total > 0 && (
+                  <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-950/70 text-amber-200 font-mono">
+                    {historyData.stats.wins}W-{historyData.stats.losses}L
+                  </span>
+                )}
+              </button>
             </div>
+
+            {introTab === 'history' ? (
+              !isAuthenticated ? (
+                <div className="my-auto bg-slate-900/90 border border-slate-800 rounded-3xl p-6 text-center flex flex-col items-center gap-3">
+                  <History className="w-9 h-9 text-amber-400" />
+                  <h3 className="text-base font-black text-white">Guarda tu historial 1 vs 1</h3>
+                  <p className="text-xs text-slate-400 max-w-[270px]">
+                    Inicia sesión gratis para llevar tu récord de victorias, derrotas, duelos pendientes y rivalidades directas contra tus amigos.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={exitGuestToAuth}
+                    className="mt-1 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-pink-600 to-purple-600 text-white font-black text-xs flex items-center gap-1.5 shadow-lg"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    Iniciar Sesión / Registrarme
+                  </button>
+                </div>
+              ) : historyLoading && !historyData ? (
+                <div className="my-auto py-12 flex flex-col items-center gap-2 text-xs text-slate-400">
+                  <Loader2 className="w-6 h-6 animate-spin text-amber-400" />
+                  Cargando historial de duelos...
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {/* Stats Summary Grid */}
+                  <div className="grid grid-cols-4 gap-2 text-center">
+                    <div className="bg-emerald-950/40 border border-emerald-500/35 rounded-2xl p-2.5">
+                      <div className="text-lg font-black text-emerald-300">{historyData?.stats.wins ?? 0}</div>
+                      <div className="text-[9px] font-bold uppercase text-emerald-200/80">Ganados</div>
+                    </div>
+                    <div className="bg-rose-950/40 border border-rose-500/35 rounded-2xl p-2.5">
+                      <div className="text-lg font-black text-rose-300">{historyData?.stats.losses ?? 0}</div>
+                      <div className="text-[9px] font-bold uppercase text-rose-200/80">Perdidos</div>
+                    </div>
+                    <div className="bg-slate-900 border border-slate-700 rounded-2xl p-2.5">
+                      <div className="text-lg font-black text-slate-200">{historyData?.stats.ties ?? 0}</div>
+                      <div className="text-[9px] font-bold uppercase text-slate-400">Empates</div>
+                    </div>
+                    <div className="bg-amber-950/40 border border-amber-500/35 rounded-2xl p-2.5">
+                      <div className="text-lg font-black text-amber-300">{historyData?.stats.pending ?? 0}</div>
+                      <div className="text-[9px] font-bold uppercase text-amber-200/80">Pendientes</div>
+                    </div>
+                  </div>
+
+                  {/* Direct Rivalries */}
+                  {historyData && historyData.rivalries.length > 0 && (
+                    <div className="bg-slate-900/90 border border-purple-500/30 rounded-2xl p-3 flex flex-col gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-purple-300 flex items-center gap-1">
+                        <Flame className="w-3.5 h-3.5 text-orange-400" /> Rivalidades Directas
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {historyData.rivalries.map((r) => (
+                          <div
+                            key={r.name}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-slate-800 text-xs"
+                          >
+                            <span>{r.avatar}</span>
+                            <span className="font-bold text-white max-w-[100px] truncate">{r.name}</span>
+                            <span className="font-mono text-[10px] font-black text-emerald-300">
+                              {r.wins}W
+                            </span>
+                            <span className="text-slate-600">-</span>
+                            <span className="font-mono text-[10px] font-black text-rose-300">
+                              {r.losses}L
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Recent Duels List */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                      Duelos Recientes ({historyData?.duels.length ?? 0})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={loadHistory}
+                      className="text-[11px] text-cyan-300 hover:text-cyan-200 flex items-center gap-1 font-bold"
+                    >
+                      <RefreshCw className={`w-3 h-3 ${historyLoading ? 'animate-spin' : ''}`} />
+                      Actualizar
+                    </button>
+                  </div>
+
+                  {!historyData || historyData.duels.length === 0 ? (
+                    <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
+                      Aún no has jugado duelos 1 vs 1. ¡Crea uno y reta a tus amigos por WhatsApp!
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-[380px] overflow-y-auto pr-0.5">
+                      {historyData.duels.map((d) => {
+                        const badge =
+                          d.status === 'won'
+                            ? { text: '🏆 Victoria', cls: 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300' }
+                            : d.status === 'lost'
+                              ? { text: '💀 Derrota', cls: 'bg-rose-500/20 border-rose-400/50 text-rose-300' }
+                              : d.status === 'tie'
+                                ? { text: '🤝 Empate', cls: 'bg-slate-700/60 border-slate-500 text-slate-200' }
+                                : { text: '⏳ Pendiente', cls: 'bg-amber-500/20 border-amber-400/50 text-amber-200' };
+                        return (
+                          <div
+                            key={d.code}
+                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-col gap-2"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-lg shrink-0">
+                                  {d.status === 'pending' ? '⚔️' : d.opponentAvatar}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-black text-white truncate">
+                                    {d.status === 'pending'
+                                      ? `Reto #${d.code} (esperando rival)`
+                                      : `vs ${d.opponentName || 'Rival'}`}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400 font-mono">
+                                    Tú: {d.myScore}/5 ({fmtSec(d.myTimeMs)})
+                                    {d.status !== 'pending' && d.opponentScore !== null && (
+                                      <> • Rival: {d.opponentScore}/5 ({fmtSec(d.opponentTimeMs || 0)})</>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border shrink-0 ${badge.cls}`}>
+                                {badge.text}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                              <span className="text-xs tracking-widest">
+                                {d.myResults.map((ok) => (ok ? '🟩' : '🟥')).join('')}
+                              </span>
+                              {d.status === 'pending' ? (
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const grid = d.myResults.map((ok) => (ok ? '🟩' : '🟥')).join('');
+                                    await shareMatchResult({
+                                      title: 'Reto EraSpin 1 vs 1',
+                                      text: `⚔️ ¡Te reto en EraSpin 1 vs 1!\nSaqué ${d.myScore}/5 en ${fmtSec(d.myTimeMs)} (${grid})\nJuega las MISMAS 5 canciones aquí:`,
+                                      url: d.shareUrl,
+                                    });
+                                    setResentCode(d.code);
+                                    setTimeout(() => setResentCode(null), 2200);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 font-bold text-[10px] flex items-center gap-1"
+                                >
+                                  {resentCode === d.code ? <Check className="w-3 h-3" /> : <Share2 className="w-3 h-3" />}
+                                  {resentCode === d.code ? '¡Copiado!' : 'Reenviar Link'}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setIntroTab('new')}
+                                  className="px-2.5 py-1 rounded-lg bg-pink-500/20 hover:bg-pink-500/30 border border-pink-400/45 text-pink-200 font-bold text-[10px] flex items-center gap-1"
+                                >
+                                  <Swords className="w-3 h-3" /> Revancha
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            ) : (
+              <div className="flex flex-col gap-3.5 my-auto">
+                <div className="bg-gradient-to-r from-pink-950/60 via-slate-900 to-amber-950/50 border border-pink-500/35 rounded-3xl p-4 text-xs text-slate-200 leading-relaxed">
+                  <strong className="text-amber-300">¿Cómo funciona?</strong> Juega 5 canciones seguidas contra el reloj. Al terminar te damos un <strong>link de WhatsApp</strong> para que tu amigo juegue <strong>exactamente las mismas 5 canciones</strong> y vean quién gana.
+                </div>
 
             {!isAuthenticated && (
               <div>
@@ -585,6 +862,8 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Swords className="w-4 h-4" />}
               <span>{loading ? 'Preparando 5 canciones...' : 'Jugar y Crear Link de Reto'}</span>
             </button>
+              </div>
+            )}
           </div>
         )}
       </MobileContainer>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Trophy,
   Flame,
@@ -22,6 +22,7 @@ import {
   Shield,
   Share2,
   QrCode,
+  Swords,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { AchievementsShowcase } from '../components/AchievementsShowcase';
@@ -38,7 +39,20 @@ interface ProfileScreenProps {
 }
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolicy, onOpenTerms }) => {
-  const { user, isAuthenticated, updateProfile, logout, deleteAccount, changePassword, exitGuestToAuth } = useAuth();
+  const { user, isAuthenticated, authFetch, updateProfile, logout, deleteAccount, changePassword, exitGuestToAuth } = useAuth();
+  const [duelStats, setDuelStats] = useState<{ wins: number; losses: number; ties: number; pending: number } | null>(null);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    authFetch('/api/duels/my/history')
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.success && data.stats) {
+          setDuelStats(data.stats);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated, authFetch]);
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [avatar, setAvatar] = useState(user?.avatar || '🎵');
   const [saving, setSaving] = useState(false);
@@ -314,6 +328,32 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           </div>
         </div>
       </div>
+
+      {/* 1v1 Duels Record Strip */}
+      {duelStats && (duelStats.wins + duelStats.losses + duelStats.ties + duelStats.pending > 0) && (
+        <div className="bg-gradient-to-r from-rose-950/45 via-slate-900 to-amber-950/45 border border-amber-500/30 rounded-2xl px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center shrink-0">
+              <Swords className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="text-xs font-black text-white">Récord en Duelos 1 vs 1</div>
+              <div className="text-[11px] text-slate-400">
+                {duelStats.pending > 0
+                  ? `${duelStats.pending} ${duelStats.pending === 1 ? 'reto pendiente' : 'retos pendientes'}`
+                  : 'Historial guardado por cuenta'}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 font-mono text-xs font-black shrink-0">
+            <span className="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300">{duelStats.wins}W</span>
+            <span className="px-2 py-0.5 rounded-lg bg-rose-500/20 text-rose-300">{duelStats.losses}L</span>
+            {duelStats.ties > 0 && (
+              <span className="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-300">{duelStats.ties}E</span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Achievements / Equippable Titles Showcase */}
       <AchievementsShowcase

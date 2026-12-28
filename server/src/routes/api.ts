@@ -931,6 +931,138 @@ apiRouter.post('/duels', async (req: Request, res: Response) => {
   }
 });
 
+// GET /api/duels/my/history — Authenticated user's 1v1 duel history, stats, and head-to-head rivalries
+apiRouter.get('/duels/my/history', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const [rows]: any = await pool.query(
+      `SELECT code, creator_user_id, creator_name, creator_avatar, creator_score, creator_results_json, creator_time_ms,
+              challenger_user_id, challenger_name, challenger_avatar, challenger_score, challenger_results_json, challenger_time_ms,
+              completed_at, created_at
+       FROM duels
+       WHERE creator_user_id = ? OR challenger_user_id = ?
+       ORDER BY COALESCE(completed_at, created_at) DESC
+       LIMIT 40`,
+      [userId, userId]
+    );
+
+    const parseArr = (v: any): boolean[] => {
+      if (!v) return [];
+      try {
+        return typeof v === 'string' ? JSON.parse(v) : Array.isArray(v) ? v : [];
+      } catch {
+        return [];
+      }
+    };
+
+    let wins = 0;
+    let losses = 0;
+    let ties = 0;
+    let pending = 0;
+
+    const rivalryMap = new Map<
+      string,
+      { name: string; avatar: string; wins: number; losses: number; ties: number; played: number }
+    >();
+
+    const duels = (rows || []).map((row: any) => {
+      const isCreator = Number(row.creator_user_id) === userId;
+      const isCompleted = row.challenger_score !== null && row.challenger_score !== undefined;
+
+      const myScore = isCreator ? Number(row.creator_score) : Number(row.challenger_score);
+      const myTimeMs = isCreator ? Number(row.creator_time_ms) : Number(row.challenger_time_ms);
+      const myResults = parseArr(isCreator ? row.creator_results_json : row.challenger_results_json);
+
+      const oppScore = isCompleted
+        ? isCreator
+          ? Number(row.challenger_score)
+          : Number(row.creator_score)
+        : null;
+      const oppTimeMs = isCompleted
+        ? isCreator
+          ? Number(row.challenger_time_ms)
+          : Number(row.creator_time_ms)
+        : null;
+      const oppResults = isCompleted
+        ? parseArr(isCreator ? row.challenger_results_json : row.creator_results_json)
+        : null;
+      const oppName = isCreator ? row.challenger_name || null : row.creator_name;
+      const oppAvatar = isCreator ? row.challenger_avatar || '🔥' : row.creator_avatar || '🎵';
+      const oppUserId = isCreator ? row.challenger_user_id : row.creator_user_id;
+
+      let status: 'pending' | 'won' | 'lost' | 'tie' = 'pending';
+      if (!isCompleted) {
+        pending += 1;
+      } else {
+        if (myScore > oppScore!) status = 'won';
+        else if (myScore < oppScore!) status = 'lost';
+        else if (myTimeMs < oppTimeMs!) status = 'won';
+        else if (myTimeMs > oppTimeMs!) status = 'lost';
+        else status = 'tie';
+
+        if (status === 'won') wins += 1;
+        else if (status === 'lost') losses += 1;
+        else ties += 1;
+
+        const rKey = oppUserId ? `u:${oppUserId}` : `n:${String(oppName || 'rival').toLowerCase().trim()}`;
+        const prev = rivalryMap.get(rKey) || {
+          name: oppName || 'Rival',
+          avatar: oppAvatar || '🎵',
+          wins: 0,
+          losses: 0,
+          ties: 0,
+          played: 0,
+        };
+        prev.played += 1;
+        if (status === 'won') prev.wins += 1;
+        else if (status === 'lost') prev.losses += 1;
+        else prev.ties += 1;
+        rivalryMap.set(rKey, prev);
+      }
+
+      return {
+        code: row.code,
+        role: isCreator ? 'creator' : 'challenger',
+        status,
+        myScore,
+        myTimeMs,
+        myResults,
+        opponentName: oppName,
+        opponentAvatar: oppAvatar,
+        opponentScore: oppScore,
+        opponentTimeMs: oppTimeMs,
+        opponentResults: oppResults,
+        shareUrl: `https://eraspin.app/?duel=${row.code}`,
+        createdAt: row.created_at,
+        completedAt: row.completed_at,
+      };
+    });
+
+    const completed = wins + losses + ties;
+    const rivalries = [...rivalryMap.values()]
+      .sort((a, b) => b.played - a.played || b.wins - a.wins)
+      .slice(0, 6);
+
+    return res.json({
+      success: true,
+      stats: {
+        total: duels.length,
+        completed,
+        wins,
+        losses,
+        ties,
+        pending,
+        winRate: completed > 0 ? Math.round((wins / completed) * 100) : 0,
+      },
+      rivalries,
+      duels,
+    });
+  } catch (err: any) {
+    console.error('[duels/history error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo cargar tu historial de duelos.' });
+  }
+});
+
 // GET /api/duels/:code — Fetch duel metadata and exact same 6 songs (1 anchor + 5 rounds)
 apiRouter.get('/duels/:code', async (req: Request, res: Response) => {
   try {
