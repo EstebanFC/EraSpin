@@ -141,7 +141,7 @@ export interface CosmeticStoreItem {
   rarity: 'comun' | 'epico' | 'legendario';
   description: string;
   avatarChar?: string;
-  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon';
+  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon' | 'alien_hover' | 'ufo_abduct';
   frameId?: string;
   vinylId?: string;
   titleLabel?: string;
@@ -313,6 +313,28 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
     description: 'Aura mítica brillante para leyendas del juego.',
     avatarChar: '🐉',
     avatarEffect: 'pulse_glow',
+  },
+  {
+    key: 'cos_avatar_alien_classic',
+    type: 'avatar',
+    name: 'Alien Cósmico',
+    icon: '👽',
+    priceCoins: 750,
+    rarity: 'epico',
+    description: 'Visitante espacial flotando con aura verde neón.',
+    avatarChar: '👽',
+    avatarEffect: 'alien_hover',
+  },
+  {
+    key: 'cos_avatar_alien_ufo',
+    type: 'avatar',
+    name: 'Alien en OVNI Plus',
+    icon: '🛸',
+    priceCoins: 1650,
+    rarity: 'legendario',
+    description: 'Avatar especial animado: alien pilotando su platillo volador con rayo tractor neón.',
+    avatarChar: '🛸',
+    avatarEffect: 'ufo_abduct',
   },
   {
     key: 'cos_avatar_diamond',

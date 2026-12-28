@@ -31,7 +31,7 @@ const ALLOWED_AVATARS = [
   '🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥',
   '🎺', '🎻', '🪩', '⚡', '👑', '🌟', '🚀', '🦄',
   '💿', '👾', '💀', '🐱', '🦊', '🐉', '👽', '🤖', '💎', '🌈',
-  '👻', '🦖', '🦋',
+  '👻', '🦖', '🦋', '🛸',
 ];
 
 const GOOGLE_CLIENT_ID = (
@@ -347,7 +347,15 @@ const ALLOWED_FRAMES_SET = new Set([
   'sunset_80s',
   'diamond_royal',
 ]);
-const ALLOWED_AVATAR_EFFECTS = new Set(['spin', 'float', 'pulse_glow', 'beat', 'glitch_neon']);
+const ALLOWED_AVATAR_EFFECTS = new Set([
+  'spin',
+  'float',
+  'pulse_glow',
+  'beat',
+  'glitch_neon',
+  'alien_hover',
+  'ufo_abduct',
+]);
 const ALLOWED_VINYLS_SET = new Set(['vinyl_gold', 'vinyl_crystal', 'vinyl_sakura', 'vinyl_holo']);
 
 authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {

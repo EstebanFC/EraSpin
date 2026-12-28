@@ -23,7 +23,7 @@ import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { AlphaTesterModal } from '../components/AlphaTesterModal';
 import { HowToPlayGuideModal } from '../components/HowToPlayGuideModal';
-import { getAvatarEffectClass } from '../lib/lobbyFrames';
+import { AvatarVisual } from '../components/AvatarVisual';
 import { PartyGameMode } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { APP_VERSION } from '../config/version';
@@ -159,7 +159,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="flex items-center gap-1.5 bg-slate-900/90 border border-purple-500/40 hover:border-pink-400 px-3 py-1.5 rounded-full transition active:scale-95"
               title="Ver tu perfil"
             >
-              <span className={`text-sm leading-none ${getAvatarEffectClass(user.avatarEffect)}`}>{user.avatar}</span>
+              <AvatarVisual
+                avatar={user.avatar}
+                effect={user.avatarEffect}
+                className="text-sm leading-none"
+                svgSizeClass="w-5 h-5"
+              />
               <span className="text-xs font-bold text-slate-100 max-w-[95px] truncate">{user.displayName}</span>
               <span className="text-[9px] font-black text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded-full">
                 Nv.{user.level}

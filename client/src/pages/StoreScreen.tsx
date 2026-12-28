@@ -19,13 +19,13 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { KOFI_DONATION_URL } from '../components/FloatingSupportButton';
+import { AvatarVisual } from '../components/AvatarVisual';
 import { useAuth } from '../context/AuthContext';
 import { getApiUrl } from '../config/api';
 import {
   LobbyFrameId,
   VinylSkinId,
   getLobbyFrame,
-  getAvatarEffectClass,
   getVinylSkin,
 } from '../lib/lobbyFrames';
 import { fireConfetti } from '../lib/confetti';
@@ -55,7 +55,7 @@ interface CosmeticItem {
   rarity: 'comun' | 'epico' | 'legendario';
   description: string;
   avatarChar?: string;
-  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon';
+  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon' | 'alien_hover' | 'ufo_abduct';
   frameId?: LobbyFrameId;
   vinylId?: VinylSkinId;
   titleLabel?: string;
@@ -429,7 +429,6 @@ export const StoreScreen: React.FC = () => {
                           item.owned &&
                           user?.avatar === item.avatarChar &&
                           user?.avatarEffect === item.avatarEffect;
-                        const effClass = getAvatarEffectClass(item.avatarEffect);
                         return (
                           <div
                             key={item.key}
@@ -437,7 +436,11 @@ export const StoreScreen: React.FC = () => {
                           >
                             <div className="flex flex-col items-center text-center gap-1">
                               <div className="w-14 h-14 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-3xl">
-                                <span className={effClass}>{item.icon}</span>
+                                <AvatarVisual
+                                  avatar={item.icon}
+                                  effect={item.avatarEffect}
+                                  svgSizeClass="w-11 h-11"
+                                />
                               </div>
                               <span
                                 className={`text-[9px] uppercase font-black px-2 py-0.5 rounded-full border ${rarityBadge(

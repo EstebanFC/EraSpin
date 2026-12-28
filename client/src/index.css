@@ -202,6 +202,67 @@
   will-change: transform, filter;
 }
 
+@keyframes avatar-alien-hover {
+  0%, 100% {
+    transform: translateY(0) rotate(-3deg) translateZ(0);
+    filter: drop-shadow(0 0 5px rgba(52, 211, 153, 0.55));
+  }
+  50% {
+    transform: translateY(-4px) rotate(3deg) translateZ(0);
+    filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.95));
+  }
+}
+
+@keyframes ufo-hover-tilt {
+  0%, 100% {
+    transform: translateY(0px) rotate(-4deg) translateZ(0);
+  }
+  50% {
+    transform: translateY(-3.5px) rotate(4deg) translateZ(0);
+  }
+}
+
+@keyframes ufo-beam-pulse {
+  0%, 100% {
+    opacity: 0.32;
+    transform: scaleX(0.92);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scaleX(1.06);
+  }
+}
+
+@keyframes ufo-lights-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.28; }
+}
+
+.cosmetic-avatar-alien_hover {
+  display: inline-block;
+  animation: avatar-alien-hover 2.4s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+.ufo-hover-tilt {
+  transform-origin: 32px 26px;
+  animation: ufo-hover-tilt 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ufo-beam-pulse {
+  transform-origin: 32px 34px;
+  animation: ufo-beam-pulse 1.8s ease-in-out infinite;
+}
+
+.ufo-light-a {
+  animation: ufo-lights-blink 0.9s ease-in-out infinite;
+}
+
+.ufo-light-b {
+  animation: ufo-lights-blink 0.9s ease-in-out 0.45s infinite;
+}
+
 .frame-anim-prism {
   animation: frame-prism-shimmer 4s linear infinite;
 }

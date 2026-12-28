@@ -33,6 +33,7 @@ import { AchievementsShowcase } from '../components/AchievementsShowcase';
 import { FavoriteSongsCard } from '../components/FavoriteSongsCard';
 import { AdminDashboardModal } from '../components/AdminDashboardModal';
 import { ShareFriendCardModal, shareFriendInviteLink } from '../components/ShareFriendCardModal';
+import { AvatarVisual } from '../components/AvatarVisual';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
 import {
   LOBBY_FRAMES,
@@ -43,7 +44,6 @@ import {
   AvatarEffectId,
   VinylSkinId,
   getLobbyFrame,
-  getAvatarEffectClass,
 } from '../lib/lobbyFrames';
 import { isSfxMuted, toggleSfxMuted } from '../lib/soundFx';
 
@@ -248,7 +248,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
       <div className={`relative overflow-hidden border rounded-3xl p-5 shadow-2xl ${activeFrame.cardClass}`}>
         <div className="flex items-center gap-4">
           <div className={`w-16 h-16 rounded-2xl bg-slate-950/90 border-2 flex items-center justify-center text-4xl shadow-lg ${activeFrame.avatarRingClass}`}>
-            <span className={getAvatarEffectClass(user.avatarEffect)}>{user.avatar}</span>
+            <AvatarVisual avatar={user.avatar} effect={user.avatarEffect} svgSizeClass="w-12 h-12" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -474,9 +474,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                         : 'bg-slate-950/50 border-slate-800/70 opacity-45 cursor-not-allowed'
                   }`}
                 >
-                  <span className={`text-xl leading-none ${owned ? getAvatarEffectClass(item.effect) : 'grayscale'}`}>
-                    {item.char}
-                  </span>
+                  <AvatarVisual
+                    avatar={item.char}
+                    effect={item.effect}
+                    disabled={!owned}
+                    className="text-xl leading-none"
+                    svgSizeClass="w-7 h-7"
+                  />
                   <span className="text-[9px] font-bold text-slate-300 truncate max-w-full flex items-center gap-0.5">
                     {!owned && <Lock className="w-2.5 h-2.5 text-slate-500 shrink-0" />}
                     {item.name.split(' ')[0]}

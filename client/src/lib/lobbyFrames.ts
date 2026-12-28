@@ -13,7 +13,15 @@ export type LobbyFrameId =
   | 'diamond_royal'
   | 'none';
 
-export type AvatarEffectId = 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon' | null;
+export type AvatarEffectId =
+  | 'spin'
+  | 'float'
+  | 'pulse_glow'
+  | 'beat'
+  | 'glitch_neon'
+  | 'alien_hover'
+  | 'ufo_abduct'
+  | null;
 
 export type VinylSkinId = 'classic' | 'vinyl_gold' | 'vinyl_crystal' | 'vinyl_sakura' | 'vinyl_holo';
 
@@ -229,6 +237,8 @@ export const ANIMATED_AVATAR_COSMETICS: AnimatedAvatarCosmetic[] = [
   { key: 'cos_avatar_crown', char: '👑', name: 'Corona Flotante', effect: 'float' },
   { key: 'cos_avatar_star', char: '🌟', name: 'Superestrella', effect: 'pulse_glow' },
   { key: 'cos_avatar_dragon', char: '🐉', name: 'Dragón Dorado', effect: 'pulse_glow' },
+  { key: 'cos_avatar_alien_classic', char: '👽', name: 'Alien Cósmico', effect: 'alien_hover' },
+  { key: 'cos_avatar_alien_ufo', char: '🛸', name: 'Alien OVNI+', effect: 'ufo_abduct' },
   { key: 'cos_avatar_diamond', char: '💎', name: 'Diamante Giratorio', effect: 'spin' },
 ];
 
@@ -362,5 +372,6 @@ export function getAvatarEffectClass(effect?: string | null): string {
   if (effect === 'pulse_glow') return 'cosmetic-avatar-pulse_glow';
   if (effect === 'beat') return 'cosmetic-avatar-beat';
   if (effect === 'glitch_neon') return 'cosmetic-avatar-glitch_neon';
+  if (effect === 'alien_hover') return 'cosmetic-avatar-alien_hover';
   return '';
 }
