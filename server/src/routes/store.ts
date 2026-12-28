@@ -7,6 +7,7 @@ import {
   sanitizeString,
   verifyActiveSession,
 } from '../services/authService.js';
+import { getCurrentPeriodKeys, MissionMetricKey } from '../services/missionTracker.js';
 
 export const storeRouter = Router();
 
@@ -273,90 +274,162 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
   },
 ];
 
+type MissionCadence = 'daily' | 'weekly' | 'monthly' | 'milestone';
+
+interface MissionContext {
+  gamesPlayed: number;
+  gamesWon: number;
+  level: number;
+  soloBestScore: number;
+  dailyCount: number;
+  duelCount: number;
+  isAlphaFounder: boolean;
+  periodMetrics: Record<string, Record<string, number>>;
+}
+
 interface MissionDef {
   key: string;
+  cadence: MissionCadence;
   icon: string;
   title: string;
   description: string;
   rewardCoins: number;
   target: number;
-  current: (ctx: {
-    gamesPlayed: number;
-    gamesWon: number;
-    level: number;
-    soloBestScore: number;
-    dailyCount: number;
-    duelCount: number;
-    isAlphaFounder: boolean;
-  }) => number;
+  metric?: MissionMetricKey;
+  current?: (ctx: MissionContext) => number;
 }
 
 const PASS_MISSIONS: MissionDef[] = [
+  // --- DIARIAS (Fáciles • Se reinician cada día) ---
+  {
+    key: 'daily_play_1',
+    cadence: 'daily',
+    icon: '🎵',
+    title: 'Partida del Día',
+    description: 'Juega 1 partida en cualquier modo hoy.',
+    rewardCoins: 50,
+    target: 1,
+    metric: 'games_played',
+  },
+  {
+    key: 'daily_challenge',
+    cadence: 'daily',
+    icon: '📅',
+    title: 'EraSpin Diario',
+    description: 'Completa el Reto Diario de hoy.',
+    rewardCoins: 75,
+    target: 1,
+    metric: 'daily_done',
+  },
+  {
+    key: 'daily_correct_5',
+    cadence: 'daily',
+    icon: '🎯',
+    title: 'Buen Oído',
+    description: 'Acierta 5 canciones hoy en Diario, Solitario o Duelos.',
+    rewardCoins: 90,
+    target: 5,
+    metric: 'correct_songs',
+  },
+
+  // --- SEMANALES (Media • Se reinician cada lunes) ---
+  {
+    key: 'weekly_daily_3',
+    cadence: 'weekly',
+    icon: '🔥',
+    title: 'Constancia Musical',
+    description: 'Completa 3 Retos Diarios esta semana.',
+    rewardCoins: 220,
+    target: 3,
+    metric: 'daily_done',
+  },
+  {
+    key: 'weekly_duels_3',
+    cadence: 'weekly',
+    icon: '⚔️',
+    title: 'Retador Semanal',
+    description: 'Juega 3 Duelos 1 vs 1 esta semana.',
+    rewardCoins: 250,
+    target: 3,
+    metric: 'duels_played',
+  },
+  {
+    key: 'weekly_solo_25',
+    cadence: 'weekly',
+    icon: '♾️',
+    title: 'Maratón Solitario',
+    description: 'Ubica 25 canciones en Solitario esta semana.',
+    rewardCoins: 300,
+    target: 25,
+    metric: 'solo_songs',
+  },
+  {
+    key: 'weekly_wins_3',
+    cadence: 'weekly',
+    icon: '🏆',
+    title: 'Racha Semanal',
+    description: 'Gana 3 partidas (Live Party o Duelos) esta semana.',
+    rewardCoins: 350,
+    target: 3,
+    metric: 'games_won',
+  },
+
+  // --- MENSUALES (Alta • Se reinician el 1.º de cada mes) ---
+  {
+    key: 'monthly_daily_12',
+    cadence: 'monthly',
+    icon: '📆',
+    title: 'Fiel al Ritmo',
+    description: 'Completa 12 Retos Diarios este mes.',
+    rewardCoins: 650,
+    target: 12,
+    metric: 'daily_done',
+  },
+  {
+    key: 'monthly_games_25',
+    cadence: 'monthly',
+    icon: '💿',
+    title: 'Veterano del Mes',
+    description: 'Juega 25 partidas en cualquier modo este mes.',
+    rewardCoins: 750,
+    target: 25,
+    metric: 'games_played',
+  },
+  {
+    key: 'monthly_correct_100',
+    cadence: 'monthly',
+    icon: '🧠',
+    title: 'Enciclopedia Musical',
+    description: 'Acierta 100 canciones este mes.',
+    rewardCoins: 900,
+    target: 100,
+    metric: 'correct_songs',
+  },
+  {
+    key: 'monthly_wins_10',
+    cadence: 'monthly',
+    icon: '👑',
+    title: 'Campeón del Mes',
+    description: 'Gana 10 partidas este mes.',
+    rewardCoins: 1000,
+    target: 10,
+    metric: 'games_won',
+  },
+
+  // --- HITOS PERMANENTES ---
   {
     key: 'mission_alpha_gift',
+    cadence: 'milestone',
     icon: '🧪',
     title: 'Regalo Fundador Alpha',
-    description: 'Recompensa especial por probar EraSpin antes de Producción.',
+    description: 'Recompensa exclusiva por probar la Alpha.',
     rewardCoins: 250,
     target: 1,
     current: (c) => (c.isAlphaFounder ? 1 : 0),
   },
   {
-    key: 'mission_first_game',
-    icon: '🎵',
-    title: 'Calentando Motores',
-    description: 'Completa tu primera partida multijugador.',
-    rewardCoins: 100,
-    target: 1,
-    current: (c) => Math.min(1, c.gamesPlayed),
-  },
-  {
-    key: 'mission_daily_1',
-    icon: '📅',
-    title: 'Reto del Día',
-    description: 'Completa 1 EraSpin Diario.',
-    rewardCoins: 120,
-    target: 1,
-    current: (c) => Math.min(1, c.dailyCount),
-  },
-  {
-    key: 'mission_solo_5',
-    icon: '♾️',
-    title: 'Racha Solitaria',
-    description: 'Alcanza 5+ canciones en Modo Solitario Infinito.',
-    rewardCoins: 150,
-    target: 5,
-    current: (c) => Math.min(5, c.soloBestScore),
-  },
-  {
-    key: 'mission_duel_1',
-    icon: '⚔️',
-    title: 'Primer Duelo 1 vs 1',
-    description: 'Crea o responde 1 Duelo 1 vs 1 por link.',
-    rewardCoins: 120,
-    target: 1,
-    current: (c) => Math.min(1, c.duelCount),
-  },
-  {
-    key: 'mission_first_win',
-    icon: '🏆',
-    title: 'Primera Victoria',
-    description: 'Gana 1 partida multijugador.',
-    rewardCoins: 150,
-    target: 1,
-    current: (c) => Math.min(1, c.gamesWon),
-  },
-  {
-    key: 'mission_level_3',
-    icon: '⭐',
-    title: 'Subiendo de Nivel',
-    description: 'Alcanza el Nivel 3 ganando XP en cualquier modo.',
-    rewardCoins: 200,
-    target: 3,
-    current: (c) => Math.min(3, c.level),
-  },
-  {
     key: 'mission_level_5',
+    cadence: 'milestone',
     icon: '🎧',
     title: 'DJ Residente',
     description: 'Alcanza el Nivel 5 en tu perfil.',
@@ -365,17 +438,9 @@ const PASS_MISSIONS: MissionDef[] = [
     current: (c) => Math.min(5, c.level),
   },
   {
-    key: 'mission_wins_5',
-    icon: '🔥',
-    title: 'Alma de la Fiesta',
-    description: 'Acumula 5 victorias en partidas multijugador.',
-    rewardCoins: 300,
-    target: 5,
-    current: (c) => Math.min(5, c.gamesWon),
-  },
-  {
     key: 'mission_level_10',
-    icon: '👑',
+    cadence: 'milestone',
+    icon: '🌟',
     title: 'Leyenda Musical',
     description: 'Alcanza el Nivel 10 en tu perfil.',
     rewardCoins: 600,
@@ -383,6 +448,94 @@ const PASS_MISSIONS: MissionDef[] = [
     current: (c) => Math.min(10, c.level),
   },
 ];
+
+async function buildMissionEvaluation(userId: number) {
+  const periods = getCurrentPeriodKeys();
+  const activePeriodKeys = [periods.dailyKey, periods.weeklyKey, periods.monthlyKey];
+
+  const [[userRow]]: any = await pool.query('SELECT * FROM users WHERE id = ? LIMIT 1', [userId]);
+  const [[dailyRow]]: any = await pool.query(
+    'SELECT COUNT(*) AS cnt FROM daily_challenge_results WHERE user_id = ?',
+    [userId]
+  );
+  const [[duelRow]]: any = await pool.query(
+    'SELECT COUNT(*) AS cnt FROM duels WHERE creator_user_id = ? OR challenger_user_id = ?',
+    [userId, userId]
+  );
+  const [progRows]: any = await pool.query(
+    `SELECT period_key, metric_key, progress
+     FROM user_mission_progress
+     WHERE user_id = ? AND period_key IN (?, ?, ?)`,
+    [userId, ...activePeriodKeys]
+  );
+  const [claimedRows]: any = await pool.query(
+    'SELECT mission_key FROM user_claimed_missions WHERE user_id = ?',
+    [userId]
+  );
+
+  const periodMetrics: Record<string, Record<string, number>> = {};
+  for (const r of progRows || []) {
+    const pk = String(r.period_key);
+    if (!periodMetrics[pk]) periodMetrics[pk] = {};
+    periodMetrics[pk][String(r.metric_key)] = Number(r.progress || 0);
+  }
+
+  const claimedSet = new Set<string>((claimedRows || []).map((r: any) => String(r.mission_key)));
+
+  const ctx: MissionContext = {
+    gamesPlayed: Number(userRow?.games_played || 0),
+    gamesWon: Number(userRow?.games_won || 0),
+    level: Number(userRow?.level || 1),
+    soloBestScore: Number(userRow?.solo_best_score || 0),
+    dailyCount: Number(dailyRow?.cnt || 0),
+    duelCount: Number(duelRow?.cnt || 0),
+    isAlphaFounder: userRow?.is_alpha_founder !== 0,
+    periodMetrics,
+  };
+
+  const getPeriodKeyForCadence = (cadence: MissionCadence): string | null => {
+    if (cadence === 'daily') return periods.dailyKey;
+    if (cadence === 'weekly') return periods.weeklyKey;
+    if (cadence === 'monthly') return periods.monthlyKey;
+    return null;
+  };
+
+  const evaluated = PASS_MISSIONS.map((m) => {
+    const pk = getPeriodKeyForCadence(m.cadence);
+    const claimStorageKey = pk ? `${m.key}@${pk}` : m.key;
+    const rawProgress = m.metric && pk
+      ? Number(ctx.periodMetrics[pk]?.[m.metric] || 0)
+      : m.current
+        ? m.current(ctx)
+        : 0;
+    const progress = Math.min(m.target, rawProgress);
+    const completed = progress >= m.target;
+    const claimed = claimedSet.has(claimStorageKey);
+    return {
+      key: m.key,
+      claimStorageKey,
+      cadence: m.cadence,
+      icon: m.icon,
+      title: m.title,
+      description: m.description,
+      rewardCoins: m.rewardCoins,
+      progress,
+      target: m.target,
+      completed,
+      claimed,
+    };
+  });
+
+  return {
+    coins: Number(userRow?.coins || 0),
+    resets: {
+      daily: periods.nextDailyResetMs,
+      weekly: periods.nextWeeklyResetMs,
+      monthly: periods.nextMonthlyResetMs,
+    },
+    missions: evaluated,
+  };
+}
 
 // GET /api/store/cosmetics — Pure cosmetic shop bought with SpinCoins
 storeRouter.get('/cosmetics', async (req: Request, res: Response) => {
@@ -467,57 +620,18 @@ storeRouter.post('/buy-cosmetic', requireAuth, async (req: AuthenticatedRequest,
   }
 });
 
-// GET /api/store/missions — Pass missions progress & claimable SpinCoins
+// GET /api/store/missions — Daily, Weekly, Monthly & Milestone missions
 storeRouter.get('/missions', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
-    const [[userRow]]: any = await pool.query('SELECT * FROM users WHERE id = ? LIMIT 1', [userId]);
-    const [[dailyRow]]: any = await pool.query(
-      'SELECT COUNT(*) AS cnt FROM daily_challenge_results WHERE user_id = ?',
-      [userId]
-    );
-    const [[duelRow]]: any = await pool.query(
-      'SELECT COUNT(*) AS cnt FROM duels WHERE creator_user_id = ? OR challenger_user_id = ?',
-      [userId, userId]
-    );
-    const [claimedRows]: any = await pool.query(
-      'SELECT mission_key FROM user_claimed_missions WHERE user_id = ?',
-      [userId]
-    );
-    const claimedSet = new Set<string>((claimedRows || []).map((r: any) => String(r.mission_key)));
-
-    const ctx = {
-      gamesPlayed: Number(userRow?.games_played || 0),
-      gamesWon: Number(userRow?.games_won || 0),
-      level: Number(userRow?.level || 1),
-      soloBestScore: Number(userRow?.solo_best_score || 0),
-      dailyCount: Number(dailyRow?.cnt || 0),
-      duelCount: Number(duelRow?.cnt || 0),
-      isAlphaFounder: userRow?.is_alpha_founder !== 0,
-    };
-
-    const missions = PASS_MISSIONS.map((m) => {
-      const progress = m.current(ctx);
-      const completed = progress >= m.target;
-      const claimed = claimedSet.has(m.key);
-      return {
-        key: m.key,
-        icon: m.icon,
-        title: m.title,
-        description: m.description,
-        rewardCoins: m.rewardCoins,
-        progress,
-        target: m.target,
-        completed,
-        claimed,
-      };
-    });
+    const { coins, resets, missions } = await buildMissionEvaluation(userId);
 
     return res.json({
       success: true,
-      coins: Number(userRow?.coins || 0),
+      coins,
+      resets,
       claimableCount: missions.filter((m) => m.completed && !m.claimed).length,
-      missions,
+      missions: missions.map(({ claimStorageKey: _ignored, ...rest }) => rest),
     });
   } catch (err: any) {
     console.error('[store/missions error]:', err.message);
@@ -530,42 +644,24 @@ storeRouter.post('/missions/:key/claim', requireAuth, async (req: AuthenticatedR
   try {
     const userId = req.user!.id;
     const key = sanitizeString(req.params.key, 48);
-    const mission = PASS_MISSIONS.find((m) => m.key === key);
+    const { missions } = await buildMissionEvaluation(userId);
+    const mission = missions.find((m) => m.key === key);
     if (!mission) {
       return res.status(404).json({ success: false, error: 'Misión no encontrada.' });
     }
 
-    const [[userRow]]: any = await pool.query('SELECT * FROM users WHERE id = ? LIMIT 1', [userId]);
-    const [[dailyRow]]: any = await pool.query(
-      'SELECT COUNT(*) AS cnt FROM daily_challenge_results WHERE user_id = ?',
-      [userId]
-    );
-    const [[duelRow]]: any = await pool.query(
-      'SELECT COUNT(*) AS cnt FROM duels WHERE creator_user_id = ? OR challenger_user_id = ?',
-      [userId, userId]
-    );
-    const ctx = {
-      gamesPlayed: Number(userRow?.games_played || 0),
-      gamesWon: Number(userRow?.games_won || 0),
-      level: Number(userRow?.level || 1),
-      soloBestScore: Number(userRow?.solo_best_score || 0),
-      dailyCount: Number(dailyRow?.cnt || 0),
-      duelCount: Number(duelRow?.cnt || 0),
-      isAlphaFounder: userRow?.is_alpha_founder !== 0,
-    };
-
-    if (mission.current(ctx) < mission.target) {
+    if (!mission.completed) {
       return res.status(400).json({ success: false, error: 'Aún no completas esta misión.' });
     }
 
     const [ins]: any = await pool.query(
       `INSERT IGNORE INTO user_claimed_missions (user_id, mission_key, reward_coins)
        VALUES (?, ?, ?)`,
-      [userId, mission.key, mission.rewardCoins]
+      [userId, mission.claimStorageKey, mission.rewardCoins]
     );
 
     if (!ins || ins.affectedRows === 0) {
-      return res.status(409).json({ success: false, error: 'Ya reclamaste esta misión anteriormente.' });
+      return res.status(409).json({ success: false, error: 'Ya reclamaste esta misión en este período.' });
     }
 
     await pool.query('UPDATE users SET coins = coins + ? WHERE id = ?', [mission.rewardCoins, userId]);

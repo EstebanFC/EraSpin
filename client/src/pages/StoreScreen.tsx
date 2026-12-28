@@ -19,7 +19,6 @@ import { KOFI_DONATION_URL } from '../components/FloatingSupportButton';
 import { useAuth } from '../context/AuthContext';
 import { getApiUrl } from '../config/api';
 import {
-  LOBBY_FRAMES,
   LobbyFrameId,
   getLobbyFrame,
   getAvatarEffectClass,
@@ -58,6 +57,7 @@ interface CosmeticItem {
 
 interface PassMission {
   key: string;
+  cadence: 'daily' | 'weekly' | 'monthly' | 'milestone';
   icon: string;
   title: string;
   description: string;
@@ -68,9 +68,21 @@ interface PassMission {
   claimed: boolean;
 }
 
+function formatResetCountdown(targetMs?: number): string {
+  if (!targetMs) return '';
+  const diff = Math.max(60000, targetMs - Date.now());
+  const days = Math.floor(diff / 86400000);
+  const hours = Math.floor((diff % 86400000) / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  if (days > 0) return `Reinicia en ${days}d ${hours}h`;
+  return `Reinicia en ${hours}h ${mins}m`;
+}
+
 export const StoreScreen: React.FC = () => {
   const { user, isAuthenticated, authFetch, updateProfile, refreshUser, exitGuestToAuth } = useAuth();
   const [activeTab, setActiveTab] = useState<'cosmetics' | 'missions' | 'packs'>('cosmetics');
+  const [missionCadence, setMissionCadence] = useState<'daily' | 'weekly' | 'monthly' | 'milestone'>('daily');
+  const [missionResets, setMissionResets] = useState<{ daily?: number; weekly?: number; monthly?: number }>({});
   const [items, setItems] = useState<StoreCatalogItem[]>([]);
   const [cosmetics, setCosmetics] = useState<CosmeticItem[]>([]);
   const [missions, setMissions] = useState<PassMission[]>([]);
@@ -118,6 +130,7 @@ export const StoreScreen: React.FC = () => {
         if (misData?.success && Array.isArray(misData.missions)) {
           setMissions(misData.missions);
           setClaimableMissions(Number(misData.claimableCount || 0));
+          if (misData.resets) setMissionResets(misData.resets);
           if (typeof misData.coins === 'number') setCoins(misData.coins);
         }
       }
@@ -273,7 +286,7 @@ export const StoreScreen: React.FC = () => {
             Tienda EraSpin
           </h1>
           <p className="text-[11px] text-slate-400">
-            100% cosméticos • Cero pay-to-win
+            Avatares, marcos y recompensas
           </p>
         </div>
 
@@ -355,13 +368,9 @@ export const StoreScreen: React.FC = () => {
         </div>
       ) : (
         <>
-          {/* TAB 1: SPINCOINS COSMETICS (100% NON-PAY-TO-WIN) */}
+          {/* TAB 1: SPINCOINS COSMETICS */}
           {activeTab === 'cosmetics' && (
             <div className="flex flex-col gap-4">
-              <div className="bg-gradient-to-r from-purple-950/60 via-slate-900 to-amber-950/40 border border-purple-500/35 rounded-2xl p-3.5 text-xs text-slate-200 leading-relaxed">
-                <strong className="text-amber-300">🪙 ¿Cómo gano SpinCoins?</strong> Jugando partidas, completando el <strong>Reto Diario (+40 🪙)</strong>, <strong>Duelos 1v1</strong>, <strong>Solitario</strong> y reclamando <strong>Misiones del Pase</strong>. ¡Solo sirven para cosméticos, nunca pay-to-win!
-              </div>
-
               {/* Animated Avatars */}
               <section className="flex flex-col gap-2.5">
                 <h2 className="text-xs font-black uppercase tracking-wider text-pink-300 flex items-center gap-1.5">
@@ -504,15 +513,15 @@ export const StoreScreen: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 2: PASS MISSIONS */}
+          {/* TAB 2: PASS MISSIONS (Daily / Weekly / Monthly / Milestones) */}
           {activeTab === 'missions' && (
             <div className="flex flex-col gap-3">
               {!isAuthenticated ? (
                 <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 text-center flex flex-col items-center gap-3">
                   <Target className="w-9 h-9 text-amber-400" />
-                  <h3 className="text-base font-black text-white">Misiones del Pase EraSpin</h3>
+                  <h3 className="text-base font-black text-white">Misiones EraSpin</h3>
                   <p className="text-xs text-slate-400 max-w-[270px]">
-                    Inicia sesión gratis para cumplir misiones, ganar SpinCoins 🪙 y canjear avatares animados y marcos especiales.
+                    Inicia sesión para cumplir misiones diarias, semanales y mensuales y ganar SpinCoins 🪙.
                   </p>
                   <button
                     type="button"
@@ -524,63 +533,119 @@ export const StoreScreen: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                missions.map((m) => {
-                  const pct = Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100));
-                  return (
-                    <div
-                      key={m.key}
-                      className={`rounded-2xl p-3.5 border flex items-center justify-between gap-3 ${
-                        m.claimed
-                          ? 'bg-slate-900/50 border-slate-800/80 opacity-75'
-                          : m.completed
-                            ? 'bg-gradient-to-r from-emerald-950/60 via-slate-900 to-amber-950/50 border-emerald-400/55 shadow-lg'
-                            : 'bg-slate-900/90 border-slate-800'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                        <div className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-xl shrink-0">
-                          {m.icon}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="text-xs font-black text-white">{m.title}</div>
-                          <div className="text-[11px] text-slate-400 leading-snug">{m.description}</div>
-                          <div className="mt-1.5 flex items-center gap-2">
-                            <div className="flex-1 h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
-                              <div
-                                className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full"
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
-                            <span className="text-[10px] font-mono font-bold text-slate-400 shrink-0">
-                              {m.progress}/{m.target}
+                <>
+                  {/* Cadence Filter Pills */}
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'daily', label: '☀️ Diarias' },
+                        { id: 'weekly', label: '📅 Semanales' },
+                        { id: 'monthly', label: '🏆 Mensuales' },
+                        { id: 'milestone', label: '⭐ Hitos' },
+                      ] as const
+                    ).map((c) => {
+                      const readyCnt = missions.filter(
+                        (m) => m.cadence === c.id && m.completed && !m.claimed
+                      ).length;
+                      const active = missionCadence === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setMissionCadence(c.id)}
+                          className={`relative py-2 px-1.5 rounded-xl border text-[10px] font-black transition text-center ${
+                            active
+                              ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                              : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <span>{c.label}</span>
+                          {readyCnt > 0 && (
+                            <span className="absolute -top-1.5 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black flex items-center justify-center shadow">
+                              {readyCnt}
                             </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Period Reset Subtitle */}
+                  {missionCadence !== 'milestone' && (
+                    <div className="flex items-center justify-between text-[11px] px-1">
+                      <span className="font-bold text-slate-300">
+                        {missionCadence === 'daily'
+                          ? 'Dificultad fácil'
+                          : missionCadence === 'weekly'
+                            ? 'Dificultad media'
+                            : 'Dificultad alta'}
+                      </span>
+                      <span className="font-mono text-amber-300/90">
+                        {formatResetCountdown(missionResets[missionCadence])}
+                      </span>
+                    </div>
+                  )}
+
+                  {missions
+                    .filter((m) => m.cadence === missionCadence)
+                    .map((m) => {
+                      const pct = Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100));
+                      return (
+                        <div
+                          key={m.key}
+                          className={`rounded-2xl p-3.5 border flex items-center justify-between gap-3 ${
+                            m.claimed
+                              ? 'bg-slate-900/50 border-slate-800/80 opacity-75'
+                              : m.completed
+                                ? 'bg-gradient-to-r from-emerald-950/60 via-slate-900 to-amber-950/50 border-emerald-400/55 shadow-lg'
+                                : 'bg-slate-900/90 border-slate-800'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <div className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-xl shrink-0">
+                              {m.icon}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-black text-white">{m.title}</div>
+                              <div className="text-[11px] text-slate-400 leading-snug">{m.description}</div>
+                              <div className="mt-1.5 flex items-center gap-2">
+                                <div className="flex-1 h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                                  <div
+                                    className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full"
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                                <span className="text-[10px] font-mono font-bold text-slate-400 shrink-0">
+                                  {m.progress}/{m.target}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="shrink-0">
+                            {m.claimed ? (
+                              <span className="text-[10px] font-black px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 block">
+                                Reclamado ✓
+                              </span>
+                            ) : m.completed ? (
+                              <button
+                                type="button"
+                                disabled={busyKey !== null}
+                                onClick={() => handleClaimMission(m)}
+                                className="px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-amber-400 hover:from-emerald-300 hover:to-amber-300 text-slate-950 font-black text-xs shadow animate-pulse active:scale-95"
+                              >
+                                {busyKey === m.key ? '...' : `+${m.rewardCoins} 🪙`}
+                              </button>
+                            ) : (
+                              <span className="text-xs font-black text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1.5 rounded-xl block font-mono">
+                                +{m.rewardCoins} 🪙
+                              </span>
+                            )}
                           </div>
                         </div>
-                      </div>
-
-                      <div className="shrink-0">
-                        {m.claimed ? (
-                          <span className="text-[10px] font-black px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 block">
-                            Reclamado ✓
-                          </span>
-                        ) : m.completed ? (
-                          <button
-                            type="button"
-                            disabled={busyKey !== null}
-                            onClick={() => handleClaimMission(m)}
-                            className="px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-amber-400 hover:from-emerald-300 hover:to-amber-300 text-slate-950 font-black text-xs shadow animate-pulse active:scale-95"
-                          >
-                            {busyKey === m.key ? '...' : `+${m.rewardCoins} 🪙`}
-                          </button>
-                        ) : (
-                          <span className="text-xs font-black text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1.5 rounded-xl block font-mono">
-                            +{m.rewardCoins} 🪙
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
+                      );
+                    })}
+                </>
               )}
             </div>
           )}

@@ -16,6 +16,7 @@ import {
   verifyActiveSession,
 } from '../services/authService.js';
 import { sendBetaTesterAlertEmail } from '../services/emailService.js';
+import { incrementMissionMetrics } from '../services/missionTracker.js';
 
 export const apiRouter = Router();
 
@@ -635,6 +636,12 @@ apiRouter.post('/daily/complete', requireAuth, async (req: AuthenticatedRequest,
       [xpAwarded, xpAwarded, coinsAwarded, userId]
     );
 
+    void incrementMissionMetrics(userId, {
+      daily_done: 1,
+      games_played: 1,
+      correct_songs: score,
+    });
+
     const dailyStreak = await computeDailyStreak(userId, dateKey);
     const [[updatedUser]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
 
@@ -742,6 +749,12 @@ apiRouter.post('/solo/record', requireAuth, async (req: AuthenticatedRequest, re
        WHERE id = ?`,
       [score, xpEarned, xpEarned, coinsEarned, userId]
     );
+
+    void incrementMissionMetrics(userId, {
+      games_played: 1,
+      solo_songs: score,
+      correct_songs: score,
+    });
 
     const [[updated]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
 
@@ -961,6 +974,11 @@ apiRouter.post('/duels', async (req: Request, res: Response) => {
           creatorUserId,
         ])
         .catch(() => {});
+      void incrementMissionMetrics(creatorUserId, {
+        duels_played: 1,
+        games_played: 1,
+        correct_songs: score,
+      });
     }
 
     return res.status(201).json({
@@ -1241,6 +1259,15 @@ apiRouter.post('/duels/:code/submit', async (req: Request, res: Response) => {
           challengerUserId,
         ])
         .catch(() => {});
+      void incrementMissionMetrics(challengerUserId, {
+        duels_played: 1,
+        games_played: 1,
+        correct_songs: score,
+        ...(outcome === 'challenger' ? { games_won: 1 } : {}),
+      });
+    }
+    if (outcome === 'creator' && duel.creator_user_id) {
+      void incrementMissionMetrics(Number(duel.creator_user_id), { games_won: 1 });
     }
 
     return res.json({

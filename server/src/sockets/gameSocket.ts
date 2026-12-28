@@ -5,6 +5,7 @@ import { generateRoomCode, isValidTimelinePlacement, insertCardIntoTimeline, isF
 import { fetchTrackFromiTunes, isAudioUrlAlive } from '../services/itunes.js';
 import { verifyActiveSession, mapUserRow, touchUserLastConnection } from '../services/authService.js';
 import { presenceStore, PresenceStatus } from '../services/presenceStore.js';
+import { incrementMissionMetrics } from '../services/missionTracker.js';
 import { getAppVersionPayload, isVersionSupported } from '../config/version.js';
 
 async function notifyFriendsPresence(userId: number, status: PresenceStatus, roomCode?: string) {
@@ -53,6 +54,11 @@ async function recordMatchStats(room: RoomState) {
          WHERE id = ?`,
         [isWinner ? 1 : 0, xpEarned, xpEarned, coinsEarned, isWinner ? 1 : 0, isWinner ? 1 : 0, uid]
       );
+
+      void incrementMissionMetrics(uid, {
+        games_played: 1,
+        ...(isWinner ? { games_won: 1 } : {}),
+      });
 
       const [updatedRows]: any = await pool.query('SELECT * FROM users WHERE id = ? LIMIT 1', [uid]);
       if (updatedRows && updatedRows.length > 0) {

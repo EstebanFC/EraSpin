@@ -295,11 +295,21 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
 
       CREATE TABLE IF NOT EXISTS user_claimed_missions (
         user_id INT NOT NULL,
-        mission_key VARCHAR(48) NOT NULL,
+        mission_key VARCHAR(72) NOT NULL,
         reward_coins INT NOT NULL DEFAULT 0,
         claimed_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (user_id, mission_key),
         CONSTRAINT fk_missions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS user_mission_progress (
+        user_id INT NOT NULL,
+        period_key VARCHAR(20) NOT NULL,
+        metric_key VARCHAR(32) NOT NULL,
+        progress INT NOT NULL DEFAULT 0,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, period_key, metric_key),
+        CONSTRAINT fk_mprog_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
 
