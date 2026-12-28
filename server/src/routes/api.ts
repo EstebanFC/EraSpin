@@ -541,7 +541,44 @@ apiRouter.get('/daily', requireAuth, async (req: AuthenticatedRequest, res: Resp
   }
 });
 
-// POST /api/daily/complete — Submit today's 5-round daily challenge result & award XP
+// GET /api/daily/status — Lightweight check so HomeScreen can lock Daily Challenge once completed today
+apiRouter.get('/daily/status', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const dateKey = getTodayDateKey();
+    const challengeNumber = getChallengeNumber(dateKey);
+
+    const [[existing]]: any = await pool.query(
+      'SELECT score, total, results_json, xp_awarded FROM daily_challenge_results WHERE user_id = ? AND challenge_date = ? LIMIT 1',
+      [userId, dateKey]
+    );
+    const dailyStreak = await computeDailyStreak(userId, dateKey);
+
+    const [y, m, d] = dateKey.split('-').map(Number);
+    const nextResetAtMs = Date.UTC(y, (m || 1) - 1, (d || 1) + 1, 6, 0, 0);
+
+    return res.json({
+      success: true,
+      date: dateKey,
+      challengeNumber,
+      completedToday: Boolean(existing),
+      score: existing ? Number(existing.score) : null,
+      total: existing ? Number(existing.total) : 5,
+      results: existing
+        ? typeof existing.results_json === 'string'
+          ? JSON.parse(existing.results_json)
+          : existing.results_json
+        : null,
+      dailyStreak,
+      nextResetAtMs,
+    });
+  } catch (err: any) {
+    console.error('[daily/status error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Error consultando estado diario.' });
+  }
+});
+
+// POST /api/daily/complete — Submit today's 5-round daily challenge result & award XP + SpinCoins
 apiRouter.post('/daily/complete', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
@@ -556,6 +593,7 @@ apiRouter.post('/daily/complete', requireAuth, async (req: AuthenticatedRequest,
     const cleanResults = rawResults.map((r: any) => Boolean(r));
     const score = cleanResults.filter(Boolean).length;
     const xpAwarded = 15 + score * 20 + (score === 5 ? 50 : 0);
+    const coinsAwarded = 40 + (score === 5 ? 25 : 0);
 
     const [[existing]]: any = await pool.query(
       'SELECT score, total, results_json, xp_awarded FROM daily_challenge_results WHERE user_id = ? AND challenge_date = ? LIMIT 1',
@@ -591,9 +629,10 @@ apiRouter.post('/daily/complete', requireAuth, async (req: AuthenticatedRequest,
     await pool.query(
       `UPDATE users
        SET xp = xp + ?,
-           level = FLOOR((xp + ?) / 250) + 1
+           level = FLOOR((xp + ?) / 250) + 1,
+           coins = coins + ?
        WHERE id = ?`,
-      [xpAwarded, xpAwarded, userId]
+      [xpAwarded, xpAwarded, coinsAwarded, userId]
     );
 
     const dailyStreak = await computeDailyStreak(userId, dateKey);
@@ -608,6 +647,7 @@ apiRouter.post('/daily/complete', requireAuth, async (req: AuthenticatedRequest,
       total: 5,
       results: cleanResults,
       xpAwarded,
+      coinsAwarded,
       dailyStreak,
       user: mapUserRow(updatedUser, true),
     });
@@ -684,6 +724,7 @@ apiRouter.post('/solo/record', requireAuth, async (req: AuthenticatedRequest, re
     const userId = req.user!.id;
     const score = Math.max(0, Math.min(200, Math.floor(Number(req.body?.score) || 0)));
     const xpEarned = Math.min(200, score * 10);
+    const coinsEarned = Math.min(60, score * 5);
 
     const [[prevRow]]: any = await pool.query(
       'SELECT solo_best_score FROM users WHERE id = ? LIMIT 1',
@@ -696,9 +737,10 @@ apiRouter.post('/solo/record', requireAuth, async (req: AuthenticatedRequest, re
       `UPDATE users
        SET solo_best_score = GREATEST(solo_best_score, ?),
            xp = xp + ?,
-           level = FLOOR((xp + ?) / 250) + 1
+           level = FLOOR((xp + ?) / 250) + 1,
+           coins = coins + ?
        WHERE id = ?`,
-      [score, xpEarned, xpEarned, userId]
+      [score, xpEarned, xpEarned, coinsEarned, userId]
     );
 
     const [[updated]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
@@ -709,6 +751,7 @@ apiRouter.post('/solo/record', requireAuth, async (req: AuthenticatedRequest, re
       bestScore: Math.max(prevBest, score),
       isNewRecord,
       xpEarned,
+      coinsEarned,
       user: mapUserRow(updated, true),
     });
   } catch (err: any) {
@@ -909,10 +952,12 @@ apiRouter.post('/duels', async (req: Request, res: Response) => {
 
     if (creatorUserId) {
       const xp = 15 + score * 10;
+      const coinsGain = 20;
       await pool
-        .query('UPDATE users SET xp = xp + ?, level = FLOOR((xp + ?) / 250) + 1 WHERE id = ?', [
+        .query('UPDATE users SET xp = xp + ?, level = FLOOR((xp + ?) / 250) + 1, coins = coins + ? WHERE id = ?', [
           xp,
           xp,
+          coinsGain,
           creatorUserId,
         ])
         .catch(() => {});
@@ -1187,10 +1232,12 @@ apiRouter.post('/duels/:code/submit', async (req: Request, res: Response) => {
     let xpEarned = 0;
     if (challengerUserId) {
       xpEarned = 15 + score * 10 + (outcome === 'challenger' ? 35 : 0);
+      const coinsGain = 20 + (outcome === 'challenger' ? 20 : 0);
       await pool
-        .query('UPDATE users SET xp = xp + ?, level = FLOOR((xp + ?) / 250) + 1 WHERE id = ?', [
+        .query('UPDATE users SET xp = xp + ?, level = FLOOR((xp + ?) / 250) + 1, coins = coins + ? WHERE id = ?', [
           xpEarned,
           xpEarned,
+          coinsGain,
           challengerUserId,
         ])
         .catch(() => {});

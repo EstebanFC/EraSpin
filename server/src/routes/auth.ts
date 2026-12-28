@@ -27,7 +27,11 @@ import { isEmailProviderConfigured, sendPasswordResetEmail } from '../services/e
 
 export const authRouter = Router();
 
-const ALLOWED_AVATARS = ['🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥', '🎺', '🎻', '🪩', '⚡', '👑', '🌟', '🚀', '🦄'];
+const ALLOWED_AVATARS = [
+  '🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥',
+  '🎺', '🎻', '🪩', '⚡', '👑', '🌟', '🚀', '🦄',
+  '💿', '👾', '💀', '🐱', '🦊', '🐉', '👽', '🤖', '💎', '🌈',
+];
 
 const GOOGLE_CLIENT_ID = (
   process.env.GOOGLE_CLIENT_ID ||
@@ -328,7 +332,17 @@ authRouter.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Respon
 });
 
 // PATCH /api/auth/profile
-const ALLOWED_FRAMES_SET = new Set(['alpha_neon', 'beta_pulse', 'gold_vip', 'cyber_pink']);
+const ALLOWED_FRAMES_SET = new Set([
+  'alpha_neon',
+  'beta_pulse',
+  'gold_vip',
+  'cyber_pink',
+  'prism_rgb',
+  'fire_aura',
+  'galaxy_pulse',
+  'electric_volt',
+]);
+const ALLOWED_AVATAR_EFFECTS = new Set(['spin', 'float', 'pulse_glow', 'beat']);
 
 authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -338,6 +352,7 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
     const hasAcceptFlag = typeof req.body?.acceptFriendRequests === 'boolean';
     const hasTitleField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedTitle');
     const hasFrameField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedFrame');
+    const hasAvatarEffectField = Object.prototype.hasOwnProperty.call(req.body || {}, 'avatarEffect');
 
     const nextDisplayName = displayName.length >= 2 ? displayName : req.user!.displayName;
     const nextAvatar = ALLOWED_AVATARS.includes(avatar) ? avatar : req.user!.avatar;
@@ -366,9 +381,21 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
       }
     }
 
+    let nextAvatarEffect = req.user!.avatarEffect ?? null;
+    if (hasAvatarEffectField) {
+      if (!req.body.avatarEffect) {
+        nextAvatarEffect = null;
+      } else {
+        const candEff = sanitizeString(req.body.avatarEffect, 24);
+        if (ALLOWED_AVATAR_EFFECTS.has(candEff)) {
+          nextAvatarEffect = candEff;
+        }
+      }
+    }
+
     await pool.query(
-      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ? WHERE id = ?',
-      [nextDisplayName, nextAvatar, nextAcceptRequests, nextTitle, nextFrame, userId]
+      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ?, avatar_effect = ? WHERE id = ?',
+      [nextDisplayName, nextAvatar, nextAcceptRequests, nextTitle, nextFrame, nextAvatarEffect, userId]
     );
 
     const [[updated]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);

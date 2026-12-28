@@ -10,13 +10,20 @@ import {
   LogIn,
   Loader2,
   ShieldCheck,
+  Target,
+  Palette,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { KOFI_DONATION_URL } from '../components/FloatingSupportButton';
 import { useAuth } from '../context/AuthContext';
 import { getApiUrl } from '../config/api';
-import { LOBBY_FRAMES, LobbyFrameId, getLobbyFrame } from '../lib/lobbyFrames';
+import {
+  LOBBY_FRAMES,
+  LobbyFrameId,
+  getLobbyFrame,
+  getAvatarEffectClass,
+} from '../lib/lobbyFrames';
 import { fireConfetti } from '../lib/confetti';
 import { playBonus, playTap } from '../lib/soundFx';
 
@@ -35,26 +42,84 @@ interface StoreCatalogItem {
   recommended?: boolean;
 }
 
+interface CosmeticItem {
+  key: string;
+  type: 'avatar' | 'frame';
+  name: string;
+  icon: string;
+  priceCoins: number;
+  rarity: 'comun' | 'epico' | 'legendario';
+  description: string;
+  avatarChar?: string;
+  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat';
+  frameId?: LobbyFrameId;
+  owned: boolean;
+}
+
+interface PassMission {
+  key: string;
+  icon: string;
+  title: string;
+  description: string;
+  rewardCoins: number;
+  progress: number;
+  target: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
 export const StoreScreen: React.FC = () => {
   const { user, isAuthenticated, authFetch, updateProfile, refreshUser, exitGuestToAuth } = useAuth();
+  const [activeTab, setActiveTab] = useState<'cosmetics' | 'missions' | 'packs'>('cosmetics');
   const [items, setItems] = useState<StoreCatalogItem[]>([]);
+  const [cosmetics, setCosmetics] = useState<CosmeticItem[]>([]);
+  const [missions, setMissions] = useState<PassMission[]>([]);
+  const [claimableMissions, setClaimableMissions] = useState(0);
+  const [coins, setCoins] = useState<number>(user?.coins ?? 0);
   const [isAlphaPhase, setIsAlphaPhase] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [claimingKey, setClaimingKey] = useState<string | null>(null);
-  const [savingFrame, setSavingFrame] = useState(false);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const isWebBrowser = !Capacitor.isNativePlatform();
 
-  const loadCatalog = useCallback(async () => {
+  useEffect(() => {
+    if (typeof user?.coins === 'number') {
+      setCoins(user.coins);
+    }
+  }, [user?.coins]);
+
+  const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const res = isAuthenticated
-        ? await authFetch('/api/store/catalog')
-        : await fetch(getApiUrl('/api/store/catalog'));
-      const data = await res.json().catch(() => null);
-      if (data?.success && Array.isArray(data.items)) {
-        setItems(data.items);
-        setIsAlphaPhase(Boolean(data.isAlphaPhase));
+      const fetchFn = isAuthenticated
+        ? authFetch
+        : (p: string) => fetch(getApiUrl(p));
+
+      const [catRes, cosRes, misRes] = await Promise.all([
+        fetchFn('/api/store/catalog'),
+        fetchFn('/api/store/cosmetics'),
+        isAuthenticated ? authFetch('/api/store/missions') : Promise.resolve(null),
+      ]);
+
+      const catData = await catRes.json().catch(() => null);
+      if (catData?.success && Array.isArray(catData.items)) {
+        setItems(catData.items);
+        setIsAlphaPhase(Boolean(catData.isAlphaPhase));
+      }
+
+      const cosData = await cosRes.json().catch(() => null);
+      if (cosData?.success && Array.isArray(cosData.items)) {
+        setCosmetics(cosData.items);
+        if (typeof cosData.coins === 'number') setCoins(cosData.coins);
+      }
+
+      if (misRes) {
+        const misData = await misRes.json().catch(() => null);
+        if (misData?.success && Array.isArray(misData.missions)) {
+          setMissions(misData.missions);
+          setClaimableMissions(Number(misData.claimableCount || 0));
+          if (typeof misData.coins === 'number') setCoins(misData.coins);
+        }
       }
     } catch {
       // ignore offline
@@ -64,21 +129,90 @@ export const StoreScreen: React.FC = () => {
   }, [isAuthenticated, authFetch]);
 
   useEffect(() => {
-    loadCatalog();
-  }, [loadCatalog]);
+    loadAll();
+  }, [loadAll]);
 
   const showNotice = (text: string, ok = true) => {
     setToast({ ok, text });
     window.setTimeout(() => setToast(null), 3500);
   };
 
-  const handleClaim = async (itemKey: string) => {
+  const handleBuyCosmetic = async (item: CosmeticItem) => {
     if (!isAuthenticated) {
       exitGuestToAuth();
       return;
     }
-    if (claimingKey) return;
-    setClaimingKey(itemKey);
+    if (busyKey) return;
+    setBusyKey(item.key);
+    try {
+      const res = await authFetch('/api/store/buy-cosmetic', {
+        method: 'POST',
+        body: JSON.stringify({ itemKey: item.key }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        playBonus();
+        fireConfetti('small', { y: 0.35 });
+        if (typeof data.coins === 'number') setCoins(data.coins);
+        showNotice(data.message || `¡${item.name} desbloqueado!`, true);
+        await Promise.all([loadAll(), refreshUser()]);
+      } else {
+        showNotice(data?.error || 'No se pudo canjear este cosmético.', false);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleEquipCosmetic = async (item: CosmeticItem) => {
+    if (!isAuthenticated || busyKey) return;
+    playTap();
+    setBusyKey(`eq_${item.key}`);
+    try {
+      if (item.type === 'avatar' && item.avatarChar) {
+        const res = await updateProfile({
+          avatar: item.avatarChar,
+          avatarEffect: item.avatarEffect || null,
+        });
+        if (res.success) showNotice(`¡${item.name} equipado!`, true);
+      } else if (item.type === 'frame' && item.frameId) {
+        const res = await updateProfile({ equippedFrame: item.frameId });
+        if (res.success) showNotice(`¡${item.name} equipado!`, true);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleClaimMission = async (mission: PassMission) => {
+    if (!isAuthenticated || busyKey) return;
+    setBusyKey(mission.key);
+    try {
+      const res = await authFetch(`/api/store/missions/${encodeURIComponent(mission.key)}/claim`, {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        playBonus();
+        fireConfetti('small', { y: 0.3 });
+        if (typeof data.coins === 'number') setCoins(data.coins);
+        showNotice(data.message || `+${mission.rewardCoins} SpinCoins! 🪙`, true);
+        await Promise.all([loadAll(), refreshUser()]);
+      } else {
+        showNotice(data?.error || 'No se pudo reclamar la misión.', false);
+      }
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleClaimPack = async (itemKey: string) => {
+    if (!isAuthenticated) {
+      exitGuestToAuth();
+      return;
+    }
+    if (busyKey) return;
+    setBusyKey(itemKey);
     try {
       const res = await authFetch('/api/store/claim', {
         method: 'POST',
@@ -89,12 +223,12 @@ export const StoreScreen: React.FC = () => {
         playBonus();
         fireConfetti('small', { y: 0.3 });
         showNotice(data.message || '¡Guardado en tu cuenta para siempre!', true);
-        await Promise.all([loadCatalog(), refreshUser()]);
+        await Promise.all([loadAll(), refreshUser()]);
       } else {
         showNotice(data?.error || 'No se pudo completar la acción.', false);
       }
     } finally {
-      setClaimingKey(null);
+      setBusyKey(null);
     }
   };
 
@@ -103,8 +237,8 @@ export const StoreScreen: React.FC = () => {
       exitGuestToAuth();
       return;
     }
-    if (claimingKey) return;
-    setClaimingKey('ALL');
+    if (busyKey) return;
+    setBusyKey('ALL');
     try {
       const res = await authFetch('/api/store/claim-all-alpha', { method: 'POST' });
       const data = await res.json().catch(() => null);
@@ -112,53 +246,90 @@ export const StoreScreen: React.FC = () => {
         playBonus();
         fireConfetti('victory');
         showNotice(data.message || '¡Todos los packs quedaron guardados en tu cuenta!', true);
-        await Promise.all([loadCatalog(), refreshUser()]);
+        await Promise.all([loadAll(), refreshUser()]);
       } else {
         showNotice(data?.error || 'No se pudieron reclamar los packs.', false);
       }
     } finally {
-      setClaimingKey(null);
+      setBusyKey(null);
     }
   };
 
-  const handleEquipFrame = async (frameId: LobbyFrameId) => {
-    if (!isAuthenticated) {
-      exitGuestToAuth();
-      return;
-    }
-    if (savingFrame) return;
-    playTap();
-    setSavingFrame(true);
-    const res = await updateProfile({ equippedFrame: frameId === 'none' ? null : frameId });
-    setSavingFrame(false);
-    if (res.success) {
-      showNotice(frameId === 'none' ? 'Marco clásico equipado.' : '¡Marco de lobby equipado!');
-    }
-  };
-
-  const allOwned = items.length > 0 && items.every((i) => i.owned);
-  const currentFrameId: LobbyFrameId = (user?.equippedFrame as LobbyFrameId) || 'none';
-  const activeFrame = getLobbyFrame(currentFrameId);
+  const allPacksOwned = items.length > 0 && items.every((i) => i.owned);
+  const rarityBadge = (r: CosmeticItem['rarity']) =>
+    r === 'legendario'
+      ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+      : r === 'epico'
+        ? 'bg-purple-500/20 border-purple-400/60 text-purple-200'
+        : 'bg-cyan-500/15 border-cyan-500/40 text-cyan-200';
 
   return (
     <MobileContainer variant="hub" className="px-4 sm:px-8 pt-5 pb-28 gap-4">
-      {/* Header */}
-      <header className="flex items-center justify-between">
+      {/* Header + SpinCoins Wallet */}
+      <header className="flex items-center justify-between gap-2">
         <div>
           <h1 className="text-xl font-black text-white flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-amber-400" />
             Tienda EraSpin
           </h1>
           <p className="text-[11px] text-slate-400">
-            Tus desbloqueos se guardan en tu cuenta para siempre
+            100% cosméticos • Cero pay-to-win
           </p>
         </div>
-        {isAlphaPhase && (
-          <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200">
-            🧪 Etapa Alpha
-          </span>
-        )}
+
+        <div className="flex items-center gap-1.5 bg-gradient-to-r from-amber-500/20 to-yellow-500/15 border border-amber-400/50 px-3 py-1.5 rounded-2xl shadow">
+          <span className="text-base leading-none">🪙</span>
+          <div className="leading-none">
+            <span className="text-sm font-black text-amber-200 font-mono">{coins}</span>
+            <span className="text-[9px] text-amber-300/80 block font-bold">SpinCoins</span>
+          </div>
+        </div>
       </header>
+
+      {/* 3 Sub-Tabs: Cosméticos (🪙) | Misiones (+🪙) | Packs Alpha */}
+      <div className="grid grid-cols-3 bg-slate-900 border border-slate-800 p-1 rounded-2xl text-xs font-black">
+        <button
+          type="button"
+          onClick={() => setActiveTab('cosmetics')}
+          className={`py-2 rounded-xl flex items-center justify-center gap-1 transition ${
+            activeTab === 'cosmetics'
+              ? 'bg-gradient-to-r from-pink-600 to-purple-600 text-white shadow'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <Palette className="w-3.5 h-3.5" />
+          <span>Cosméticos</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('missions')}
+          className={`relative py-2 rounded-xl flex items-center justify-center gap-1 transition ${
+            activeTab === 'missions'
+              ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <Target className="w-3.5 h-3.5" />
+          <span>Misiones</span>
+          {claimableMissions > 0 && (
+            <span className="min-w-[16px] h-4 px-1 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-black flex items-center justify-center">
+              {claimableMissions}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('packs')}
+          className={`py-2 rounded-xl flex items-center justify-center gap-1 transition ${
+            activeTab === 'packs'
+              ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 shadow'
+              : 'text-slate-400 hover:text-white'
+          }`}
+        >
+          <Gift className="w-3.5 h-3.5" />
+          <span>Packs</span>
+        </button>
+      </div>
 
       {toast && (
         <div
@@ -177,273 +348,411 @@ export const StoreScreen: React.FC = () => {
         </div>
       )}
 
-      {/* Alpha / Beta VIP Free Benefit Banner */}
-      {isAlphaPhase && (
-        <div className="bg-gradient-to-br from-emerald-950/80 via-slate-900 to-purple-950/60 border border-emerald-400/50 rounded-3xl p-4 flex flex-col gap-3 shadow-xl">
-          <div className="flex items-start gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-400 to-cyan-400 flex items-center justify-center text-slate-950 shrink-0 shadow-lg">
-              <Gift className="w-5 h-5" />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-sm font-black text-white leading-snug">
-                ¡Beneficio Exclusivo Alpha & Beta!
-              </h2>
-              <p className="text-[11px] text-emerald-100/85 leading-relaxed mt-0.5">
-                Por probar EraSpin antes del lanzamiento a Producción, puedes reclamar <strong>todos los packs GRATIS de por vida</strong> y conservarás tu <strong>Marco Exclusivo 🧪 ALPHA</strong> en salas y Smart TV.
-              </p>
-            </div>
-          </div>
-
-          {!isAuthenticated ? (
-            <button
-              type="button"
-              onClick={exitGuestToAuth}
-              className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow"
-            >
-              <LogIn className="w-4 h-4" />
-              Inicia sesión para guardar tus packs gratis de por vida
-            </button>
-          ) : allOwned ? (
-            <div className="bg-emerald-500/15 border border-emerald-400/40 rounded-2xl px-3.5 py-2 text-xs font-bold text-emerald-200 flex items-center justify-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              ¡Ya tienes TODOS los packs guardados en tu cuenta para siempre!
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={claimingKey !== null}
-              onClick={handleClaimAllAlpha}
-              className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-300 hover:from-emerald-300 hover:to-amber-200 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg transition active:scale-[0.98]"
-            >
-              {claimingKey === 'ALL' ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Sparkles className="w-4 h-4" />
-              )}
-              <span>Reclamar Todo Gratis (Beneficio Alpha Vitalicio)</span>
-            </button>
-          )}
+      {loading ? (
+        <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-400">
+          <Loader2 className="w-5 h-5 animate-spin text-pink-400" />
+          Cargando tienda...
         </div>
-      )}
-
-      {/* Lobby Frame Selector + Live Preview */}
-      <section className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-xs font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
-              <Crown className="w-4 h-4 text-amber-400" />
-              Marco de Lobby y Smart TV
-            </h2>
-            <p className="text-[10px] text-slate-400 mt-0.5">
-              Así te verán cuando te unas a una sala Live Party o en la TV
-            </p>
-          </div>
-        </div>
-
-        {/* Live Lobby Card Preview */}
-        <div className={`rounded-2xl border p-3 flex items-center justify-between gap-2.5 transition-all ${activeFrame.cardClass}`}>
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div
-              className={`w-11 h-11 rounded-2xl bg-slate-950 border-2 flex items-center justify-center text-2xl shrink-0 ${activeFrame.avatarRingClass}`}
-            >
-              {user?.avatar || '🎵'}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-sm font-black text-white truncate">
-                  {user?.displayName || 'Tu Nombre'}
-                </span>
-                {activeFrame.badgeText && (
-                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${activeFrame.badgeClass}`}>
-                    {activeFrame.badgeText}
-                  </span>
-                )}
+      ) : (
+        <>
+          {/* TAB 1: SPINCOINS COSMETICS (100% NON-PAY-TO-WIN) */}
+          {activeTab === 'cosmetics' && (
+            <div className="flex flex-col gap-4">
+              <div className="bg-gradient-to-r from-purple-950/60 via-slate-900 to-amber-950/40 border border-purple-500/35 rounded-2xl p-3.5 text-xs text-slate-200 leading-relaxed">
+                <strong className="text-amber-300">🪙 ¿Cómo gano SpinCoins?</strong> Jugando partidas, completando el <strong>Reto Diario (+40 🪙)</strong>, <strong>Duelos 1v1</strong>, <strong>Solitario</strong> y reclamando <strong>Misiones del Pase</strong>. ¡Solo sirven para cosméticos, nunca pay-to-win!
               </div>
-              <span className="text-[10px] text-purple-200/90 font-semibold block truncate">
-                {user?.equippedTitle || '✓ Listo para jugar'}
-              </span>
+
+              {/* Animated Avatars */}
+              <section className="flex flex-col gap-2.5">
+                <h2 className="text-xs font-black uppercase tracking-wider text-pink-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-pink-400" />
+                  Avatares Animados
+                </h2>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {cosmetics
+                    .filter((c) => c.type === 'avatar')
+                    .map((item) => {
+                      const isEquipped =
+                        item.owned &&
+                        user?.avatar === item.avatarChar &&
+                        user?.avatarEffect === item.avatarEffect;
+                      const effClass = getAvatarEffectClass(item.avatarEffect);
+                      return (
+                        <div
+                          key={item.key}
+                          className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between gap-2.5"
+                        >
+                          <div className="flex flex-col items-center text-center gap-1">
+                            <div className="w-14 h-14 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-3xl">
+                              <span className={effClass}>{item.icon}</span>
+                            </div>
+                            <span
+                              className={`text-[9px] uppercase font-black px-2 py-0.5 rounded-full border ${rarityBadge(
+                                item.rarity
+                              )}`}
+                            >
+                              {item.rarity}
+                            </span>
+                            <div className="text-xs font-black text-white leading-tight">{item.name}</div>
+                            <p className="text-[10px] text-slate-400 leading-snug">{item.description}</p>
+                          </div>
+
+                          {item.owned ? (
+                            <button
+                              type="button"
+                              disabled={isEquipped || busyKey !== null}
+                              onClick={() => handleEquipCosmetic(item)}
+                              className={`w-full py-2 rounded-xl text-[11px] font-black transition ${
+                                isEquipped
+                                  ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                                  : 'bg-pink-600 hover:bg-pink-500 text-white'
+                              }`}
+                            >
+                              {isEquipped ? 'Equipado ✓' : 'Equipar ahora'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyKey !== null}
+                              onClick={() => handleBuyCosmetic(item)}
+                              className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
+                            >
+                              {busyKey === item.key ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <>
+                                  <span>🪙 {item.priceCoins}</span>
+                                  <span>Canjear</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              </section>
+
+              {/* Special Animated Lobby Frames */}
+              <section className="flex flex-col gap-2.5">
+                <h2 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                  <Crown className="w-3.5 h-3.5 text-amber-400" />
+                  Marcos con Efectos Especiales (Lobby y TV)
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {cosmetics
+                    .filter((c) => c.type === 'frame')
+                    .map((item) => {
+                      const frameDef = getLobbyFrame(item.frameId);
+                      const isEquipped = item.owned && user?.equippedFrame === item.frameId;
+                      return (
+                        <div
+                          key={item.key}
+                          className={`rounded-2xl p-3.5 border flex flex-col justify-between gap-3 ${frameDef.cardClass}`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-sm font-black text-white">{item.name}</span>
+                                {frameDef.badgeText && (
+                                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${frameDef.badgeClass}`}>
+                                    {frameDef.badgeText}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-200/85 mt-1 leading-snug">
+                                {item.description}
+                              </p>
+                            </div>
+                          </div>
+
+                          {item.owned ? (
+                            <button
+                              type="button"
+                              disabled={isEquipped || busyKey !== null}
+                              onClick={() => handleEquipCosmetic(item)}
+                              className={`w-full py-2 rounded-xl text-xs font-black transition ${
+                                isEquipped
+                                  ? 'bg-emerald-500/25 border border-emerald-400/60 text-emerald-200'
+                                  : 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
+                              }`}
+                            >
+                              {isEquipped ? 'Marco Equipado ✓' : 'Equipar Marco'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={busyKey !== null}
+                              onClick={() => handleBuyCosmetic(item)}
+                              className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1 shadow"
+                            >
+                              {busyKey === item.key ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <>
+                                  <span>🪙 {item.priceCoins}</span>
+                                  <span>Canjear Marco</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              </section>
             </div>
-          </div>
-          <span className="text-[10px] font-mono font-bold text-slate-300 bg-slate-950/70 px-2 py-0.5 rounded-lg shrink-0">
-            Vista previa
-          </span>
-        </div>
+          )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {LOBBY_FRAMES.map((frame) => {
-            const isSelected = currentFrameId === frame.id;
-            const canUse =
-              frame.id === 'none' ||
-              frame.id === 'alpha_neon' ||
-              isAlphaPhase ||
-              (user?.entitlements || []).includes('pass_all_access') ||
-              (frame.requiresKey ? (user?.entitlements || []).includes(frame.requiresKey) : true);
-
-            return (
-              <button
-                key={frame.id}
-                type="button"
-                disabled={!canUse || savingFrame}
-                onClick={() => handleEquipFrame(frame.id)}
-                className={`rounded-2xl p-2.5 border text-left transition flex flex-col gap-1 ${
-                  isSelected
-                    ? 'bg-pink-500/20 border-pink-400 ring-1 ring-pink-400/50'
-                    : canUse
-                      ? 'bg-slate-950/80 border-slate-800 hover:border-slate-600'
-                      : 'bg-slate-950/40 border-slate-800/60 opacity-50 cursor-not-allowed'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-black text-white truncate">{frame.name}</span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-pink-400 shrink-0" />}
-                </div>
-                {frame.badgeText ? (
-                  <span className={`self-start text-[9px] font-black px-1.5 py-0.5 rounded-full ${frame.badgeClass}`}>
-                    {frame.badgeText}
-                  </span>
-                ) : (
-                  <span className="text-[9px] text-slate-500">Estándar</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Catalog Packs */}
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs font-black uppercase tracking-wider text-slate-300">
-            Packs y Desbloqueos Permanentes
-          </h2>
-          <span className="text-[10px] text-slate-400">Pago único • Sin suscripciones</span>
-        </div>
-
-        {loading ? (
-          <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">
-            <Loader2 className="w-5 h-5 animate-spin text-pink-400" />
-            Cargando tienda...
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {items.map((item) => (
-              <div
-                key={item.key}
-                className={`rounded-3xl p-4 border flex flex-col justify-between gap-3 shadow-xl ${
-                  item.recommended
-                    ? 'md:col-span-2 bg-gradient-to-br from-amber-950/45 via-slate-900 to-purple-950/55 border-amber-400/60'
-                    : 'bg-slate-900/90 border-slate-800'
-                }`}
-              >
-                <div className="flex flex-col gap-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-11 h-11 rounded-2xl bg-slate-950 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
-                        {item.icon}
-                      </div>
-                      <div className="min-w-0">
-                        <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 block">
-                          {item.badge}
-                        </span>
-                        <h3 className="text-sm font-black text-white leading-tight">{item.name}</h3>
-                      </div>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      {item.owned ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300">
-                          <Check className="w-3 h-3" /> Tuyo
-                        </span>
-                      ) : item.freeRightNow ? (
-                        <div className="flex flex-col items-end">
-                          <span className="text-[10px] text-slate-500 line-through font-mono">
-                            ${item.priceMxn} MXN
-                          </span>
-                          <span className="text-xs font-black text-emerald-300">GRATIS Alpha</span>
-                        </div>
-                      ) : (
-                        <div className="flex flex-col items-end">
-                          <span className="text-sm font-black text-amber-300">${item.priceMxn} MXN</span>
-                          <span className="text-[9px] text-slate-400">${item.priceUsd} USD</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <p className="text-xs text-slate-300 leading-relaxed">{item.tagline}</p>
-
-                  <ul className="space-y-1 text-[11px] text-slate-300">
-                    {item.perks.map((perk, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
-                        <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
-                        <span>{perk}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {item.owned ? (
-                  <div className="w-full py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-xs text-center flex items-center justify-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4" />
-                    Guardado en tu cuenta para siempre
-                  </div>
-                ) : (
+          {/* TAB 2: PASS MISSIONS */}
+          {activeTab === 'missions' && (
+            <div className="flex flex-col gap-3">
+              {!isAuthenticated ? (
+                <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 text-center flex flex-col items-center gap-3">
+                  <Target className="w-9 h-9 text-amber-400" />
+                  <h3 className="text-base font-black text-white">Misiones del Pase EraSpin</h3>
+                  <p className="text-xs text-slate-400 max-w-[270px]">
+                    Inicia sesión gratis para cumplir misiones, ganar SpinCoins 🪙 y canjear avatares animados y marcos especiales.
+                  </p>
                   <button
                     type="button"
-                    disabled={claimingKey !== null}
-                    onClick={() => handleClaim(item.key)}
-                    className={`w-full py-2.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-[0.98] disabled:opacity-50 ${
+                    onClick={exitGuestToAuth}
+                    className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-pink-500 text-slate-950 font-black text-xs flex items-center gap-1.5"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    Iniciar Sesión / Registrarme
+                  </button>
+                </div>
+              ) : (
+                missions.map((m) => {
+                  const pct = Math.min(100, Math.round((m.progress / Math.max(1, m.target)) * 100));
+                  return (
+                    <div
+                      key={m.key}
+                      className={`rounded-2xl p-3.5 border flex items-center justify-between gap-3 ${
+                        m.claimed
+                          ? 'bg-slate-900/50 border-slate-800/80 opacity-75'
+                          : m.completed
+                            ? 'bg-gradient-to-r from-emerald-950/60 via-slate-900 to-amber-950/50 border-emerald-400/55 shadow-lg'
+                            : 'bg-slate-900/90 border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <div className="w-10 h-10 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center text-xl shrink-0">
+                          {m.icon}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-black text-white">{m.title}</div>
+                          <div className="text-[11px] text-slate-400 leading-snug">{m.description}</div>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <div className="flex-1 h-1.5 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                              <div
+                                className="h-full bg-gradient-to-r from-amber-400 to-emerald-400 rounded-full"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <span className="text-[10px] font-mono font-bold text-slate-400 shrink-0">
+                              {m.progress}/{m.target}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0">
+                        {m.claimed ? (
+                          <span className="text-[10px] font-black px-2.5 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 block">
+                            Reclamado ✓
+                          </span>
+                        ) : m.completed ? (
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => handleClaimMission(m)}
+                            className="px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-400 to-amber-400 hover:from-emerald-300 hover:to-amber-300 text-slate-950 font-black text-xs shadow animate-pulse active:scale-95"
+                          >
+                            {busyKey === m.key ? '...' : `+${m.rewardCoins} 🪙`}
+                          </button>
+                        ) : (
+                          <span className="text-xs font-black text-amber-300 bg-amber-500/10 border border-amber-500/25 px-2.5 py-1.5 rounded-xl block font-mono">
+                            +{m.rewardCoins} 🪙
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: ALPHA PACKS + KO-FI (WEB ONLY) */}
+          {activeTab === 'packs' && (
+            <div className="flex flex-col gap-4">
+              {isAlphaPhase && (
+                <div className="bg-gradient-to-br from-emerald-950/80 via-slate-900 to-purple-950/60 border border-emerald-400/50 rounded-3xl p-4 flex flex-col gap-3 shadow-xl">
+                  <div className="flex items-start gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-emerald-400 to-cyan-400 flex items-center justify-center text-slate-950 shrink-0 shadow-lg">
+                      <Gift className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-black text-white leading-snug">
+                        ¡Beneficio Exclusivo Alpha & Beta!
+                      </h2>
+                      <p className="text-[11px] text-emerald-100/85 leading-relaxed mt-0.5">
+                        Reclama <strong>todos los packs GRATIS de por vida</strong> y conservarás tus desbloqueos y tu marco <strong>🧪 ALPHA</strong> cuando salgamos a Producción.
+                      </p>
+                    </div>
+                  </div>
+
+                  {!isAuthenticated ? (
+                    <button
+                      type="button"
+                      onClick={exitGuestToAuth}
+                      className="w-full py-2.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow"
+                    >
+                      <LogIn className="w-4 h-4" />
+                      Inicia sesión para guardar tus packs gratis
+                    </button>
+                  ) : allPacksOwned ? (
+                    <div className="bg-emerald-500/15 border border-emerald-400/40 rounded-2xl px-3.5 py-2 text-xs font-bold text-emerald-200 flex items-center justify-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                      ¡Ya tienes TODOS los packs guardados en tu cuenta para siempre!
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyKey !== null}
+                      onClick={handleClaimAllAlpha}
+                      className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-300 hover:from-emerald-300 hover:to-amber-200 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg transition active:scale-[0.98]"
+                    >
+                      {busyKey === 'ALL' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-4 h-4" />
+                      )}
+                      <span>Reclamar Todo Gratis (Beneficio Alpha Vitalicio)</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {items.map((item) => (
+                  <div
+                    key={item.key}
+                    className={`rounded-3xl p-4 border flex flex-col justify-between gap-3 shadow-xl ${
                       item.recommended
-                        ? 'bg-gradient-to-r from-amber-400 via-pink-500 to-purple-600 text-white shadow-lg'
-                        : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white'
+                        ? 'md:col-span-2 bg-gradient-to-br from-amber-950/45 via-slate-900 to-purple-950/55 border-amber-400/60'
+                        : 'bg-slate-900/90 border-slate-800'
                     }`}
                   >
-                    {claimingKey === item.key ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-11 h-11 rounded-2xl bg-slate-950 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
+                            {item.icon}
+                          </div>
+                          <div className="min-w-0">
+                            <span className="text-[9px] font-black uppercase tracking-wider text-amber-300 block">
+                              {item.badge}
+                            </span>
+                            <h3 className="text-sm font-black text-white leading-tight">{item.name}</h3>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          {item.owned ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-black px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300">
+                              <Check className="w-3 h-3" /> Tuyo
+                            </span>
+                          ) : item.freeRightNow ? (
+                            <div className="flex flex-col items-end">
+                              <span className="text-[10px] text-slate-500 line-through font-mono">
+                                ${item.priceMxn} MXN
+                              </span>
+                              <span className="text-xs font-black text-emerald-300">GRATIS Alpha</span>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-end">
+                              <span className="text-sm font-black text-amber-300">${item.priceMxn} MXN</span>
+                              <span className="text-[9px] text-slate-400">${item.priceUsd} USD</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <p className="text-xs text-slate-300 leading-relaxed">{item.tagline}</p>
+                      <ul className="space-y-1 text-[11px] text-slate-300">
+                        {item.perks.map((perk, idx) => (
+                          <li key={idx} className="flex items-start gap-1.5">
+                            <Check className="w-3.5 h-3.5 text-cyan-400 shrink-0 mt-0.5" />
+                            <span>{perk}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {item.owned ? (
+                      <div className="w-full py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold text-xs text-center flex items-center justify-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4" />
+                        Guardado en tu cuenta para siempre
+                      </div>
                     ) : (
-                      <Sparkles className="w-3.5 h-3.5" />
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => handleClaimPack(item.key)}
+                        className={`w-full py-2.5 rounded-xl font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-[0.98] disabled:opacity-50 ${
+                          item.recommended
+                            ? 'bg-gradient-to-r from-amber-400 via-pink-500 to-purple-600 text-white shadow-lg'
+                            : 'bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white'
+                        }`}
+                      >
+                        {busyKey === item.key ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" />
+                        )}
+                        <span>
+                          {!isAuthenticated
+                            ? 'Inicia sesión para reclamar gratis'
+                            : item.freeRightNow
+                              ? 'Reclamar Gratis (Para siempre)'
+                              : `Desbloquear por $${item.priceMxn} MXN`}
+                        </span>
+                      </button>
                     )}
-                    <span>
-                      {!isAuthenticated
-                        ? 'Inicia sesión para reclamar gratis'
-                        : item.freeRightNow
-                          ? 'Reclamar Gratis (Para siempre)'
-                          : `Desbloquear por $${item.priceMxn} MXN`}
-                    </span>
-                  </button>
-                )}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        )}
-      </section>
 
-      {/* Web-Only Ko-fi Donations Card (Hidden in Native Apps for Play Store / App Store Compliance) */}
-      {isWebBrowser && (
-        <section className="bg-gradient-to-r from-amber-950/60 via-slate-900 to-pink-950/60 border border-amber-400/40 rounded-3xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xl">
-          <div className="flex items-center gap-3 text-center sm:text-left">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-slate-950 shrink-0 shadow-lg">
-              <Coffee className="w-5 h-5" />
+              {/* Web-Only Ko-fi Donations Card */}
+              {isWebBrowser && (
+                <section className="bg-gradient-to-r from-amber-950/60 via-slate-900 to-pink-950/60 border border-amber-400/40 rounded-3xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-xl">
+                  <div className="flex items-center gap-3 text-center sm:text-left">
+                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-slate-950 shrink-0 shadow-lg">
+                      <Coffee className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-black text-white">Apoya a EraSpin en Ko-fi ☕</h3>
+                      <p className="text-[11px] text-amber-100/80 mt-0.5">
+                        Cada café nos ayuda a mantener los servidores online y crear nuevos modos y catálogos.
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href={KOFI_DONATION_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto shrink-0 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-pink-500 hover:from-amber-300 hover:to-pink-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg transition active:scale-95"
+                  >
+                    <Coffee className="w-4 h-4" />
+                    <span>Invitar un café</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </section>
+              )}
             </div>
-            <div>
-              <h3 className="text-sm font-black text-white">Apoya a EraSpin en Ko-fi ☕</h3>
-              <p className="text-[11px] text-amber-100/80 mt-0.5">
-                Cada café nos ayuda a mantener los servidores online y crear nuevos modos y catálogos.
-              </p>
-            </div>
-          </div>
-
-          <a
-            href={KOFI_DONATION_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full sm:w-auto shrink-0 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-amber-400 to-pink-500 hover:from-amber-300 hover:to-pink-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg transition active:scale-95"
-          >
-            <Coffee className="w-4 h-4" />
-            <span>Invitar un café</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        </section>
+          )}
+        </>
       )}
     </MobileContainer>
   );

@@ -1,4 +1,15 @@
-export type LobbyFrameId = 'alpha_neon' | 'beta_pulse' | 'gold_vip' | 'cyber_pink' | 'none';
+export type LobbyFrameId =
+  | 'alpha_neon'
+  | 'beta_pulse'
+  | 'gold_vip'
+  | 'cyber_pink'
+  | 'electric_volt'
+  | 'fire_aura'
+  | 'galaxy_pulse'
+  | 'prism_rgb'
+  | 'none';
+
+export type AvatarEffectId = 'spin' | 'float' | 'pulse_glow' | 'beat' | null;
 
 export interface LobbyFrameDef {
   id: LobbyFrameId;
@@ -9,6 +20,7 @@ export interface LobbyFrameDef {
   chipClass: string;
   avatarRingClass: string;
   requiresKey?: string;
+  coinCosmetic?: boolean;
   description: string;
 }
 
@@ -65,6 +77,62 @@ export const LOBBY_FRAMES: LobbyFrameDef[] = [
     description: 'Estilo vinilo neón magenta y púrpura para brillar en la fiesta.',
   },
   {
+    id: 'electric_volt',
+    name: 'Alto Voltaje',
+    badgeText: '⚡ VOLT',
+    badgeClass: 'bg-sky-500/25 border border-sky-300/80 text-sky-200',
+    cardClass:
+      'bg-gradient-to-r from-sky-950/95 via-slate-900 to-blue-950/90 border-sky-400/90 frame-anim-volt',
+    chipClass:
+      'bg-gradient-to-r from-sky-950/95 to-blue-950/90 border-sky-400/90 text-sky-100 frame-anim-volt',
+    avatarRingClass: 'border-sky-300 frame-anim-volt',
+    requiresKey: 'cos_frame_electric_volt',
+    coinCosmetic: true,
+    description: 'Pulso eléctrico azul-cian animado (Tienda de SpinCoins).',
+  },
+  {
+    id: 'fire_aura',
+    name: 'Aura de Fuego',
+    badgeText: '🔥 FUEGO',
+    badgeClass: 'bg-orange-500/25 border border-orange-400/80 text-orange-200',
+    cardClass:
+      'bg-gradient-to-r from-orange-950/95 via-rose-950/80 to-amber-950/85 border-orange-400/90 frame-anim-fire',
+    chipClass:
+      'bg-gradient-to-r from-orange-950/95 to-rose-950/90 border-orange-400/90 text-orange-100 frame-anim-fire',
+    avatarRingClass: 'border-orange-400 frame-anim-fire',
+    requiresKey: 'cos_frame_fire_aura',
+    coinCosmetic: true,
+    description: 'Resplandor ardiente animado (Tienda de SpinCoins).',
+  },
+  {
+    id: 'galaxy_pulse',
+    name: 'Galaxia Cósmica',
+    badgeText: '🌌 GALAXIA',
+    badgeClass: 'bg-violet-500/25 border border-fuchsia-400/80 text-fuchsia-200',
+    cardClass:
+      'bg-gradient-to-r from-indigo-950/95 via-violet-950/90 to-fuchsia-950/90 border-fuchsia-400/85 frame-anim-prism',
+    chipClass:
+      'bg-gradient-to-r from-indigo-950/95 to-fuchsia-950/90 border-fuchsia-400/85 text-fuchsia-100 frame-anim-prism',
+    avatarRingClass: 'border-fuchsia-400 frame-anim-prism',
+    requiresKey: 'cos_frame_galaxy_pulse',
+    coinCosmetic: true,
+    description: 'Degradado estelar cósmico animado (Tienda de SpinCoins).',
+  },
+  {
+    id: 'prism_rgb',
+    name: 'Prisma RGB',
+    badgeText: '🌈 PRISMA',
+    badgeClass: 'bg-gradient-to-r from-pink-500/35 via-cyan-500/35 to-amber-400/35 border border-pink-300/80 text-white',
+    cardClass:
+      'bg-gradient-to-r from-pink-950/90 via-cyan-950/80 to-amber-950/80 border-pink-400/90 frame-anim-prism',
+    chipClass:
+      'bg-gradient-to-r from-pink-950/90 via-purple-950/85 to-cyan-950/85 border-pink-400/90 text-white frame-anim-prism',
+    avatarRingClass: 'border-pink-400 frame-anim-prism',
+    requiresKey: 'cos_frame_prism_rgb',
+    coinCosmetic: true,
+    description: 'Borde arcoíris neón animado legendario (Tienda de SpinCoins).',
+  },
+  {
     id: 'none',
     name: 'Clásico (Sin marco)',
     badgeText: null,
@@ -76,7 +144,34 @@ export const LOBBY_FRAMES: LobbyFrameDef[] = [
   },
 ];
 
+export interface AnimatedAvatarCosmetic {
+  key: string;
+  char: string;
+  name: string;
+  effect: Exclude<AvatarEffectId, null>;
+}
+
+export const ANIMATED_AVATAR_COSMETICS: AnimatedAvatarCosmetic[] = [
+  { key: 'cos_avatar_vinyl', char: '💿', name: 'Vinilo Giratorio', effect: 'spin' },
+  { key: 'cos_avatar_fire', char: '🔥', name: 'Llama Neón', effect: 'pulse_glow' },
+  { key: 'cos_avatar_crown', char: '👑', name: 'Corona Flotante', effect: 'float' },
+  { key: 'cos_avatar_alien', char: '👾', name: 'DJ Alienígena', effect: 'beat' },
+  { key: 'cos_avatar_rocket', char: '🚀', name: 'Cohete Espacial', effect: 'float' },
+  { key: 'cos_avatar_star', char: '🌟', name: 'Superestrella', effect: 'pulse_glow' },
+  { key: 'cos_avatar_skull', char: '💀', name: 'Calavera Rockera', effect: 'beat' },
+  { key: 'cos_avatar_cat', char: '🐱', name: 'Gato DJ', effect: 'beat' },
+];
+
 export function getLobbyFrame(frameId?: string | null): LobbyFrameDef {
   if (!frameId) return LOBBY_FRAMES[LOBBY_FRAMES.length - 1];
   return LOBBY_FRAMES.find((f) => f.id === frameId) || LOBBY_FRAMES[LOBBY_FRAMES.length - 1];
+}
+
+export function getAvatarEffectClass(effect?: string | null): string {
+  if (!effect) return '';
+  if (effect === 'spin') return 'cosmetic-avatar-spin';
+  if (effect === 'float') return 'cosmetic-avatar-float';
+  if (effect === 'pulse_glow') return 'cosmetic-avatar-pulse_glow';
+  if (effect === 'beat') return 'cosmetic-avatar-beat';
+  return '';
 }

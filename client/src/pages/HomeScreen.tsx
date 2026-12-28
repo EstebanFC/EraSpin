@@ -17,11 +17,13 @@ import {
   Flame,
   Infinity as InfinityIcon,
   Swords,
+  Lock,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { AlphaTesterModal } from '../components/AlphaTesterModal';
 import { HowToPlayGuideModal } from '../components/HowToPlayGuideModal';
+import { getAvatarEffectClass } from '../lib/lobbyFrames';
 import { PartyGameMode } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { APP_VERSION } from '../config/version';
@@ -47,10 +49,51 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectTvMode,
   onOpenProfile,
 }) => {
-  const { user, isAuthenticated, exitGuestToAuth } = useAuth();
+  const { user, isAuthenticated, authFetch, exitGuestToAuth } = useAuth();
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [showAlphaModal, setShowAlphaModal] = useState(false);
+  const [dailyStatus, setDailyStatus] = useState<{
+    completedToday: boolean;
+    score: number | null;
+    total: number;
+    dailyStreak: number;
+    nextResetAtMs: number;
+  } | null>(null);
   const isWebBrowser = !Capacitor.isNativePlatform();
+
+  // Check if today's Daily Challenge was already completed so we lock the card until tomorrow
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setDailyStatus(null);
+      return;
+    }
+    let cancelled = false;
+    authFetch('/api/daily/status')
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data?.success) {
+          setDailyStatus({
+            completedToday: Boolean(data.completedToday),
+            score: data.score ?? null,
+            total: data.total || 5,
+            dailyStreak: data.dailyStreak || 0,
+            nextResetAtMs: data.nextResetAtMs || Date.now() + 3600000,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, authFetch]);
+
+  const formatUntilReset = (msTarget?: number): string => {
+    if (!msTarget) return 'mañana';
+    const diff = Math.max(60000, msTarget - Date.now());
+    const hrs = Math.floor(diff / 3600000);
+    const mins = Math.floor((diff % 3600000) / 60000);
+    return `${hrs}h ${mins}m`;
+  };
 
   // Auto-open interactive visual guide ONCE for first-time players
   useEffect(() => {
@@ -116,10 +159,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               className="flex items-center gap-1.5 bg-slate-900/90 border border-purple-500/40 hover:border-pink-400 px-3 py-1.5 rounded-full transition active:scale-95"
               title="Ver tu perfil"
             >
-              <span className="text-sm leading-none">{user.avatar}</span>
-              <span className="text-xs font-bold text-slate-100 max-w-[110px] truncate">{user.displayName}</span>
+              <span className={`text-sm leading-none ${getAvatarEffectClass(user.avatarEffect)}`}>{user.avatar}</span>
+              <span className="text-xs font-bold text-slate-100 max-w-[95px] truncate">{user.displayName}</span>
               <span className="text-[9px] font-black text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded-full">
                 Nv.{user.level}
+              </span>
+              <span className="hidden sm:inline-flex items-center gap-0.5 text-[9px] font-mono font-black text-yellow-200 bg-yellow-500/15 border border-yellow-500/30 px-1.5 py-0.5 rounded-full">
+                🪙{user.coins ?? 0}
               </span>
             </button>
           ) : (
@@ -194,28 +240,58 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Main Play Options: Daily Challenge (ONLY for logged-in accounts!) + 2 Primary Cards */}
       <div className="relative z-10 flex flex-col gap-3.5 w-full">
         {isAuthenticated && onSelectDailyChallenge && (
-          <button
-            onClick={onSelectDailyChallenge}
-            className="w-full bg-gradient-to-r from-amber-500/20 via-pink-600/20 to-purple-600/25 hover:from-amber-500/30 hover:to-purple-600/35 border border-amber-400/50 hover:border-amber-300 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 shadow-xl transition-all active:scale-[0.99]"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-slate-950 shadow-lg shrink-0">
-                <Calendar className="w-5 h-5" />
-              </div>
-              <div className="text-left min-w-0">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-sm font-black text-white">EraSpin Diario</span>
-                  <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 flex items-center gap-0.5">
-                    <Flame className="w-2.5 h-2.5 text-amber-400" /> 5 Canciones Hoy
-                  </span>
+          dailyStatus?.completedToday ? (
+            <div
+              aria-disabled="true"
+              className="w-full bg-slate-900/80 border border-emerald-500/35 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 opacity-80 cursor-not-allowed select-none"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                  <Lock className="w-5 h-5" />
                 </div>
-                <p className="text-[11px] text-amber-100/80 truncate mt-0.5">
-                  Reto del día • Gana XP extra y comparte tu racha
-                </p>
+                <div className="text-left min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-sm font-black text-slate-200">EraSpin Diario</span>
+                    <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300">
+                      Completado ({dailyStatus.score}/{dailyStatus.total}) ✓
+                    </span>
+                    {dailyStatus.dailyStreak > 0 && (
+                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300">
+                        🔥 {dailyStatus.dailyStreak}d
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                    Bloqueado hasta mañana • Próximo reto en {formatUntilReset(dailyStatus.nextResetAtMs)}
+                  </p>
+                </div>
               </div>
+              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
             </div>
-            <ChevronRight className="w-5 h-5 text-amber-300 shrink-0" />
-          </button>
+          ) : (
+            <button
+              onClick={onSelectDailyChallenge}
+              className="w-full bg-gradient-to-r from-amber-500/20 via-pink-600/20 to-purple-600/25 hover:from-amber-500/30 hover:to-purple-600/35 border border-amber-400/50 hover:border-amber-300 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 shadow-xl transition-all active:scale-[0.99]"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-slate-950 shadow-lg shrink-0">
+                  <Calendar className="w-5 h-5" />
+                </div>
+                <div className="text-left min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-sm font-black text-white">EraSpin Diario</span>
+                    <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 flex items-center gap-0.5">
+                      <Flame className="w-2.5 h-2.5 text-amber-400" /> 5 Canciones Hoy
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-amber-100/80 truncate mt-0.5">
+                    Reto del día • Gana XP + 40 🪙 SpinCoins y comparte tu racha
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-5 h-5 text-amber-300 shrink-0" />
+            </button>
+          )
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 w-full">

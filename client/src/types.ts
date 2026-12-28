@@ -128,7 +128,9 @@ export interface UserProfile {
   acceptFriendRequests?: boolean;
   equippedTitle?: string | null;
   equippedFrame?: string | null;
+  avatarEffect?: string | null;
   isAlphaFounder?: boolean;
+  coins?: number;
   entitlements?: string[];
   isAdmin?: boolean;
 }

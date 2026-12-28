@@ -95,6 +95,75 @@
   box-shadow: 0 0 15px rgba(245, 158, 11, 0.4), 0 0 30px rgba(245, 158, 11, 0.2);
 }
 
+/* Pure GPU Cosmetic Avatar & Special Frame Animations (Zero Pay-to-Win) */
+@keyframes avatar-float {
+  0%, 100% { transform: translateY(0) translateZ(0); }
+  50% { transform: translateY(-4px) translateZ(0); }
+}
+
+@keyframes avatar-pulse-glow {
+  0%, 100% { transform: scale(1) translateZ(0); filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.45)); }
+  50% { transform: scale(1.12) translateZ(0); filter: drop-shadow(0 0 10px rgba(236, 72, 153, 0.75)); }
+}
+
+@keyframes avatar-beat {
+  0%, 100% { transform: scale(1) rotate(0deg) translateZ(0); }
+  25% { transform: scale(1.12) rotate(-6deg) translateZ(0); }
+  65% { transform: scale(1.08) rotate(6deg) translateZ(0); }
+}
+
+@keyframes frame-prism-shimmer {
+  0%, 100% { box-shadow: 0 0 18px rgba(236, 72, 153, 0.42), 0 0 6px rgba(34, 211, 238, 0.45); border-color: rgba(244, 114, 182, 0.9); }
+  33% { box-shadow: 0 0 20px rgba(34, 211, 238, 0.48), 0 0 6px rgba(250, 204, 21, 0.45); border-color: rgba(34, 211, 238, 0.9); }
+  66% { box-shadow: 0 0 20px rgba(168, 85, 247, 0.48), 0 0 6px rgba(52, 211, 153, 0.45); border-color: rgba(192, 132, 252, 0.9); }
+}
+
+@keyframes frame-fire-pulse {
+  0%, 100% { box-shadow: 0 0 14px rgba(249, 115, 22, 0.35); border-color: rgba(251, 146, 60, 0.8); }
+  50% { box-shadow: 0 0 24px rgba(239, 68, 68, 0.55); border-color: rgba(248, 113, 113, 0.95); }
+}
+
+@keyframes frame-volt-pulse {
+  0%, 100% { box-shadow: 0 0 14px rgba(34, 211, 238, 0.32); }
+  50% { box-shadow: 0 0 24px rgba(56, 189, 248, 0.62); }
+}
+
+.cosmetic-avatar-spin {
+  display: inline-block;
+  animation: spin-slow 4.5s linear infinite;
+  will-change: transform;
+}
+
+.cosmetic-avatar-float {
+  display: inline-block;
+  animation: avatar-float 2.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.cosmetic-avatar-pulse_glow {
+  display: inline-block;
+  animation: avatar-pulse-glow 2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.cosmetic-avatar-beat {
+  display: inline-block;
+  animation: avatar-beat 1.5s ease-in-out infinite;
+  will-change: transform;
+}
+
+.frame-anim-prism {
+  animation: frame-prism-shimmer 4s linear infinite;
+}
+
+.frame-anim-fire {
+  animation: frame-fire-pulse 2.2s ease-in-out infinite;
+}
+
+.frame-anim-volt {
+  animation: frame-volt-pulse 1.9s ease-in-out infinite;
+}
+
 /* Custom scrollbar */
 ::-webkit-scrollbar {
   height: 4px;

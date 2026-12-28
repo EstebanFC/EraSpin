@@ -23,6 +23,8 @@ import {
   Share2,
   QrCode,
   Swords,
+  Lock,
+  Crown,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { AchievementsShowcase } from '../components/AchievementsShowcase';
@@ -30,7 +32,14 @@ import { FavoriteSongsCard } from '../components/FavoriteSongsCard';
 import { AdminDashboardModal } from '../components/AdminDashboardModal';
 import { ShareFriendCardModal, shareFriendInviteLink } from '../components/ShareFriendCardModal';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
-import { getLobbyFrame } from '../lib/lobbyFrames';
+import {
+  LOBBY_FRAMES,
+  ANIMATED_AVATAR_COSMETICS,
+  LobbyFrameId,
+  AvatarEffectId,
+  getLobbyFrame,
+  getAvatarEffectClass,
+} from '../lib/lobbyFrames';
 import { isSfxMuted, toggleSfxMuted } from '../lib/soundFx';
 
 interface ProfileScreenProps {
@@ -55,9 +64,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   }, [isAuthenticated, authFetch]);
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [avatar, setAvatar] = useState(user?.avatar || '🎵');
+  const [avatarEffect, setAvatarEffect] = useState<AvatarEffectId>(
+    (user?.avatarEffect as AvatarEffectId) || null
+  );
   const [saving, setSaving] = useState(false);
   const [savingPrivacy, setSavingPrivacy] = useState(false);
   const [savingTitle, setSavingTitle] = useState(false);
+  const [savingFrame, setSavingFrame] = useState(false);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isSfxMuted());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -120,7 +133,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
     if (saving) return;
     setSaving(true);
     setSavedMsg(null);
-    const res = await updateProfile({ displayName: displayName.trim() || user.displayName, avatar });
+    const res = await updateProfile({
+      displayName: displayName.trim() || user.displayName,
+      avatar,
+      avatarEffect,
+    });
     setSaving(false);
     if (res.success) {
       setSavedMsg('¡Perfil actualizado!');
@@ -128,6 +145,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
     } else {
       setSavedMsg(res.error || 'Error al guardar');
     }
+  };
+
+  const handleSelectFrame = async (frameId: LobbyFrameId) => {
+    if (savingFrame) return;
+    setSavingFrame(true);
+    await updateProfile({ equippedFrame: frameId === 'none' ? null : frameId });
+    setSavingFrame(false);
   };
 
   const handleCopyTag = async () => {
@@ -211,7 +235,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
       <div className={`relative overflow-hidden border rounded-3xl p-5 shadow-2xl ${activeFrame.cardClass}`}>
         <div className="flex items-center gap-4">
           <div className={`w-16 h-16 rounded-2xl bg-slate-950/90 border-2 flex items-center justify-center text-4xl shadow-lg ${activeFrame.avatarRingClass}`}>
-            {user.avatar}
+            <span className={getAvatarEffectClass(user.avatarEffect)}>{user.avatar}</span>
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
@@ -264,11 +288,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           </div>
         </div>
 
-        {/* Level & XP Bar */}
+        {/* Level & XP Bar + SpinCoins */}
         <div className="mt-5">
-          <div className="flex items-center justify-between text-xs mb-1.5">
-            <span className="font-black text-amber-300 flex items-center gap-1">
+          <div className="flex items-center justify-between text-xs mb-1.5 gap-2 flex-wrap">
+            <span className="font-black text-amber-300 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5" /> Nivel {user.level}
+              <span className="text-[11px] font-mono bg-amber-500/15 border border-amber-400/40 text-amber-200 px-2 py-0.5 rounded-full">
+                🪙 {user.coins ?? 0} SpinCoins
+              </span>
             </span>
             <span className="text-slate-400 font-mono text-[11px]">
               {xpInLevel} / 250 XP ({user.xp} total)
@@ -383,15 +410,18 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
         </div>
 
         <div>
-          <label className="text-[11px] font-bold text-slate-400 block mb-1.5">Avatar</label>
+          <label className="text-[11px] font-bold text-slate-400 block mb-1.5">Avatares Clásicos</label>
           <div className="grid grid-cols-8 gap-1.5 bg-slate-950/70 p-2 rounded-2xl border border-slate-800">
             {USER_AVATARS.map((emo) => (
               <button
                 key={emo}
                 type="button"
-                onClick={() => setAvatar(emo)}
+                onClick={() => {
+                  setAvatar(emo);
+                  setAvatarEffect(null);
+                }}
                 className={`h-9 rounded-xl flex items-center justify-center text-lg transition ${
-                  avatar === emo
+                  avatar === emo && !avatarEffect
                     ? 'bg-pink-500/30 border border-pink-400 scale-105'
                     : 'hover:bg-slate-800 border border-transparent'
                 }`}
@@ -399,6 +429,102 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                 {emo}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Animated Cosmetic Avatars (earned with SpinCoins in Store) */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-bold text-pink-300">Avatares Animados (Tienda 🪙)</label>
+            <span className="text-[10px] text-slate-400">Efectos en vivo</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1.5 bg-slate-950/70 p-2 rounded-2xl border border-slate-800">
+            {ANIMATED_AVATAR_COSMETICS.map((item) => {
+              const owned = (user.entitlements || []).includes(item.key);
+              const isSelected = avatar === item.char && avatarEffect === item.effect;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={!owned}
+                  onClick={() => {
+                    if (!owned) return;
+                    setAvatar(item.char);
+                    setAvatarEffect(item.effect);
+                  }}
+                  title={owned ? item.name : `${item.name} — Canjéalo con SpinCoins en Tienda`}
+                  className={`py-2 px-1 rounded-xl flex flex-col items-center gap-0.5 border transition ${
+                    isSelected
+                      ? 'bg-pink-500/30 border-pink-400 scale-[1.03]'
+                      : owned
+                        ? 'bg-slate-900/90 border-slate-700 hover:border-pink-400/60'
+                        : 'bg-slate-950/50 border-slate-800/70 opacity-45 cursor-not-allowed'
+                  }`}
+                >
+                  <span className={`text-xl leading-none ${owned ? getAvatarEffectClass(item.effect) : 'grayscale'}`}>
+                    {item.char}
+                  </span>
+                  <span className="text-[9px] font-bold text-slate-300 truncate max-w-full flex items-center gap-0.5">
+                    {!owned && <Lock className="w-2.5 h-2.5 text-slate-500 shrink-0" />}
+                    {item.name.split(' ')[0]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editable Lobby & TV Frames directly in Profile */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-bold text-amber-300 flex items-center gap-1">
+              <Crown className="w-3.5 h-3.5" /> Marco de Lobby y Smart TV
+            </label>
+            <span className="text-[10px] text-slate-400">Se guarda al instante</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {LOBBY_FRAMES.map((frame) => {
+              const currentFrameId: LobbyFrameId = (user.equippedFrame as LobbyFrameId) || 'none';
+              const isSelected = currentFrameId === frame.id;
+              const ents = user.entitlements || [];
+              const unlocked =
+                frame.id === 'none' ||
+                frame.id === 'alpha_neon' ||
+                (!frame.coinCosmetic && (user.isAlphaFounder !== false || ents.includes('pass_all_access') || (frame.requiresKey ? ents.includes(frame.requiresKey) : true))) ||
+                (frame.coinCosmetic && Boolean(frame.requiresKey && ents.includes(frame.requiresKey)));
+
+              return (
+                <button
+                  key={frame.id}
+                  type="button"
+                  disabled={!unlocked || savingFrame}
+                  onClick={() => handleSelectFrame(frame.id)}
+                  className={`rounded-xl p-2 border text-left transition flex flex-col gap-1 ${
+                    isSelected
+                      ? 'bg-pink-500/20 border-pink-400 ring-1 ring-pink-400/50'
+                      : unlocked
+                        ? 'bg-slate-950/80 border-slate-800 hover:border-slate-600'
+                        : 'bg-slate-950/40 border-slate-800/60 opacity-45 cursor-not-allowed'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-black text-white truncate">{frame.name}</span>
+                    {isSelected ? (
+                      <Check className="w-3 h-3 text-pink-400 shrink-0" />
+                    ) : !unlocked ? (
+                      <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                    ) : null}
+                  </div>
+                  {frame.badgeText ? (
+                    <span className={`self-start text-[9px] font-black px-1.5 py-0.2 rounded-full ${frame.badgeClass}`}>
+                      {frame.badgeText}
+                    </span>
+                  ) : (
+                    <span className="text-[9px] text-slate-500">Estándar</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 

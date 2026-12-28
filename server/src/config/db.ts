@@ -133,7 +133,9 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         accept_friend_requests TINYINT(1) NOT NULL DEFAULT 1,
         equipped_title VARCHAR(40) NULL DEFAULT NULL,
         equipped_frame VARCHAR(32) NULL DEFAULT 'alpha_neon',
+        avatar_effect VARCHAR(24) NULL DEFAULT NULL,
         is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
+        coins INT NOT NULL DEFAULT 300,
         xp INT NOT NULL DEFAULT 0,
         level INT NOT NULL DEFAULT 1,
         games_played INT NOT NULL DEFAULT 0,
@@ -290,6 +292,15 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         KEY idx_entitlements_user (user_id),
         CONSTRAINT fk_entitlements_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS user_claimed_missions (
+        user_id INT NOT NULL,
+        mission_key VARCHAR(48) NOT NULL,
+        reward_coins INT NOT NULL DEFAULT 0,
+        claimed_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (user_id, mission_key),
+        CONSTRAINT fk_missions_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
 
     // Idempotent column migrations for existing databases (MySQL 8 compatible)
@@ -355,6 +366,22 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         "ALTER TABLE users ADD COLUMN equipped_frame VARCHAR(32) NULL DEFAULT 'alpha_neon' AFTER equipped_title"
       );
       console.log('✅ Added equipped_frame column to users table.');
+    }
+
+    const [coinsCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'coins'");
+    if (!coinsCols || coinsCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN coins INT NOT NULL DEFAULT 300 AFTER is_alpha_founder'
+      );
+      console.log('✅ Added coins column to users table.');
+    }
+
+    const [avEffCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'avatar_effect'");
+    if (!avEffCols || avEffCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN avatar_effect VARCHAR(24) NULL DEFAULT NULL AFTER equipped_frame'
+      );
+      console.log('✅ Added avatar_effect column to users table.');
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {
