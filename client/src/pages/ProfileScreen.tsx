@@ -20,11 +20,14 @@ import {
   Volume2,
   VolumeX,
   Shield,
+  Share2,
+  QrCode,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { AchievementsShowcase } from '../components/AchievementsShowcase';
 import { FavoriteSongsCard } from '../components/FavoriteSongsCard';
 import { AdminDashboardModal } from '../components/AdminDashboardModal';
+import { ShareFriendCardModal, shareFriendInviteLink } from '../components/ShareFriendCardModal';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
 import { getLobbyFrame } from '../lib/lobbyFrames';
 import { isSfxMuted, toggleSfxMuted } from '../lib/soundFx';
@@ -56,6 +59,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   // Delete Account modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [shareLinkMsg, setShareLinkMsg] = useState<string | null>(null);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -208,13 +213,40 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                 </span>
               )}
             </div>
-            <button
-              onClick={handleCopyTag}
-              className="mt-1 inline-flex items-center gap-1.5 text-xs font-mono text-purple-300 bg-purple-500/15 border border-purple-500/30 px-2.5 py-0.5 rounded-lg"
-            >
-              <span>{user.friendTag}</span>
-              {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-            </button>
+            <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+              <button
+                onClick={handleCopyTag}
+                className="inline-flex items-center gap-1.5 text-xs font-mono text-purple-300 bg-purple-500/15 border border-purple-500/30 px-2.5 py-0.5 rounded-lg"
+                title="Copiar Tag"
+              >
+                <span>{user.friendTag}</span>
+                {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await shareFriendInviteLink(user);
+                  if (res === 'copied') {
+                    setShareLinkMsg('¡Link copiado!');
+                    setTimeout(() => setShareLinkMsg(null), 2200);
+                  }
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-200 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 px-2 py-0.5 rounded-lg transition"
+                title="Compartir link para agregarte"
+              >
+                <Share2 className="w-3 h-3" />
+                <span>{shareLinkMsg || 'Compartir'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(true)}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-cyan-200 bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 px-2 py-0.5 rounded-lg transition"
+                title="Mostrar código QR de amigo"
+              >
+                <QrCode className="w-3 h-3" />
+                <span>QR</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -647,6 +679,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           onClose={() => setShowAdminModal(false)}
         />
       )}
+
+      {/* Share Friend QR Modal */}
+      <ShareFriendCardModal
+        user={user}
+        isOpen={showQrModal}
+        onClose={() => setShowQrModal(false)}
+      />
     </MobileContainer>
   );
 };

@@ -129,6 +129,13 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
   };
   const [joinCode, setJoinCode] = useState<string>('');
   const [duelCode, setDuelCode] = useState<string>('');
+  const [pendingAddFriendTag, setPendingAddFriendTag] = useState<string>(() => {
+    try {
+      return sessionStorage.getItem('eraspin_pending_add_friend') || '';
+    } catch {
+      return '';
+    }
+  });
   const [autoJoinInvite, setAutoJoinInvite] = useState<boolean>(false);
   const [selectedPartyMode, setSelectedPartyMode] = useState<PartyGameMode>('classic');
   const [activeInvite, setActiveInvite] = useState<MatchInvite | null>(null);
@@ -181,8 +188,33 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     if (duelParam) {
       setDuelCode(duelParam.trim().toUpperCase());
       setScreen('duel');
+      return;
+    }
+
+    const addFriendParam = params.get('addFriend');
+    if (addFriendParam) {
+      const cleanTag = addFriendParam.trim().slice(0, 40);
+      if (cleanTag) {
+        setPendingAddFriendTag(cleanTag);
+        try {
+          sessionStorage.setItem('eraspin_pending_add_friend', cleanTag);
+        } catch {
+          // ignore
+        }
+        setScreen('friends');
+        if (!Capacitor.isNativePlatform()) {
+          window.history.replaceState({}, '', '/');
+        }
+      }
     }
   }, []);
+
+  // Once user signs in after opening ?addFriend=..., jump straight to Friends tab
+  useEffect(() => {
+    if (isAuthenticated && pendingAddFriendTag && screen === 'home') {
+      setScreen('friends');
+    }
+  }, [isAuthenticated, pendingAddFriendTag, screen]);
 
   // Fetch initial incoming friend requests badge & any recent pending match invites
   const refreshSocialBadges = useCallback(async () => {
@@ -467,7 +499,17 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
       {screen === 'friends' && (
         <FriendsScreen
           socket={socket}
+          initialAddFriendTag={pendingAddFriendTag}
+          onClearInitialAddFriend={() => {
+            setPendingAddFriendTag('');
+            try {
+              sessionStorage.removeItem('eraspin_pending_add_friend');
+            } catch {
+              // ignore
+            }
+          }}
           onIncomingCountChange={setIncomingFriendsCount}
+          onCreatePartyRoom={() => setScreen('royal_rumble_host')}
           onJoinFriendRoom={(roomCode) => {
             setJoinCode(roomCode.toUpperCase());
             setAutoJoinInvite(true);

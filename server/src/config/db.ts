@@ -2,6 +2,7 @@ import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
+import { SONG_CATALOG_PATCHES } from './catalogPatches.js';
 
 dotenv.config();
 
@@ -86,6 +87,21 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         const [[newCount]]: any = await conn.query('SELECT COUNT(*) as cnt FROM songs');
         console.log(`✅ Catalog sync complete! Total songs now in DB: ${newCount.cnt}`);
       }
+    }
+
+    // Apply verified catalog patches so mismatched/expired tracks self-heal in existing production DBs
+    if (SONG_CATALOG_PATCHES.length > 0) {
+      for (const patch of SONG_CATALOG_PATCHES) {
+        await conn
+          .query(
+            `UPDATE songs
+             SET api_provider = ?, external_track_id = ?, preview_url = ?, cover_url = ?
+             WHERE id = ?`,
+            [patch.provider, patch.externalTrackId, patch.previewUrl, patch.coverUrl, patch.id]
+          )
+          .catch(() => {});
+      }
+      console.log(`✅ Applied ${SONG_CATALOG_PATCHES.length} verified song catalog patches.`);
     }
 
     // Ensure duplicate song rows (same title + artist) are deactivated so categories never repeat songs
@@ -259,6 +275,8 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (code),
         KEY idx_duels_created (created_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
       CREATE TABLE IF NOT EXISTS user_entitlements (
         id INT NOT NULL AUTO_INCREMENT,
         user_id INT NOT NULL,

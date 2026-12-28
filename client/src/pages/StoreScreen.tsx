@@ -42,7 +42,7 @@ export const StoreScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [claimingKey, setClaimingKey] = useState<string | null>(null);
   const [savingFrame, setSavingFrame] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const isWebBrowser = !Capacitor.isNativePlatform();
 
   const loadCatalog = useCallback(async () => {
@@ -67,9 +67,9 @@ export const StoreScreen: React.FC = () => {
     loadCatalog();
   }, [loadCatalog]);
 
-  const showNotice = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 3200);
+  const showNotice = (text: string, ok = true) => {
+    setToast({ ok, text });
+    window.setTimeout(() => setToast(null), 3500);
   };
 
   const handleClaim = async (itemKey: string) => {
@@ -88,10 +88,10 @@ export const StoreScreen: React.FC = () => {
       if (res.ok && data?.success) {
         playBonus();
         fireConfetti('small', { y: 0.3 });
-        showNotice(data.message || '¡Guardado en tu cuenta para siempre!');
+        showNotice(data.message || '¡Guardado en tu cuenta para siempre!', true);
         await Promise.all([loadCatalog(), refreshUser()]);
       } else {
-        showNotice(data?.error || 'No se pudo completar la acción.');
+        showNotice(data?.error || 'No se pudo completar la acción.', false);
       }
     } finally {
       setClaimingKey(null);
@@ -111,10 +111,10 @@ export const StoreScreen: React.FC = () => {
       if (res.ok && data?.success) {
         playBonus();
         fireConfetti('victory');
-        showNotice(data.message || '¡Todos los packs quedaron guardados en tu cuenta!');
+        showNotice(data.message || '¡Todos los packs quedaron guardados en tu cuenta!', true);
         await Promise.all([loadCatalog(), refreshUser()]);
       } else {
-        showNotice(data?.error || 'No se pudieron reclamar los packs.');
+        showNotice(data?.error || 'No se pudieron reclamar los packs.', false);
       }
     } finally {
       setClaimingKey(null);
@@ -161,9 +161,19 @@ export const StoreScreen: React.FC = () => {
       </header>
 
       {toast && (
-        <div className="bg-emerald-950/90 border border-emerald-400/60 text-emerald-100 text-xs font-bold px-3.5 py-2.5 rounded-2xl shadow-lg flex items-center gap-2">
-          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toast}</span>
+        <div
+          className={`text-xs font-bold px-3.5 py-2.5 rounded-2xl shadow-lg flex items-center gap-2 border ${
+            toast.ok
+              ? 'bg-emerald-950/90 border-emerald-400/60 text-emerald-100'
+              : 'bg-rose-950/90 border-rose-500/60 text-rose-100'
+          }`}
+        >
+          {toast.ok ? (
+            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          ) : (
+            <span className="text-rose-400 font-black shrink-0">✕</span>
+          )}
+          <span>{toast.text}</span>
         </div>
       )}
 

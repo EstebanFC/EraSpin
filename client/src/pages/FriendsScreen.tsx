@@ -1,14 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Socket } from 'socket.io-client';
-import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff, Trophy, Flame } from 'lucide-react';
+import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff, Trophy, Flame, Share2, QrCode } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
+import { ShareFriendCardModal, shareFriendInviteLink } from '../components/ShareFriendCardModal';
 import { useAuth } from '../context/AuthContext';
 import { getLobbyFrame } from '../lib/lobbyFrames';
 import { FriendProfile, SearchUserResult, PresenceStatus, UserProfile } from '../types';
 
 interface FriendsScreenProps {
   socket: Socket | null;
+  initialAddFriendTag?: string;
+  onClearInitialAddFriend?: () => void;
   onJoinFriendRoom: (roomCode: string) => void;
+  onCreatePartyRoom?: () => void;
   onIncomingCountChange?: (count: number) => void;
 }
 
@@ -28,7 +32,10 @@ function formatLastSeen(iso?: string | null): string {
 
 export const FriendsScreen: React.FC<FriendsScreenProps> = ({
   socket,
+  initialAddFriendTag,
+  onClearInitialAddFriend,
   onJoinFriendRoom,
+  onCreatePartyRoom,
   onIncomingCountChange,
 }) => {
   const { user, isAuthenticated, authFetch, updateProfile, exitGuestToAuth } = useAuth();
@@ -41,11 +48,18 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
   const [showBlocked, setShowBlocked] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(() => initialAddFriendTag || '');
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchUserResult[]>([]);
   const [copiedTag, setCopiedTag] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  useEffect(() => {
+    if (initialAddFriendTag && isAuthenticated) {
+      setQuery(initialAddFriendTag);
+    }
+  }, [initialAddFriendTag, isAuthenticated]);
 
   const showFeedback = (type: 'ok' | 'err', text: string) => {
     setFeedback({ type, text });
@@ -60,12 +74,14 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
         authFetch('/api/social/friends'),
         authFetch('/api/social/blocked'),
       ]);
-      const data = await res.json();
-      if (data?.success) {
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         setFriends(data.friends || []);
         setIncoming(data.incoming || []);
         setOutgoing(data.outgoing || []);
         onIncomingCountChange?.((data.incoming || []).length);
+      } else {
+        showFeedback('err', data?.error || 'No se pudo cargar tu lista de amigos.');
       }
       const bData = await blockedRes.json().catch(() => null);
       if (bData?.success) {
@@ -300,25 +316,77 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
         </button>
       </div>
 
-      {/* Shareable Friend Tag Pill */}
-      <button
-        onClick={handleCopyTag}
-        className="w-full bg-gradient-to-r from-slate-900 via-purple-950/40 to-slate-900 border border-purple-500/30 rounded-2xl px-4 py-3 flex items-center justify-between active:scale-[0.99] transition"
-      >
-        <div className="flex items-center gap-2.5">
-          <span className="text-2xl">{user.avatar}</span>
-          <div className="text-left">
-            <span className="text-[10px] uppercase tracking-widest text-purple-300/80 font-bold block">
-              Tu Tag de Amigo
-            </span>
-            <span className="font-mono font-black text-sm text-white">{user.friendTag}</span>
+      {/* Shareable Friend Tag Card with 1-Tap Link, QR & Copy */}
+      <div className="w-full bg-gradient-to-r from-slate-900 via-purple-950/40 to-slate-900 border border-purple-500/30 rounded-2xl p-3.5 flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-2xl shrink-0">{user.avatar}</span>
+            <div className="text-left min-w-0">
+              <span className="text-[10px] uppercase tracking-widest text-purple-300/80 font-bold block">
+                Tu Tag de Amigo
+              </span>
+              <span className="font-mono font-black text-sm text-white truncate block">{user.friendTag}</span>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={handleCopyTag}
+            className="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 flex items-center gap-1 shrink-0 transition active:scale-95"
+          >
+            {copiedTag ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedTag ? 'Copiado' : 'Copiar'}
+          </button>
         </div>
-        <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-purple-500/20 text-purple-200 flex items-center gap-1">
-          {copiedTag ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-          {copiedTag ? 'Copiado' : 'Copiar'}
-        </span>
-      </button>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await shareFriendInviteLink(user);
+              if (res === 'copied') showFeedback('ok', '¡Link de amistad copiado para WhatsApp!');
+            }}
+            className="py-2 px-3 rounded-xl bg-gradient-to-r from-emerald-500/25 to-cyan-500/25 hover:from-emerald-500/35 hover:to-cyan-500/35 border border-emerald-400/45 text-emerald-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Compartir Link</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowQrModal(true)}
+            className="py-2 px-3 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-cyan-500/35 text-cyan-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95"
+          >
+            <QrCode className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Mi Código QR</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Deep-Link Incoming Friend Banner (?addFriend=...) */}
+      {initialAddFriendTag && (
+        <div className="bg-cyan-950/60 border border-cyan-400/50 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs text-cyan-100">
+          <span>
+            👋 Buscando a <strong className="font-mono">{initialAddFriendTag}</strong> para agregarlo en 1 toque...
+          </span>
+          {onClearInitialAddFriend && (
+            <button
+              type="button"
+              onClick={() => {
+                onClearInitialAddFriend();
+                setQuery('');
+              }}
+              className="text-cyan-300 hover:text-white p-0.5"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      )}
+
+      <ShareFriendCardModal
+        user={user}
+        isOpen={showQrModal}
+        onClose={() => setShowQrModal(false)}
+      />
 
       {/* Quick Friend-Request Privacy Switch */}
       <div className="w-full bg-slate-900/80 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
@@ -549,7 +617,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {isInGame && friend.roomCode && (
+                  {isInGame && friend.roomCode ? (
                     <button
                       onClick={() => onJoinFriendRoom(friend.roomCode!)}
                       className="bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow active:scale-95 transition"
@@ -557,7 +625,16 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                       <Gamepad2 className="w-3.5 h-3.5" />
                       Unirse
                     </button>
-                  )}
+                  ) : isOnline && onCreatePartyRoom ? (
+                    <button
+                      onClick={onCreatePartyRoom}
+                      className="bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow active:scale-95 transition"
+                      title="Crear sala Live Party e invitar a este amigo"
+                    >
+                      <Gamepad2 className="w-3.5 h-3.5" />
+                      Invitar
+                    </button>
+                  ) : null}
                   <button
                     onClick={() => handleRemoveFriend(friend.id, friend.displayName)}
                     className="p-2 rounded-xl text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition"
