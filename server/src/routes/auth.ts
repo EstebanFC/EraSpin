@@ -31,7 +31,7 @@ const ALLOWED_AVATARS = [
   '🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥',
   '🎺', '🎻', '🪩', '⚡', '👑', '🌟', '🚀', '🦄',
   '💿', '👾', '💀', '🐱', '🦊', '🐉', '👽', '🤖', '💎', '🌈',
-  '👻', '🦖', '🦋', '🛸',
+  '👻', '🦖', '🦋', '🛸', '📻',
 ];
 
 const GOOGLE_CLIENT_ID = (
@@ -355,8 +355,28 @@ const ALLOWED_AVATAR_EFFECTS = new Set([
   'glitch_neon',
   'alien_hover',
   'ufo_abduct',
+  'svg_cat_dj',
+  'svg_astronaut',
+  'svg_skull_disco',
+  'svg_boombox',
+  'svg_crown_plus',
 ]);
 const ALLOWED_VINYLS_SET = new Set(['vinyl_gold', 'vinyl_crystal', 'vinyl_sakura', 'vinyl_holo']);
+const ALLOWED_NAME_STYLES_SET = new Set([
+  'neon_pink',
+  'cyan_ice',
+  'gold_shine',
+  'fire_lava',
+  'matrix_glitch',
+  'rainbow_flow',
+]);
+const ALLOWED_CONFETTI_SET = new Set([
+  'neon_cyber',
+  'gold_rain',
+  'fire_storm',
+  'galaxy_stars',
+  'rainbow_mega',
+]);
 
 authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -368,6 +388,8 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
     const hasFrameField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedFrame');
     const hasAvatarEffectField = Object.prototype.hasOwnProperty.call(req.body || {}, 'avatarEffect');
     const hasVinylField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedVinyl');
+    const hasNameStyleField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedNameStyle');
+    const hasConfettiField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedConfetti');
 
     const nextDisplayName = displayName.length >= 2 ? displayName : req.user!.displayName;
     const nextAvatar = ALLOWED_AVATARS.includes(avatar) ? avatar : req.user!.avatar;
@@ -420,9 +442,44 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
       }
     }
 
+    let nextNameStyle = req.user!.equippedNameStyle ?? null;
+    if (hasNameStyleField) {
+      if (!req.body.equippedNameStyle) {
+        nextNameStyle = null;
+      } else {
+        const candStyle = sanitizeString(req.body.equippedNameStyle, 24);
+        if (ALLOWED_NAME_STYLES_SET.has(candStyle)) {
+          nextNameStyle = candStyle;
+        }
+      }
+    }
+
+    let nextConfetti = req.user!.equippedConfetti ?? null;
+    if (hasConfettiField) {
+      if (!req.body.equippedConfetti) {
+        nextConfetti = null;
+      } else {
+        const candConf = sanitizeString(req.body.equippedConfetti, 24);
+        if (ALLOWED_CONFETTI_SET.has(candConf)) {
+          nextConfetti = candConf;
+        }
+      }
+    }
+
     await pool.query(
-      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ?, equipped_vinyl = ?, avatar_effect = ? WHERE id = ?',
-      [nextDisplayName, nextAvatar, nextAcceptRequests, nextTitle, nextFrame, nextVinyl, nextAvatarEffect, userId]
+      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ?, equipped_vinyl = ?, equipped_name_style = ?, equipped_confetti = ?, avatar_effect = ? WHERE id = ?',
+      [
+        nextDisplayName,
+        nextAvatar,
+        nextAcceptRequests,
+        nextTitle,
+        nextFrame,
+        nextVinyl,
+        nextNameStyle,
+        nextConfetti,
+        nextAvatarEffect,
+        userId,
+      ]
     );
 
     const [[updated]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);

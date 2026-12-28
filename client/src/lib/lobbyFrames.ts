@@ -21,9 +21,31 @@ export type AvatarEffectId =
   | 'glitch_neon'
   | 'alien_hover'
   | 'ufo_abduct'
+  | 'svg_cat_dj'
+  | 'svg_astronaut'
+  | 'svg_skull_disco'
+  | 'svg_boombox'
+  | 'svg_crown_plus'
   | null;
 
 export type VinylSkinId = 'classic' | 'vinyl_gold' | 'vinyl_crystal' | 'vinyl_sakura' | 'vinyl_holo';
+
+export type NameStyleId =
+  | 'default'
+  | 'neon_pink'
+  | 'cyan_ice'
+  | 'gold_shine'
+  | 'fire_lava'
+  | 'matrix_glitch'
+  | 'rainbow_flow';
+
+export type ConfettiStyleId =
+  | 'default'
+  | 'neon_cyber'
+  | 'gold_rain'
+  | 'fire_storm'
+  | 'galaxy_stars'
+  | 'rainbow_mega';
 
 export interface LobbyFrameDef {
   id: LobbyFrameId;
@@ -219,15 +241,25 @@ export interface AnimatedAvatarCosmetic {
   char: string;
   name: string;
   effect: Exclude<AvatarEffectId, null>;
+  isSvgPlus?: boolean;
 }
 
 export const ANIMATED_AVATAR_COSMETICS: AnimatedAvatarCosmetic[] = [
+  // Custom Animated SVG Plus Avatars
+  { key: 'cos_avatar_alien_ufo', char: '🛸', name: 'Alien OVNI+', effect: 'ufo_abduct', isSvgPlus: true },
+  { key: 'cos_avatar_cat_dj_plus', char: '🐱', name: 'Gato DJ+', effect: 'svg_cat_dj', isSvgPlus: true },
+  { key: 'cos_avatar_astronaut_plus', char: '🚀', name: 'Astronauta+', effect: 'svg_astronaut', isSvgPlus: true },
+  { key: 'cos_avatar_boombox_plus', char: '📻', name: 'Boombox+', effect: 'svg_boombox', isSvgPlus: true },
+  { key: 'cos_avatar_skull_disco_plus', char: '💀', name: 'Calavera+', effect: 'svg_skull_disco', isSvgPlus: true },
+  { key: 'cos_avatar_crown_plus', char: '👑', name: 'Corona+', effect: 'svg_crown_plus', isSvgPlus: true },
+  // Animated Emoji Avatars
   { key: 'cos_avatar_vinyl', char: '💿', name: 'Vinilo Giratorio', effect: 'spin' },
   { key: 'cos_avatar_ghost', char: '👻', name: 'Fantasma Disco', effect: 'float' },
   { key: 'cos_avatar_skull', char: '💀', name: 'Calavera Rockera', effect: 'beat' },
   { key: 'cos_avatar_cat', char: '🐱', name: 'Gato DJ', effect: 'beat' },
   { key: 'cos_avatar_fox', char: '🦊', name: 'Zorro Synthwave', effect: 'beat' },
   { key: 'cos_avatar_dino', char: '🦖', name: 'Dino Retro', effect: 'beat' },
+  { key: 'cos_avatar_alien_classic', char: '👽', name: 'Alien Cósmico', effect: 'alien_hover' },
   { key: 'cos_avatar_fire', char: '🔥', name: 'Llama Neón', effect: 'pulse_glow' },
   { key: 'cos_avatar_alien', char: '👾', name: 'DJ Alienígena', effect: 'beat' },
   { key: 'cos_avatar_robot', char: '🤖', name: 'DJ Robótico', effect: 'glitch_neon' },
@@ -237,8 +269,6 @@ export const ANIMATED_AVATAR_COSMETICS: AnimatedAvatarCosmetic[] = [
   { key: 'cos_avatar_crown', char: '👑', name: 'Corona Flotante', effect: 'float' },
   { key: 'cos_avatar_star', char: '🌟', name: 'Superestrella', effect: 'pulse_glow' },
   { key: 'cos_avatar_dragon', char: '🐉', name: 'Dragón Dorado', effect: 'pulse_glow' },
-  { key: 'cos_avatar_alien_classic', char: '👽', name: 'Alien Cósmico', effect: 'alien_hover' },
-  { key: 'cos_avatar_alien_ufo', char: '🛸', name: 'Alien OVNI+', effect: 'ufo_abduct' },
   { key: 'cos_avatar_diamond', char: '💎', name: 'Diamante Giratorio', effect: 'spin' },
 ];
 
@@ -358,6 +388,46 @@ export const SHOP_TITLES: ShopTitleCosmetic[] = [
   { key: 'cos_title_90s', name: 'Nostálgico de los 90s', label: '📻 Nostálgico de los 90s', icon: '📻' },
   { key: 'cos_title_shazam', name: 'Shazam Humano', label: '🧠 Shazam Humano', icon: '🧠' },
   { key: 'cos_title_millonario', name: 'Millonario en SpinCoins', label: '💎 Millonario en SpinCoins', icon: '💎' },
+];
+
+export interface NameStyleDef {
+  id: NameStyleId;
+  requiresKey?: string;
+  name: string;
+  icon: string;
+  className: string;
+}
+
+export const NAME_STYLES: NameStyleDef[] = [
+  { id: 'default', name: 'Clásico Blanco', icon: '⚪', className: 'text-white' },
+  { id: 'neon_pink', requiresKey: 'cos_name_neon_pink', name: 'Neón Cyber', icon: '💖', className: 'name-style-neon_pink' },
+  { id: 'cyan_ice', requiresKey: 'cos_name_cyan_ice', name: 'Hielo Eléctrico', icon: '❄️', className: 'name-style-cyan_ice' },
+  { id: 'gold_shine', requiresKey: 'cos_name_gold_shine', name: 'Oro Líquido', icon: '✨', className: 'name-style-gold_shine' },
+  { id: 'fire_lava', requiresKey: 'cos_name_fire_lava', name: 'Fuego Infernal', icon: '🔥', className: 'name-style-fire_lava' },
+  { id: 'matrix_glitch', requiresKey: 'cos_name_matrix_glitch', name: 'Glitch Matrix', icon: '💚', className: 'name-style-matrix_glitch' },
+  { id: 'rainbow_flow', requiresKey: 'cos_name_rainbow_flow', name: 'Arcoíris Neón', icon: '🌈', className: 'name-style-rainbow_flow' },
+];
+
+export function getNameStyleClass(styleId?: string | null): string {
+  if (!styleId) return 'text-white';
+  return NAME_STYLES.find((s) => s.id === styleId)?.className || 'text-white';
+}
+
+export interface ConfettiStyleDef {
+  id: ConfettiStyleId;
+  requiresKey?: string;
+  name: string;
+  icon: string;
+  swatches: string[];
+}
+
+export const CONFETTI_STYLES: ConfettiStyleDef[] = [
+  { id: 'default', name: 'Clásico EraSpin', icon: '🎊', swatches: ['#ec4899', '#a855f7', '#06b6d4', '#f59e0b'] },
+  { id: 'neon_cyber', requiresKey: 'cos_conf_neon_cyber', name: 'Cyber Neón', icon: '⚡', swatches: ['#ff2a85', '#00f5ff', '#a855f7', '#a3e635'] },
+  { id: 'gold_rain', requiresKey: 'cos_conf_gold_rain', name: 'Lluvia de Oro', icon: '🏆', swatches: ['#fef08a', '#facc15', '#f59e0b', '#ffffff'] },
+  { id: 'fire_storm', requiresKey: 'cos_conf_fire_storm', name: 'Tormenta Fuego', icon: '🔥', swatches: ['#ef4444', '#f97316', '#f59e0b', '#fde047'] },
+  { id: 'galaxy_stars', requiresKey: 'cos_conf_galaxy_stars', name: 'Polvo Estelar', icon: '🌌', swatches: ['#c084fc', '#818cf8', '#38bdf8', '#f8fafc'] },
+  { id: 'rainbow_mega', requiresKey: 'cos_conf_rainbow_mega', name: 'Arcoíris Mega', icon: '🎉', swatches: ['#ff2a85', '#facc15', '#4ade80', '#22d3ee', '#a855f7'] },
 ];
 
 export function getLobbyFrame(frameId?: string | null): LobbyFrameDef {

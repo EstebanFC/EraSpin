@@ -263,6 +263,133 @@
   animation: ufo-lights-blink 0.9s ease-in-out 0.45s infinite;
 }
 
+/* Custom Plus SVG micro-animations (60 FPS GPU) */
+@keyframes svg-dj-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  30% { transform: translateY(-2.5px) rotate(-3deg); }
+  65% { transform: translateY(1px) rotate(3deg); }
+}
+
+@keyframes svg-note-float {
+  0%, 100% { transform: translateY(0) scale(0.95); opacity: 0.7; }
+  50% { transform: translateY(-4px) scale(1.1); opacity: 1; }
+}
+
+@keyframes svg-bass-thump {
+  0%, 100% { transform: scale(1); }
+  35% { transform: scale(1.16); }
+  60% { transform: scale(0.96); }
+}
+
+@keyframes svg-eq-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+@keyframes svg-gem-twinkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@keyframes svg-glasses-flash {
+  0%, 100% { filter: drop-shadow(0 0 3px rgba(34, 211, 238, 0.8)); }
+  50% { filter: drop-shadow(0 0 7px rgba(236, 72, 153, 0.95)); }
+}
+
+.svg-dj-bob {
+  transform-origin: 32px 34px;
+  animation: svg-dj-bob 1.15s ease-in-out infinite;
+}
+
+.svg-note-float {
+  animation: svg-note-float 1.8s ease-in-out infinite;
+}
+
+.svg-bass-thump {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: svg-bass-thump 0.8s ease-in-out infinite;
+}
+
+.svg-eq-1 { transform-box: fill-box; transform-origin: bottom; animation: svg-eq-bar 0.7s ease-in-out infinite; }
+.svg-eq-2 { transform-box: fill-box; transform-origin: bottom; animation: svg-eq-bar 0.55s ease-in-out 0.15s infinite; }
+.svg-eq-3 { transform-box: fill-box; transform-origin: bottom; animation: svg-eq-bar 0.8s ease-in-out 0.3s infinite; }
+
+.svg-gem-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: svg-gem-twinkle 1.6s ease-in-out infinite;
+}
+
+.svg-glasses-flash {
+  animation: svg-glasses-flash 1.5s ease-in-out infinite;
+}
+
+/* Animated Name Styles */
+@keyframes name-gradient-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
+@keyframes name-neon-pulse {
+  0%, 100% { text-shadow: 0 0 6px rgba(236, 72, 153, 0.7), 0 0 14px rgba(168, 85, 247, 0.5); }
+  50% { text-shadow: 0 0 12px rgba(244, 114, 182, 0.95), 0 0 22px rgba(236, 72, 153, 0.8); }
+}
+
+@keyframes name-cyan-pulse {
+  0%, 100% { text-shadow: 0 0 6px rgba(34, 211, 238, 0.7), 0 0 14px rgba(56, 189, 248, 0.45); }
+  50% { text-shadow: 0 0 12px rgba(165, 243, 252, 0.95), 0 0 22px rgba(34, 211, 238, 0.85); }
+}
+
+@keyframes name-matrix-flicker {
+  0%, 88%, 100% { text-shadow: 0 0 8px rgba(74, 222, 128, 0.85); opacity: 1; }
+  91% { text-shadow: -2px 0 6px rgba(34, 211, 238, 0.95), 2px 0 6px rgba(52, 211, 153, 0.95); opacity: 0.88; }
+  95% { text-shadow: 2px 0 8px rgba(74, 222, 128, 0.95); opacity: 1; }
+}
+
+.name-style-neon_pink {
+  color: #f9a8d4;
+  animation: name-neon-pulse 2.2s ease-in-out infinite;
+}
+
+.name-style-cyan_ice {
+  color: #a5f3fc;
+  animation: name-cyan-pulse 2.4s ease-in-out infinite;
+}
+
+.name-style-gold_shine {
+  background-image: linear-gradient(90deg, #fde047, #f59e0b, #fef9c3, #d97706, #fde047);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: name-gradient-flow 3s linear infinite;
+}
+
+.name-style-fire_lava {
+  background-image: linear-gradient(90deg, #fde047, #fb923c, #ef4444, #f97316, #fde047);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: name-gradient-flow 2.4s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(249, 115, 22, 0.45));
+}
+
+.name-style-matrix_glitch {
+  color: #4ade80;
+  animation: name-matrix-flicker 2.6s ease-in-out infinite;
+}
+
+.name-style-rainbow_flow {
+  background-image: linear-gradient(90deg, #f472b6, #facc15, #4ade80, #22d3ee, #c084fc, #f472b6);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: name-gradient-flow 3.2s linear infinite;
+}
+
 .frame-anim-prism {
   animation: frame-prism-shimmer 4s linear infinite;
 }

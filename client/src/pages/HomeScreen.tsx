@@ -24,6 +24,7 @@ import { MobileContainer } from '../components/MobileContainer';
 import { AlphaTesterModal } from '../components/AlphaTesterModal';
 import { HowToPlayGuideModal } from '../components/HowToPlayGuideModal';
 import { AvatarVisual } from '../components/AvatarVisual';
+import { getNameStyleClass } from '../lib/lobbyFrames';
 import { PartyGameMode } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { APP_VERSION } from '../config/version';
@@ -165,7 +166,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 className="text-sm leading-none"
                 svgSizeClass="w-5 h-5"
               />
-              <span className="text-xs font-bold text-slate-100 max-w-[95px] truncate">{user.displayName}</span>
+              <span
+                className={`text-xs font-bold max-w-[95px] truncate ${getNameStyleClass(
+                  user.equippedNameStyle
+                )}`}
+              >
+                {user.displayName}
+              </span>
               <span className="text-[9px] font-black text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded-full">
                 Nv.{user.level}
               </span>

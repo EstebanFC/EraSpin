@@ -27,6 +27,8 @@ import {
   Crown,
   Music2,
   Tag,
+  PartyPopper,
+  Type,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { AchievementsShowcase } from '../components/AchievementsShowcase';
@@ -40,11 +42,17 @@ import {
   ANIMATED_AVATAR_COSMETICS,
   VINYL_SKINS,
   SHOP_TITLES,
+  NAME_STYLES,
+  CONFETTI_STYLES,
   LobbyFrameId,
   AvatarEffectId,
   VinylSkinId,
+  NameStyleId,
+  ConfettiStyleId,
   getLobbyFrame,
+  getNameStyleClass,
 } from '../lib/lobbyFrames';
+import { fireConfettiPreview } from '../lib/confetti';
 import { isSfxMuted, toggleSfxMuted } from '../lib/soundFx';
 
 interface ProfileScreenProps {
@@ -77,6 +85,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   const [savingTitle, setSavingTitle] = useState(false);
   const [savingFrame, setSavingFrame] = useState(false);
   const [savingVinyl, setSavingVinyl] = useState(false);
+  const [savingNameStyle, setSavingNameStyle] = useState(false);
+  const [savingConfetti, setSavingConfetti] = useState(false);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isSfxMuted());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -167,6 +177,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
     setSavingVinyl(false);
   };
 
+  const handleSelectNameStyle = async (styleId: NameStyleId) => {
+    if (savingNameStyle) return;
+    setSavingNameStyle(true);
+    await updateProfile({ equippedNameStyle: styleId === 'default' ? null : styleId });
+    setSavingNameStyle(false);
+  };
+
+  const handleSelectConfetti = async (confettiId: ConfettiStyleId) => {
+    if (savingConfetti) return;
+    setSavingConfetti(true);
+    const res = await updateProfile({ equippedConfetti: confettiId === 'default' ? null : confettiId });
+    setSavingConfetti(false);
+    if (res.success) {
+      fireConfettiPreview(confettiId);
+    }
+  };
+
   const handleCopyTag = async () => {
     try {
       await navigator.clipboard.writeText(user.friendTag);
@@ -252,7 +279,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-black text-white truncate">{user.displayName}</h1>
+              <h1 className={`text-xl font-black truncate ${getNameStyleClass(user.equippedNameStyle)}`}>
+                {user.displayName}
+              </h1>
               {activeFrame.badgeText && (
                 <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${activeFrame.badgeClass}`}>
                   {activeFrame.badgeText}
@@ -466,7 +495,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                     setAvatarEffect(item.effect);
                   }}
                   title={owned ? item.name : `${item.name} — Canjéalo con SpinCoins en Tienda`}
-                  className={`py-2 px-1 rounded-xl flex flex-col items-center gap-0.5 border transition ${
+                  className={`relative py-2 px-1 rounded-xl flex flex-col items-center gap-0.5 border transition ${
                     isSelected
                       ? 'bg-pink-500/30 border-pink-400 scale-[1.03]'
                       : owned
@@ -474,6 +503,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                         : 'bg-slate-950/50 border-slate-800/70 opacity-45 cursor-not-allowed'
                   }`}
                 >
+                  {item.isSvgPlus && (
+                    <span className="absolute -top-1.5 right-1 px-1 rounded bg-gradient-to-r from-cyan-400 to-pink-500 text-[7px] font-black text-slate-950 leading-tight">
+                      PLUS
+                    </span>
+                  )}
                   <AvatarVisual
                     avatar={item.char}
                     effect={item.effect}
@@ -625,6 +659,103 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                   {!unlocked && <Lock className="w-2.5 h-2.5 shrink-0" />}
                   <span>{t.label}</span>
                   {isSelected && <Check className="w-3 h-3 text-emerald-400 shrink-0" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editable Animated Name Styles */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-bold text-pink-300 flex items-center gap-1">
+              <Type className="w-3.5 h-3.5" /> Estilo de Nombre Animado (🪙)
+            </label>
+            <span className="text-[10px] text-slate-400">Se guarda al instante</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {NAME_STYLES.map((st) => {
+              const currentId: NameStyleId = (user.equippedNameStyle as NameStyleId) || 'default';
+              const isSelected = currentId === st.id;
+              const unlocked =
+                st.id === 'default' ||
+                Boolean(st.requiresKey && (user.entitlements || []).includes(st.requiresKey));
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  disabled={!unlocked || savingNameStyle}
+                  onClick={() => handleSelectNameStyle(st.id)}
+                  className={`rounded-xl px-2.5 py-2 border text-left transition flex items-center justify-between gap-1 ${
+                    isSelected
+                      ? 'bg-pink-500/20 border-pink-400 ring-1 ring-pink-400/50'
+                      : unlocked
+                        ? 'bg-slate-950/80 border-slate-800 hover:border-pink-400/50'
+                        : 'bg-slate-950/40 border-slate-800/60 opacity-45 cursor-not-allowed'
+                  }`}
+                >
+                  <span className={`text-[11px] font-black truncate ${unlocked ? st.className : 'text-slate-500'}`}>
+                    {st.name}
+                  </span>
+                  {isSelected ? (
+                    <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                  ) : !unlocked ? (
+                    <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editable Confetti Theme */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-bold text-amber-300 flex items-center gap-1">
+              <PartyPopper className="w-3.5 h-3.5" /> Efecto de Confetti en Partida (🪙)
+            </label>
+            <span className="text-[10px] text-slate-400">Toca para equipar y probar</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {CONFETTI_STYLES.map((cf) => {
+              const currentId: ConfettiStyleId = (user.equippedConfetti as ConfettiStyleId) || 'default';
+              const isSelected = currentId === cf.id;
+              const unlocked =
+                cf.id === 'default' ||
+                Boolean(cf.requiresKey && (user.entitlements || []).includes(cf.requiresKey));
+              return (
+                <button
+                  key={cf.id}
+                  type="button"
+                  disabled={!unlocked || savingConfetti}
+                  onClick={() => handleSelectConfetti(cf.id)}
+                  className={`rounded-xl px-2.5 py-2 border text-left transition flex flex-col gap-1 ${
+                    isSelected
+                      ? 'bg-amber-500/20 border-amber-400 ring-1 ring-amber-400/50'
+                      : unlocked
+                        ? 'bg-slate-950/80 border-slate-800 hover:border-amber-400/50'
+                        : 'bg-slate-950/40 border-slate-800/60 opacity-45 cursor-not-allowed'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-black text-white truncate">
+                      {cf.icon} {cf.name}
+                    </span>
+                    {isSelected ? (
+                      <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                    ) : !unlocked ? (
+                      <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                    ) : null}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {cf.swatches.map((hex, i) => (
+                      <span
+                        key={i}
+                        className="w-2.5 h-2.5 rounded-full border border-white/20"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
                 </button>
               );
             })}

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
 import { initGoogleSignIn, requestGoogleIdToken, signOutGoogleBestEffort } from '../lib/googleAuth';
+import { setActiveConfettiStyle } from '../lib/confetti';
 import { UserProfile } from '../types';
 
 const TOKEN_STORAGE_KEY = 'eraspin_auth_token_v1';
@@ -47,6 +48,8 @@ interface AuthContextValue {
     equippedTitle?: string | null;
     equippedFrame?: string | null;
     equippedVinyl?: string | null;
+    equippedNameStyle?: string | null;
+    equippedConfetti?: string | null;
     avatarEffect?: string | null;
   }) => Promise<AuthActionResult>;
   refreshUser: () => Promise<void>;
@@ -141,6 +144,11 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
       // Ignore lazy init failure until user clicks Google Sign-In
     });
   }, [refreshUser]);
+
+  // Sync user's equipped confetti style globally for all game screens
+  useEffect(() => {
+    setActiveConfettiStyle(user?.equippedConfetti ?? null);
+  }, [user?.equippedConfetti]);
 
   // Bind socket to authenticated user for live presence, invites & XP sync
   useEffect(() => {
@@ -451,6 +459,8 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
       equippedTitle?: string | null;
       equippedFrame?: string | null;
       equippedVinyl?: string | null;
+      equippedNameStyle?: string | null;
+      equippedConfetti?: string | null;
       avatarEffect?: string | null;
     }): Promise<AuthActionResult> => {
       try {

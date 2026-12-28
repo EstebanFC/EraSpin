@@ -134,20 +134,166 @@ export const ALLOWED_LOBBY_FRAMES = new Set([
 // --- SpinCoins Cosmetic Catalog ---
 export interface CosmeticStoreItem {
   key: string;
-  type: 'avatar' | 'frame' | 'vinyl' | 'title';
+  type: 'avatar' | 'frame' | 'vinyl' | 'title' | 'name_style' | 'confetti';
   name: string;
   icon: string;
   priceCoins: number;
   rarity: 'comun' | 'epico' | 'legendario';
   description: string;
+  isSvgPlus?: boolean;
   avatarChar?: string;
-  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon' | 'alien_hover' | 'ufo_abduct';
+  avatarEffect?:
+    | 'spin'
+    | 'float'
+    | 'pulse_glow'
+    | 'beat'
+    | 'glitch_neon'
+    | 'alien_hover'
+    | 'ufo_abduct'
+    | 'svg_cat_dj'
+    | 'svg_astronaut'
+    | 'svg_skull_disco'
+    | 'svg_boombox'
+    | 'svg_crown_plus';
   frameId?: string;
   vinylId?: string;
   titleLabel?: string;
+  nameStyleId?: string;
+  confettiId?: string;
 }
 
+export interface SpinCoinPack {
+  sku: string;
+  name: string;
+  coins: number;
+  bonusCoins: number;
+  bonusLabel?: string;
+  priceMxn: number;
+  priceUsd: string;
+  badge?: string;
+  icon: string;
+  recommended?: boolean;
+}
+
+export const SPINCOIN_PACKS: SpinCoinPack[] = [
+  {
+    sku: 'coins_500',
+    name: 'Puñado de SpinCoins',
+    coins: 500,
+    bonusCoins: 0,
+    priceMxn: 19,
+    priceUsd: '0.99',
+    icon: '🪙',
+  },
+  {
+    sku: 'coins_1500',
+    name: 'Bolsa de SpinCoins',
+    coins: 1500,
+    bonusCoins: 200,
+    bonusLabel: '+200 gratis',
+    priceMxn: 49,
+    priceUsd: '2.49',
+    icon: '💰',
+  },
+  {
+    sku: 'coins_3500',
+    name: 'Cofre DJ Estelar',
+    coins: 3500,
+    bonusCoins: 750,
+    bonusLabel: '+750 gratis',
+    priceMxn: 99,
+    priceUsd: '4.99',
+    badge: 'Más popular',
+    icon: '💎',
+    recommended: true,
+  },
+  {
+    sku: 'coins_8000',
+    name: 'Bóveda Leyenda',
+    coins: 8000,
+    bonusCoins: 2500,
+    bonusLabel: '+2,500 gratis',
+    priceMxn: 189,
+    priceUsd: '9.99',
+    badge: 'Mejor valor',
+    icon: '👑',
+  },
+];
+
 export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
+  // --- Avatares SVG Animados "Plus" (Exclusivos) ---
+  {
+    key: 'cos_avatar_alien_ufo',
+    type: 'avatar',
+    isSvgPlus: true,
+    name: 'Alien en OVNI Plus',
+    icon: '🛸',
+    priceCoins: 1650,
+    rarity: 'legendario',
+    description: 'Alien pilotando su platillo neón con luces parpadeantes y rayo tractor.',
+    avatarChar: '🛸',
+    avatarEffect: 'ufo_abduct',
+  },
+  {
+    key: 'cos_avatar_cat_dj_plus',
+    type: 'avatar',
+    isSvgPlus: true,
+    name: 'Gato DJ Plus',
+    icon: '🐱',
+    priceCoins: 1450,
+    rarity: 'epico',
+    description: 'Gato neón con audífonos brillantes y notas musicales flotantes.',
+    avatarChar: '🐱',
+    avatarEffect: 'svg_cat_dj',
+  },
+  {
+    key: 'cos_avatar_astronaut_plus',
+    type: 'avatar',
+    isSvgPlus: true,
+    name: 'Astronauta Vinilo Plus',
+    icon: '🚀',
+    priceCoins: 1550,
+    rarity: 'epico',
+    description: 'Astronauta flotando con visor cian reflectante y estrellas animadas.',
+    avatarChar: '🚀',
+    avatarEffect: 'svg_astronaut',
+  },
+  {
+    key: 'cos_avatar_boombox_plus',
+    type: 'avatar',
+    isSvgPlus: true,
+    name: 'Boombox Cyber Plus',
+    icon: '📻',
+    priceCoins: 1400,
+    rarity: 'epico',
+    description: 'Boombox retro neón con bocinas que vibran al bajo y ecualizador.',
+    avatarChar: '📻',
+    avatarEffect: 'svg_boombox',
+  },
+  {
+    key: 'cos_avatar_skull_disco_plus',
+    type: 'avatar',
+    isSvgPlus: true,
+    name: 'Calavera Disco Plus',
+    icon: '💀',
+    priceCoins: 1700,
+    rarity: 'legendario',
+    description: 'Calavera cyber con lentes neón que destellan al ritmo del beat.',
+    avatarChar: '💀',
+    avatarEffect: 'svg_skull_disco',
+  },
+  {
+    key: 'cos_avatar_crown_plus',
+    type: 'avatar',
+    isSvgPlus: true,
+    name: 'Corona Imperial Plus',
+    icon: '👑',
+    priceCoins: 1950,
+    rarity: 'legendario',
+    description: 'Corona dorada animada con gemas luminosas y halo destellante.',
+    avatarChar: '👑',
+    avatarEffect: 'svg_crown_plus',
+  },
   // Animated Avatars
   {
     key: 'cos_avatar_vinyl',
@@ -324,17 +470,6 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
     description: 'Visitante espacial flotando con aura verde neón.',
     avatarChar: '👽',
     avatarEffect: 'alien_hover',
-  },
-  {
-    key: 'cos_avatar_alien_ufo',
-    type: 'avatar',
-    name: 'Alien en OVNI Plus',
-    icon: '🛸',
-    priceCoins: 1650,
-    rarity: 'legendario',
-    description: 'Avatar especial animado: alien pilotando su platillo volador con rayo tractor neón.',
-    avatarChar: '🛸',
-    avatarEffect: 'ufo_abduct',
   },
   {
     key: 'cos_avatar_diamond',
@@ -519,6 +654,118 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
     rarity: 'legendario',
     description: 'Presume tu riqueza musical en todas las salas.',
     titleLabel: '💎 Millonario en SpinCoins',
+  },
+  // Animated Name Styles
+  {
+    key: 'cos_name_neon_pink',
+    type: 'name_style',
+    name: 'Nombre Neón Cyber',
+    icon: '💖',
+    priceCoins: 650,
+    rarity: 'comun',
+    description: 'Brillo neón rosa-magenta pulsante en tu nombre.',
+    nameStyleId: 'neon_pink',
+  },
+  {
+    key: 'cos_name_cyan_ice',
+    type: 'name_style',
+    name: 'Nombre Hielo Eléctrico',
+    icon: '❄️',
+    priceCoins: 700,
+    rarity: 'comun',
+    description: 'Destello cian cristalino helado en tu perfil.',
+    nameStyleId: 'cyan_ice',
+  },
+  {
+    key: 'cos_name_gold_shine',
+    type: 'name_style',
+    name: 'Nombre Oro Líquido',
+    icon: '✨',
+    priceCoins: 1100,
+    rarity: 'epico',
+    description: 'Degradado metálico dorado con reflejo animado.',
+    nameStyleId: 'gold_shine',
+  },
+  {
+    key: 'cos_name_fire_lava',
+    type: 'name_style',
+    name: 'Nombre Fuego Infernal',
+    icon: '🔥',
+    priceCoins: 1200,
+    rarity: 'epico',
+    description: 'Flujo ardiente rojo, naranja y ámbar brillante.',
+    nameStyleId: 'fire_lava',
+  },
+  {
+    key: 'cos_name_matrix_glitch',
+    type: 'name_style',
+    name: 'Nombre Glitch Matrix',
+    icon: '💚',
+    priceCoins: 1350,
+    rarity: 'epico',
+    description: 'Verde cibernético con destello glitch futurista.',
+    nameStyleId: 'matrix_glitch',
+  },
+  {
+    key: 'cos_name_rainbow_flow',
+    type: 'name_style',
+    name: 'Nombre Arcoíris Neón',
+    icon: '🌈',
+    priceCoins: 1800,
+    rarity: 'legendario',
+    description: 'Degradado multicolor animado en flujo continuo.',
+    nameStyleId: 'rainbow_flow',
+  },
+  // Custom Confetti Explosions
+  {
+    key: 'cos_conf_neon_cyber',
+    type: 'confetti',
+    name: 'Confetti Cyber Neón',
+    icon: '⚡',
+    priceCoins: 750,
+    rarity: 'comun',
+    description: 'Explosión rosa, cian, morado y lima en tus aciertos.',
+    confettiId: 'neon_cyber',
+  },
+  {
+    key: 'cos_conf_gold_rain',
+    type: 'confetti',
+    name: 'Lluvia de Oro VIP',
+    icon: '🏆',
+    priceCoins: 1150,
+    rarity: 'epico',
+    description: 'Partículas doradas y champagne al acertar y ganar.',
+    confettiId: 'gold_rain',
+  },
+  {
+    key: 'cos_conf_fire_storm',
+    type: 'confetti',
+    name: 'Tormenta de Fuego',
+    icon: '🔥',
+    priceCoins: 1200,
+    rarity: 'epico',
+    description: 'Chispas rojas, naranjas y amarillas de alta energía.',
+    confettiId: 'fire_storm',
+  },
+  {
+    key: 'cos_conf_galaxy_stars',
+    type: 'confetti',
+    name: 'Polvo de Estrellas',
+    icon: '🌌',
+    priceCoins: 1450,
+    rarity: 'epico',
+    description: 'Destellos violeta, azul cósmico y plata espacial.',
+    confettiId: 'galaxy_stars',
+  },
+  {
+    key: 'cos_conf_rainbow_mega',
+    type: 'confetti',
+    name: 'Fiesta Arcoíris Mega',
+    icon: '🎉',
+    priceCoins: 1950,
+    rarity: 'legendario',
+    description: 'Lluvia arcoíris completa con impulso extra de fiesta.',
+    confettiId: 'rainbow_mega',
   },
 ];
 
@@ -805,6 +1052,9 @@ storeRouter.get('/cosmetics', async (req: Request, res: Response) => {
     return res.json({
       success: true,
       coins,
+      isAlphaPhase: !STORE_PAYMENTS_LIVE,
+      alphaBonusClaimed: ownedSet.has('alpha_coins_bonus_1000'),
+      coinPacks: SPINCOIN_PACKS,
       items: COSMETIC_CATALOG.map((item) => ({
         ...item,
         owned: ownedSet.has(item.key),
@@ -813,6 +1063,38 @@ storeRouter.get('/cosmetics', async (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('[store/cosmetics error]:', err.message);
     return res.status(500).json({ success: false, error: 'No se pudo cargar la tienda cosmética.' });
+  }
+});
+
+// POST /api/store/claim-alpha-coins — One-time +1,000 SpinCoins bonus for Alpha testers to try new cosmetics
+storeRouter.post('/claim-alpha-coins', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const isEligible = !STORE_PAYMENTS_LIVE || req.user!.isAlphaFounder !== false;
+    if (!isEligible) {
+      return res.status(403).json({ success: false, error: 'Bono exclusivo de la fase Alpha.' });
+    }
+
+    const [ins]: any = await pool.query(
+      `INSERT IGNORE INTO user_entitlements (user_id, item_key, source, price_mxn)
+       VALUES (?, 'alpha_coins_bonus_1000', 'alpha_free', 0)`,
+      [userId]
+    );
+    if (!ins || ins.affectedRows === 0) {
+      return res.status(409).json({ success: false, error: 'Ya reclamaste tu bono de +1,000 SpinCoins Alpha.' });
+    }
+
+    await pool.query('UPDATE users SET coins = coins + 1000 WHERE id = ?', [userId]);
+    const [[userRow]]: any = await pool.query('SELECT coins FROM users WHERE id = ?', [userId]);
+
+    return res.status(201).json({
+      success: true,
+      coins: Number(userRow?.coins || 0),
+      message: '¡Recibiste +1,000 SpinCoins de regalo Alpha! 🪙',
+    });
+  } catch (err: any) {
+    console.error('[store/claim-alpha-coins error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo reclamar el bono.' });
   }
 });
 

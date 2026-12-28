@@ -2,14 +2,68 @@ import confetti from 'canvas-confetti';
 import { Capacitor } from '@capacitor/core';
 
 export type ConfettiPreset = 'small' | 'correct' | 'bonus' | 'victory';
+export type ConfettiThemeId =
+  | 'default'
+  | 'neon_cyber'
+  | 'gold_rain'
+  | 'fire_storm'
+  | 'galaxy_stars'
+  | 'rainbow_mega';
 
-const ERASPIN_COLORS = ['#ec4899', '#a855f7', '#06b6d4', '#f59e0b', '#34d399'];
+const CONFETTI_THEMES: Record<
+  ConfettiThemeId,
+  {
+    colors: string[];
+    shapes?: confetti.Shape[];
+    scalarBoost?: number;
+    countBoost?: number;
+  }
+> = {
+  default: {
+    colors: ['#ec4899', '#a855f7', '#06b6d4', '#f59e0b', '#34d399'],
+  },
+  neon_cyber: {
+    colors: ['#ff2a85', '#00f5ff', '#a855f7', '#a3e635', '#f472b6'],
+    shapes: ['circle', 'square'],
+    scalarBoost: 1.05,
+  },
+  gold_rain: {
+    colors: ['#fef08a', '#facc15', '#f59e0b', '#fbbf24', '#ffffff'],
+    shapes: ['star', 'circle'],
+    scalarBoost: 1.08,
+  },
+  fire_storm: {
+    colors: ['#ef4444', '#f97316', '#f59e0b', '#fde047', '#fb7185'],
+    shapes: ['circle', 'square'],
+    scalarBoost: 1.05,
+  },
+  galaxy_stars: {
+    colors: ['#c084fc', '#818cf8', '#38bdf8', '#f472b6', '#f8fafc'],
+    shapes: ['star', 'circle'],
+    scalarBoost: 1.12,
+  },
+  rainbow_mega: {
+    colors: ['#ff2a85', '#fb923c', '#facc15', '#4ade80', '#22d3ee', '#a855f7'],
+    shapes: ['star', 'circle', 'square'],
+    scalarBoost: 1.14,
+    countBoost: 1.22,
+  },
+};
 
+let activeThemeId: ConfettiThemeId = 'default';
 let canvasEl: HTMLCanvasElement | null = null;
 let instance: confetti.CreateTypes | null = null;
 let lastBurstAt = 0;
 let cleanupTimers: number[] = [];
 let visibilityListenerAttached = false;
+
+export function setActiveConfettiStyle(styleId?: string | null): void {
+  if (styleId && styleId in CONFETTI_THEMES) {
+    activeThemeId = styleId as ConfettiThemeId;
+  } else {
+    activeThemeId = 'default';
+  }
+}
 
 function isCompactMobile(): boolean {
   if (typeof window === 'undefined') return false;
@@ -86,42 +140,49 @@ export function resetConfetti(): void {
 }
 
 /**
- * Fires a smooth, mobile-tuned confetti burst off the main JS thread.
+ * Fires a smooth, mobile-tuned confetti burst off the main JS thread using the user's equipped theme
+ * (or an explicit preview theme override).
  */
 export function fireConfetti(
   preset: ConfettiPreset = 'correct',
-  originOverride?: { x?: number; y?: number }
+  originOverride?: { x?: number; y?: number },
+  themeOverride?: ConfettiThemeId
 ): void {
   if (prefersReducedMotion()) return;
 
   const now = Date.now();
   // Avoid stacking bursts back-to-back within 180ms (prevents frame drops on mobile)
-  if (preset !== 'victory' && now - lastBurstAt < 180) return;
+  if (!themeOverride && preset !== 'victory' && now - lastBurstAt < 180) return;
   lastBurstAt = now;
 
   const fire = getConfettiInstance();
   if (!fire) return;
 
   const mobile = isCompactMobile();
+  const theme = CONFETTI_THEMES[themeOverride || activeThemeId] || CONFETTI_THEMES.default;
+  const countBoost = theme.countBoost ?? 1;
+  const scalarBase = mobile ? 0.9 : 1;
+
   const baseOrigin = {
     x: originOverride?.x ?? 0.5,
     y: originOverride?.y ?? 0.65,
   };
 
   const common = {
-    colors: ERASPIN_COLORS,
+    colors: theme.colors,
+    ...(theme.shapes ? { shapes: theme.shapes } : {}),
     disableForReducedMotion: true,
     flat: mobile, // Flat 2D particles skip 3D tilt math & render noticeably faster on Android WebViews
     gravity: 1.15,
     decay: 0.91,
     ticks: mobile ? 115 : 155,
-    scalar: mobile ? 0.9 : 1,
+    scalar: Number((scalarBase * (theme.scalarBoost ?? 1)).toFixed(2)),
   };
 
   if (preset === 'small') {
     fire({
       ...common,
-      particleCount: mobile ? 24 : 42,
+      particleCount: Math.round((mobile ? 24 : 42) * countBoost),
       spread: 58,
       startVelocity: 32,
       origin: baseOrigin,
@@ -132,7 +193,7 @@ export function fireConfetti(
   if (preset === 'correct') {
     fire({
       ...common,
-      particleCount: mobile ? 36 : 58,
+      particleCount: Math.round((mobile ? 36 : 58) * countBoost),
       spread: 68,
       startVelocity: 38,
       origin: baseOrigin,
@@ -143,7 +204,7 @@ export function fireConfetti(
   if (preset === 'bonus') {
     fire({
       ...common,
-      particleCount: mobile ? 46 : 75,
+      particleCount: Math.round((mobile ? 46 : 75) * countBoost),
       spread: 78,
       startVelocity: 42,
       origin: baseOrigin,
@@ -153,7 +214,7 @@ export function fireConfetti(
 
   // Victory: two clean, staggered side bursts instead of one massive 200-particle spike
   clearPendingTimers();
-  const count = mobile ? 42 : 70;
+  const count = Math.round((mobile ? 42 : 70) * countBoost);
   fire({
     ...common,
     particleCount: count,
@@ -175,4 +236,10 @@ export function fireConfetti(
   }, 180);
 
   cleanupTimers.push(t1);
+}
+
+export function fireConfettiPreview(themeId?: string | null): void {
+  const safeTheme: ConfettiThemeId =
+    themeId && themeId in CONFETTI_THEMES ? (themeId as ConfettiThemeId) : 'default';
+  fireConfetti('bonus', { x: 0.5, y: 0.55 }, safeTheme);
 }

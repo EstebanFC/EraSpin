@@ -134,6 +134,8 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         equipped_title VARCHAR(40) NULL DEFAULT NULL,
         equipped_frame VARCHAR(32) NULL DEFAULT 'alpha_neon',
         equipped_vinyl VARCHAR(24) NULL DEFAULT NULL,
+        equipped_name_style VARCHAR(24) NULL DEFAULT NULL,
+        equipped_confetti VARCHAR(24) NULL DEFAULT NULL,
         avatar_effect VARCHAR(24) NULL DEFAULT NULL,
         is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
         coins INT NOT NULL DEFAULT 150,
@@ -401,6 +403,22 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         'ALTER TABLE users ADD COLUMN equipped_vinyl VARCHAR(24) NULL DEFAULT NULL AFTER equipped_frame'
       );
       console.log('✅ Added equipped_vinyl column to users table.');
+    }
+
+    const [nameStyleCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'equipped_name_style'");
+    if (!nameStyleCols || nameStyleCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN equipped_name_style VARCHAR(24) NULL DEFAULT NULL AFTER equipped_vinyl'
+      );
+      console.log('✅ Added equipped_name_style column to users table.');
+    }
+
+    const [confettiCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'equipped_confetti'");
+    if (!confettiCols || confettiCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN equipped_confetti VARCHAR(24) NULL DEFAULT NULL AFTER equipped_name_style'
+      );
+      console.log('✅ Added equipped_confetti column to users table.');
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

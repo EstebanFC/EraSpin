@@ -37,6 +37,8 @@ export interface PublicUserProfile {
   equippedTitle?: string | null;
   equippedFrame?: string | null;
   equippedVinyl?: string | null;
+  equippedNameStyle?: string | null;
+  equippedConfetti?: string | null;
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins: number;
@@ -197,6 +199,8 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
           ? String(row.equipped_frame)
           : null,
     equippedVinyl: row.equipped_vinyl ? String(row.equipped_vinyl) : null,
+    equippedNameStyle: row.equipped_name_style ? String(row.equipped_name_style) : null,
+    equippedConfetti: row.equipped_confetti ? String(row.equipped_confetti) : null,
     avatarEffect: row.avatar_effect ? String(row.avatar_effect) : null,
     isAlphaFounder: row.is_alpha_founder === undefined ? true : Boolean(row.is_alpha_founder),
     coins: row.coins === undefined ? 150 : Number(row.coins || 0),

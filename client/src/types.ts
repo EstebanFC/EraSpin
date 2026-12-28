@@ -129,6 +129,8 @@ export interface UserProfile {
   equippedTitle?: string | null;
   equippedFrame?: string | null;
   equippedVinyl?: string | null;
+  equippedNameStyle?: string | null;
+  equippedConfetti?: string | null;
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins?: number;
