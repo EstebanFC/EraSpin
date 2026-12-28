@@ -135,7 +135,7 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         equipped_frame VARCHAR(32) NULL DEFAULT 'alpha_neon',
         avatar_effect VARCHAR(24) NULL DEFAULT NULL,
         is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
-        coins INT NOT NULL DEFAULT 300,
+        coins INT NOT NULL DEFAULT 150,
         xp INT NOT NULL DEFAULT 0,
         level INT NOT NULL DEFAULT 1,
         games_played INT NOT NULL DEFAULT 0,
@@ -371,7 +371,7 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
     const [coinsCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'coins'");
     if (!coinsCols || coinsCols.length === 0) {
       await conn.query(
-        'ALTER TABLE users ADD COLUMN coins INT NOT NULL DEFAULT 300 AFTER is_alpha_founder'
+        'ALTER TABLE users ADD COLUMN coins INT NOT NULL DEFAULT 150 AFTER is_alpha_founder'
       );
       console.log('✅ Added coins column to users table.');
     }

@@ -197,7 +197,7 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
           : null,
     avatarEffect: row.avatar_effect ? String(row.avatar_effect) : null,
     isAlphaFounder: row.is_alpha_founder === undefined ? true : Boolean(row.is_alpha_founder),
-    coins: row.coins === undefined ? 300 : Number(row.coins || 0),
+    coins: row.coins === undefined ? 150 : Number(row.coins || 0),
   };
   if (includeEmail) {
     profile.email = row.email;

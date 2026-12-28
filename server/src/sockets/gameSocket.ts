@@ -39,6 +39,7 @@ async function recordMatchStats(room: RoomState) {
       const uid = p.userId!;
       const isWinner = winnerUserId ? uid === winnerUserId : false;
       const xpEarned = (isWinner ? 150 : 50) + Math.min(200, Math.floor((p.score || 0) / 5));
+      const coinsEarned = isWinner ? 55 : 25;
 
       await pool.query(
         `UPDATE users
@@ -46,10 +47,11 @@ async function recordMatchStats(room: RoomState) {
              games_won = games_won + ?,
              xp = xp + ?,
              level = FLOOR((xp + ?) / 250) + 1,
+             coins = coins + ?,
              current_streak = CASE WHEN ? = 1 THEN current_streak + 1 ELSE 0 END,
              best_streak = GREATEST(best_streak, CASE WHEN ? = 1 THEN current_streak + 1 ELSE best_streak END)
          WHERE id = ?`,
-        [isWinner ? 1 : 0, xpEarned, xpEarned, isWinner ? 1 : 0, isWinner ? 1 : 0, uid]
+        [isWinner ? 1 : 0, xpEarned, xpEarned, coinsEarned, isWinner ? 1 : 0, isWinner ? 1 : 0, uid]
       );
 
       const [updatedRows]: any = await pool.query('SELECT * FROM users WHERE id = ? LIMIT 1', [uid]);
@@ -57,6 +59,7 @@ async function recordMatchStats(room: RoomState) {
         presenceStore.emitToUser(uid, 'profile_updated', {
           user: mapUserRow(updatedRows[0], true),
           xpEarned,
+          coinsEarned,
           won: isWinner,
         });
       }
