@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Disc3 } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Disc3, AlertTriangle } from 'lucide-react';
 import { HomeScreen } from './pages/HomeScreen';
 import { PassAndPlayScreen } from './pages/PassAndPlayScreen';
 import { RoyalRumbleHostScreen } from './pages/RoyalRumbleHostScreen';
@@ -130,6 +130,23 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
   const [selectedPartyMode, setSelectedPartyMode] = useState<PartyGameMode>('classic');
   const [activeInvite, setActiveInvite] = useState<MatchInvite | null>(null);
   const [incomingFriendsCount, setIncomingFriendsCount] = useState<number>(0);
+  const [showExitMatchConfirm, setShowExitMatchConfirm] = useState<boolean>(false);
+  const [showBackExitToast, setShowBackExitToast] = useState<boolean>(false);
+
+  const screenRef = useRef<AppScreen>(screen);
+  screenRef.current = screen;
+  const showExitMatchConfirmRef = useRef<boolean>(showExitMatchConfirm);
+  showExitMatchConfirmRef.current = showExitMatchConfirm;
+  const lastBackPressAtRef = useRef<number>(0);
+  const backToastTimerRef = useRef<number | null>(null);
+
+  const isGameScreen = (s: AppScreen) =>
+    s === 'pass_and_play' ||
+    s === 'royal_rumble_host' ||
+    s === 'royal_rumble_player' ||
+    s === 'daily_challenge' ||
+    s === 'solo_endless' ||
+    s === 'duel';
 
   // Clean sensitive reset code out of the browser URL right away
   useEffect(() => {
@@ -231,7 +248,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     setActiveInvite(null);
   };
 
-  // Hardware Back Button Navigation (Android TV remote back button & Mobile back button)
+  // Hardware Back Button & Gesture Navigation (Android Mobile, Gesture Nav & Android TV)
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
@@ -246,21 +263,59 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
           return;
         }
 
-        setScreen((currentScreen) => {
-          if (currentScreen === 'tv') {
-            if (isTvEnvironment()) {
-              return 'tv';
-            }
-            return 'home';
-          }
+        const currentScreen = screenRef.current;
 
-          if (currentScreen !== 'home') {
-            return 'home';
-          }
+        // If exit-match confirmation dialog is open, pressing Back cancels it (stay in match!)
+        if (showExitMatchConfirmRef.current) {
+          setShowExitMatchConfirm(false);
+          return;
+        }
 
+        // Legal pages return cleanly to previous screen
+        if (currentScreen === 'privacy' || currentScreen === 'terms' || currentScreen === 'delete_account') {
+          setScreen(returnScreenFromLegal);
+          return;
+        }
+
+        // Active match / game screens: NEVER kick user out abruptly; ask for confirmation first!
+        if (isGameScreen(currentScreen)) {
+          setShowExitMatchConfirm(true);
+          return;
+        }
+
+        // Secondary hub tabs go back to Home
+        if (currentScreen === 'friends' || currentScreen === 'profile') {
+          setScreen('home');
+          return;
+        }
+
+        // TV mode
+        if (currentScreen === 'tv') {
+          if (!isTvEnvironment()) {
+            setScreen('home');
+            return;
+          }
+        }
+
+        // On Home (or Android TV root): require double-back within 2.5s so accidental swipes NEVER exit the app!
+        const now = Date.now();
+        if (now - lastBackPressAtRef.current < 2500) {
+          if (backToastTimerRef.current) {
+            window.clearTimeout(backToastTimerRef.current);
+          }
+          setShowBackExitToast(false);
           CapApp.exitApp();
-          return currentScreen;
-        });
+          return;
+        }
+
+        lastBackPressAtRef.current = now;
+        setShowBackExitToast(true);
+        if (backToastTimerRef.current) {
+          window.clearTimeout(backToastTimerRef.current);
+        }
+        backToastTimerRef.current = window.setTimeout(() => {
+          setShowBackExitToast(false);
+        }, 2500);
       });
 
       return () => {
@@ -272,9 +327,33 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     const cleanupPromise = setupBackButton();
     return () => {
       isListenerActive = false;
+      if (backToastTimerRef.current) {
+        window.clearTimeout(backToastTimerRef.current);
+      }
       cleanupPromise.then((cleanup) => cleanup && cleanup());
     };
-  }, [versionStatus]);
+  }, [versionStatus, returnScreenFromLegal]);
+
+  // Web/PWA Android Gesture Back Guard while in a game screen
+  useEffect(() => {
+    if (Capacitor.isNativePlatform() || typeof window === 'undefined') return;
+    if (!isGameScreen(screen)) {
+      setShowExitMatchConfirm(false);
+      return;
+    }
+
+    window.history.pushState({ eraspinGuard: screen }, '');
+    const handlePopState = () => {
+      if (isGameScreen(screenRef.current)) {
+        window.history.pushState({ eraspinGuard: screenRef.current }, '');
+        setShowExitMatchConfirm(true);
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [screen]);
 
   // Hard Force-Update Gate: blocks both Mobile and Smart TV if app version < server minSupportedVersion
   if (versionStatus === 'force_update' && versionInfo) {
@@ -456,6 +535,60 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
           incomingRequestsCount={incomingFriendsCount}
           userAvatar={user?.avatar}
         />
+      )}
+
+      {/* Accidental Back-Gesture Protection Modal during Active Matches */}
+      {showExitMatchConfirm && (
+        <div
+          className="fixed inset-0 z-[95] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+          onClick={() => setShowExitMatchConfirm(false)}
+        >
+          <div
+            className="w-full max-w-[380px] bg-slate-900 border border-pink-500/45 rounded-3xl p-5 shadow-2xl flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-2xl bg-pink-500/20 border border-pink-400/40 flex items-center justify-center text-pink-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-black text-white">¿Salir de la partida?</h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Si vuelves al inicio podrías perder tu progreso actual.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowExitMatchConfirm(false)}
+                className="py-2.5 rounded-xl bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white font-black text-xs shadow-lg"
+              >
+                Seguir jugando
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExitMatchConfirm(false);
+                  setAutoJoinInvite(false);
+                  setDuelCode('');
+                  setScreen('home');
+                }}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs"
+              >
+                Salir al Inicio
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Double-Back Toast on Home Screen */}
+      {showBackExitToast && (
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[95] px-4 py-2.5 rounded-full bg-slate-900/95 border border-slate-700 text-slate-100 text-xs font-bold shadow-2xl whitespace-nowrap">
+          Toca o desliza atrás otra vez para salir de EraSpin
+        </div>
       )}
     </div>
   );
