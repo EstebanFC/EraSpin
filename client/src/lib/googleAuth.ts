@@ -83,6 +83,16 @@ export async function requestGoogleIdToken(): Promise<GoogleSignInOutcome> {
         error: 'Agrega una cuenta de Google en los ajustes de tu teléfono para continuar.',
       };
     }
+    if (rawMsg.includes('reauth') || rawMsg.includes('[16]')) {
+      return {
+        error: 'Google pidió re-verificar tu cuenta (código 16). Intenta de nuevo en unos minutos o inicia con tu correo.',
+      };
+    }
+    if (rawMsg.includes('28444') || rawMsg.includes('28404') || rawMsg.includes('developer console')) {
+      return {
+        error: 'Error de firma OAuth de Google Play (código 28444). Intenta de nuevo en unos minutos.',
+      };
+    }
     return {
       error: 'No se pudo completar el inicio de sesión con Google. Intenta de nuevo.',
     };
