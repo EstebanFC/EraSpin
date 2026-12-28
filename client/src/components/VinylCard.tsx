@@ -1,6 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
 import { Disc3, Music2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { getVinylSkin, VinylSkinId } from '../lib/lobbyFrames';
 
 interface VinylCardProps {
   title?: string;
@@ -11,6 +13,7 @@ interface VinylCardProps {
   isRevealed?: boolean;
   size?: 'normal' | 'compact';
   isSelected?: boolean;
+  vinylSkinId?: VinylSkinId | null;
   onClick?: () => void;
   className?: string;
 }
@@ -24,10 +27,13 @@ export const VinylCard: React.FC<VinylCardProps> = ({
   isRevealed = false,
   size = 'normal',
   isSelected = false,
+  vinylSkinId,
   onClick,
   className = '',
 }) => {
   const isCompact = size === 'compact';
+  const { user } = useAuth();
+  const skin = getVinylSkin(vinylSkinId !== undefined ? vinylSkinId : user?.equippedVinyl);
 
   return (
     <div
@@ -45,50 +51,47 @@ export const VinylCard: React.FC<VinylCardProps> = ({
         transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
         style={{ willChange: 'transform' }}
       >
-        {/* FRONT: Mystery Card (Vinyl Record Face) */}
+        {/* FRONT: Mystery Card (Vinyl Record Face with Equipped Skin) */}
         <div
           className={`absolute inset-0 backface-hidden rounded-2xl p-2.5 flex flex-col items-center justify-between border ${
             isSelected
               ? 'border-cyan-400 glow-cyan ring-2 ring-cyan-400'
-              : 'border-slate-700/80 hover:border-pink-500/60'
-          } bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950/80 shadow-xl overflow-hidden`}
+              : skin.cardBorderClass
+          } ${skin.cardBgClass} shadow-xl overflow-hidden`}
         >
           {/* Lightweight radial neon corner glow (avoids costly blur-xl inside 3D layers on mobile) */}
           <div
             className="absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'radial-gradient(circle at 100% 0%, rgba(236,72,153,0.18) 0%, transparent 45%), radial-gradient(circle at 0% 100%, rgba(6,182,212,0.16) 0%, transparent 45%)',
-            }}
+            style={{ background: skin.cornerGlow }}
           />
 
           {/* Top Mystery Badge */}
-          <div className="w-full flex items-center justify-between text-xs text-slate-400 px-1">
-            <span className="font-bold tracking-wider text-pink-400 flex items-center gap-1">
+          <div className="w-full flex items-center justify-between text-xs text-slate-400 px-1 relative z-10">
+            <span className={`font-bold tracking-wider ${skin.brandTextClass} flex items-center gap-1`}>
               <Disc3 className={`w-3.5 h-3.5 ${!isRevealed ? 'animate-spin-slow' : ''}`} />
               ERASPIN
             </span>
-            <span className="bg-pink-950/80 text-pink-300 font-mono text-[10px] px-1.5 py-0.5 rounded-full border border-pink-700/40">
+            <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded-full border ${skin.badgeClass}`}>
               ?
             </span>
           </div>
 
           {/* Vinyl Graphic in Center */}
-          <div className="relative my-auto flex items-center justify-center">
+          <div className="relative my-auto flex items-center justify-center z-10">
             {/* Vinyl grooved circles */}
             <div
-              className={`rounded-full border border-slate-700 flex items-center justify-center bg-zinc-950 shadow-inner ${
+              className={`rounded-full border flex items-center justify-center shadow-inner ${skin.discOuterClass} ${skin.extraDiscClass || ''} ${
                 isCompact ? 'w-16 h-16' : 'w-28 h-28'
               }`}
             >
               <div
-                className={`rounded-full border border-slate-800 flex items-center justify-center ${
+                className={`rounded-full border flex items-center justify-center ${skin.discInnerClass} ${
                   isCompact ? 'w-12 h-12' : 'w-20 h-20'
                 }`}
               >
                 {/* Vinyl Center label */}
                 <div
-                  className={`rounded-full bg-gradient-to-tr from-pink-600 to-purple-600 flex items-center justify-center text-white shadow-md ${
+                  className={`rounded-full flex items-center justify-center shadow-md ${skin.labelClass} ${
                     isCompact ? 'w-7 h-7' : 'w-11 h-11'
                   }`}
                 >
@@ -99,7 +102,7 @@ export const VinylCard: React.FC<VinylCardProps> = ({
           </div>
 
           {/* Bottom Mystery Text */}
-          <div className="w-full text-center py-1">
+          <div className="w-full text-center py-1 relative z-10">
             <div className="text-xs font-extrabold text-slate-200 tracking-wide">
               ¿DE QUÉ AÑO ES?
             </div>

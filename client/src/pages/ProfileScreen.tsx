@@ -25,6 +25,8 @@ import {
   Swords,
   Lock,
   Crown,
+  Music2,
+  Tag,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { AchievementsShowcase } from '../components/AchievementsShowcase';
@@ -35,8 +37,11 @@ import { useAuth, USER_AVATARS } from '../context/AuthContext';
 import {
   LOBBY_FRAMES,
   ANIMATED_AVATAR_COSMETICS,
+  VINYL_SKINS,
+  SHOP_TITLES,
   LobbyFrameId,
   AvatarEffectId,
+  VinylSkinId,
   getLobbyFrame,
   getAvatarEffectClass,
 } from '../lib/lobbyFrames';
@@ -71,6 +76,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   const [savingPrivacy, setSavingPrivacy] = useState(false);
   const [savingTitle, setSavingTitle] = useState(false);
   const [savingFrame, setSavingFrame] = useState(false);
+  const [savingVinyl, setSavingVinyl] = useState(false);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isSfxMuted());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -152,6 +158,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
     setSavingFrame(true);
     await updateProfile({ equippedFrame: frameId === 'none' ? null : frameId });
     setSavingFrame(false);
+  };
+
+  const handleSelectVinyl = async (vinylId: VinylSkinId) => {
+    if (savingVinyl) return;
+    setSavingVinyl(true);
+    await updateProfile({ equippedVinyl: vinylId === 'classic' ? null : vinylId });
+    setSavingVinyl(false);
   };
 
   const handleCopyTag = async () => {
@@ -522,6 +535,92 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                   ) : (
                     <span className="text-[9px] text-slate-500">Estándar</span>
                   )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editable Vinyl Skin for Gameplay */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-bold text-cyan-300 flex items-center gap-1">
+              <Disc3 className="w-3.5 h-3.5" /> Skin de Vinilo en Partida
+            </label>
+            <span className="text-[10px] text-slate-400">Se guarda al instante</span>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+            {VINYL_SKINS.map((skin) => {
+              const currentVinylId: VinylSkinId = (user.equippedVinyl as VinylSkinId) || 'classic';
+              const isSelected = currentVinylId === skin.id;
+              const unlocked =
+                skin.id === 'classic' ||
+                Boolean(skin.requiresKey && (user.entitlements || []).includes(skin.requiresKey));
+
+              return (
+                <button
+                  key={skin.id}
+                  type="button"
+                  disabled={!unlocked || savingVinyl}
+                  onClick={() => handleSelectVinyl(skin.id)}
+                  title={unlocked ? skin.name : `${skin.name} — Canjéalo en la Tienda 🪙`}
+                  className={`rounded-xl p-2 border flex flex-col items-center gap-1.5 transition ${
+                    isSelected
+                      ? 'bg-cyan-500/20 border-cyan-400 ring-1 ring-cyan-400/50'
+                      : unlocked
+                        ? 'bg-slate-950/80 border-slate-800 hover:border-cyan-400/50'
+                        : 'bg-slate-950/40 border-slate-800/60 opacity-45 cursor-not-allowed'
+                  }`}
+                >
+                  <div
+                    className={`w-9 h-9 rounded-full border flex items-center justify-center ${skin.discOuterClass} ${
+                      unlocked ? skin.extraDiscClass || '' : 'grayscale'
+                    }`}
+                  >
+                    <div className={`w-4 h-4 rounded-full flex items-center justify-center ${skin.labelClass}`}>
+                      <Music2 className="w-2.5 h-2.5" />
+                    </div>
+                  </div>
+                  <span className="text-[9px] font-bold text-slate-200 truncate max-w-full flex items-center gap-0.5">
+                    {!unlocked && <Lock className="w-2.5 h-2.5 text-slate-500 shrink-0" />}
+                    {skin.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editable Shop Titles */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-bold text-purple-300 flex items-center gap-1">
+              <Tag className="w-3.5 h-3.5" /> Títulos de Tienda (🪙)
+            </label>
+            <span className="text-[10px] text-slate-400">Toca para equipar/quitar</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SHOP_TITLES.map((t) => {
+              const unlocked = (user.entitlements || []).includes(t.key);
+              const isSelected = user.equippedTitle === t.label;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  disabled={!unlocked || savingTitle}
+                  onClick={() => handleEquipTitle(isSelected ? null : t.label)}
+                  title={unlocked ? t.label : `${t.name} — Canjéalo en la Tienda 🪙`}
+                  className={`px-2.5 py-1.5 rounded-xl border text-[10px] font-black flex items-center gap-1 transition ${
+                    isSelected
+                      ? 'bg-purple-500/30 border-purple-400 text-white shadow'
+                      : unlocked
+                        ? 'bg-slate-950/80 border-slate-700 text-slate-200 hover:border-purple-400/60'
+                        : 'bg-slate-950/40 border-slate-800/70 text-slate-500 opacity-50 cursor-not-allowed'
+                  }`}
+                >
+                  {!unlocked && <Lock className="w-2.5 h-2.5 shrink-0" />}
+                  <span>{t.label}</span>
+                  {isSelected && <Check className="w-3 h-3 text-emerald-400 shrink-0" />}
                 </button>
               );
             })}

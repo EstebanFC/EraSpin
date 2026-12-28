@@ -46,6 +46,7 @@ interface AuthContextValue {
     acceptFriendRequests?: boolean;
     equippedTitle?: string | null;
     equippedFrame?: string | null;
+    equippedVinyl?: string | null;
     avatarEffect?: string | null;
   }) => Promise<AuthActionResult>;
   refreshUser: () => Promise<void>;
@@ -447,6 +448,10 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
       displayName?: string;
       avatar?: string;
       acceptFriendRequests?: boolean;
+      equippedTitle?: string | null;
+      equippedFrame?: string | null;
+      equippedVinyl?: string | null;
+      avatarEffect?: string | null;
     }): Promise<AuthActionResult> => {
       try {
         const res = await authFetch('/api/auth/profile', {

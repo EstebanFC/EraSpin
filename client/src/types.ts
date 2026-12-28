@@ -128,6 +128,7 @@ export interface UserProfile {
   acceptFriendRequests?: boolean;
   equippedTitle?: string | null;
   equippedFrame?: string | null;
+  equippedVinyl?: string | null;
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins?: number;

@@ -36,6 +36,7 @@ export interface PublicUserProfile {
   acceptFriendRequests?: boolean;
   equippedTitle?: string | null;
   equippedFrame?: string | null;
+  equippedVinyl?: string | null;
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins: number;
@@ -195,6 +196,7 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
         : row.equipped_frame
           ? String(row.equipped_frame)
           : null,
+    equippedVinyl: row.equipped_vinyl ? String(row.equipped_vinyl) : null,
     avatarEffect: row.avatar_effect ? String(row.avatar_effect) : null,
     isAlphaFounder: row.is_alpha_founder === undefined ? true : Boolean(row.is_alpha_founder),
     coins: row.coins === undefined ? 150 : Number(row.coins || 0),

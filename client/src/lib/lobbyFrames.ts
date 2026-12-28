@@ -3,13 +3,19 @@ export type LobbyFrameId =
   | 'beta_pulse'
   | 'gold_vip'
   | 'cyber_pink'
+  | 'ice_frost'
   | 'electric_volt'
+  | 'matrix_code'
   | 'fire_aura'
+  | 'sunset_80s'
   | 'galaxy_pulse'
   | 'prism_rgb'
+  | 'diamond_royal'
   | 'none';
 
-export type AvatarEffectId = 'spin' | 'float' | 'pulse_glow' | 'beat' | null;
+export type AvatarEffectId = 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon' | null;
+
+export type VinylSkinId = 'classic' | 'vinyl_gold' | 'vinyl_crystal' | 'vinyl_sakura' | 'vinyl_holo';
 
 export interface LobbyFrameDef {
   id: LobbyFrameId;
@@ -77,6 +83,20 @@ export const LOBBY_FRAMES: LobbyFrameDef[] = [
     description: 'Estilo vinilo neón magenta y púrpura para brillar en la fiesta.',
   },
   {
+    id: 'ice_frost',
+    name: 'Hielo Ártico',
+    badgeText: '❄️ HIELO',
+    badgeClass: 'bg-sky-400/25 border border-sky-200/80 text-sky-100',
+    cardClass:
+      'bg-gradient-to-r from-sky-950/95 via-slate-900/95 to-cyan-950/90 border-sky-300/90 frame-anim-ice',
+    chipClass:
+      'bg-gradient-to-r from-sky-950/95 to-cyan-950/90 border-sky-300/90 text-sky-100 frame-anim-ice',
+    avatarRingClass: 'border-sky-200 frame-anim-ice',
+    requiresKey: 'cos_frame_ice_frost',
+    coinCosmetic: true,
+    description: 'Brillo azul cristalino helado animado.',
+  },
+  {
     id: 'electric_volt',
     name: 'Alto Voltaje',
     badgeText: '⚡ VOLT',
@@ -88,7 +108,21 @@ export const LOBBY_FRAMES: LobbyFrameDef[] = [
     avatarRingClass: 'border-sky-300 frame-anim-volt',
     requiresKey: 'cos_frame_electric_volt',
     coinCosmetic: true,
-    description: 'Pulso eléctrico azul-cian animado (Tienda de SpinCoins).',
+    description: 'Pulso eléctrico azul-cian animado.',
+  },
+  {
+    id: 'matrix_code',
+    name: 'Matrix Neón',
+    badgeText: '💚 MATRIX',
+    badgeClass: 'bg-emerald-500/25 border border-green-400/80 text-green-200',
+    cardClass:
+      'bg-gradient-to-r from-green-950/95 via-slate-950 to-emerald-950/90 border-green-400/85 frame-anim-matrix',
+    chipClass:
+      'bg-gradient-to-r from-green-950/95 to-emerald-950/90 border-green-400/85 text-green-100 frame-anim-matrix',
+    avatarRingClass: 'border-green-400 frame-anim-matrix',
+    requiresKey: 'cos_frame_matrix_code',
+    coinCosmetic: true,
+    description: 'Destello verde cibernético animado.',
   },
   {
     id: 'fire_aura',
@@ -102,7 +136,21 @@ export const LOBBY_FRAMES: LobbyFrameDef[] = [
     avatarRingClass: 'border-orange-400 frame-anim-fire',
     requiresKey: 'cos_frame_fire_aura',
     coinCosmetic: true,
-    description: 'Resplandor ardiente animado (Tienda de SpinCoins).',
+    description: 'Resplandor ardiente animado.',
+  },
+  {
+    id: 'sunset_80s',
+    name: 'Atardecer 80s',
+    badgeText: '🌅 80s',
+    badgeClass: 'bg-gradient-to-r from-pink-500/30 to-amber-500/30 border border-amber-300/80 text-amber-100',
+    cardClass:
+      'bg-gradient-to-r from-fuchsia-950/95 via-rose-950/85 to-amber-950/85 border-pink-400/90 frame-anim-sunset',
+    chipClass:
+      'bg-gradient-to-r from-fuchsia-950/95 to-amber-950/85 border-pink-400/90 text-amber-100 frame-anim-sunset',
+    avatarRingClass: 'border-amber-400 frame-anim-sunset',
+    requiresKey: 'cos_frame_sunset_80s',
+    coinCosmetic: true,
+    description: 'Vibra Synthwave retro con degradado magenta-dorado.',
   },
   {
     id: 'galaxy_pulse',
@@ -116,7 +164,7 @@ export const LOBBY_FRAMES: LobbyFrameDef[] = [
     avatarRingClass: 'border-fuchsia-400 frame-anim-prism',
     requiresKey: 'cos_frame_galaxy_pulse',
     coinCosmetic: true,
-    description: 'Degradado estelar cósmico animado (Tienda de SpinCoins).',
+    description: 'Degradado estelar cósmico animado.',
   },
   {
     id: 'prism_rgb',
@@ -130,7 +178,21 @@ export const LOBBY_FRAMES: LobbyFrameDef[] = [
     avatarRingClass: 'border-pink-400 frame-anim-prism',
     requiresKey: 'cos_frame_prism_rgb',
     coinCosmetic: true,
-    description: 'Borde arcoíris neón animado legendario (Tienda de SpinCoins).',
+    description: 'Borde arcoíris neón animado legendario.',
+  },
+  {
+    id: 'diamond_royal',
+    name: 'Diamante Imperial',
+    badgeText: '👑 DIAMANTE',
+    badgeClass: 'bg-gradient-to-r from-slate-200/30 via-sky-200/35 to-white/30 border border-white/80 text-white',
+    cardClass:
+      'bg-gradient-to-r from-slate-900 via-sky-950/90 to-slate-900 border-sky-200/95 frame-anim-diamond',
+    chipClass:
+      'bg-gradient-to-r from-slate-900 via-sky-950/90 to-slate-900 border-sky-200/95 text-white frame-anim-diamond',
+    avatarRingClass: 'border-white frame-anim-diamond',
+    requiresKey: 'cos_frame_diamond_royal',
+    coinCosmetic: true,
+    description: 'Brillo platino-diamante destellante de colección.',
   },
   {
     id: 'none',
@@ -153,13 +215,139 @@ export interface AnimatedAvatarCosmetic {
 
 export const ANIMATED_AVATAR_COSMETICS: AnimatedAvatarCosmetic[] = [
   { key: 'cos_avatar_vinyl', char: '💿', name: 'Vinilo Giratorio', effect: 'spin' },
-  { key: 'cos_avatar_fire', char: '🔥', name: 'Llama Neón', effect: 'pulse_glow' },
-  { key: 'cos_avatar_crown', char: '👑', name: 'Corona Flotante', effect: 'float' },
-  { key: 'cos_avatar_alien', char: '👾', name: 'DJ Alienígena', effect: 'beat' },
-  { key: 'cos_avatar_rocket', char: '🚀', name: 'Cohete Espacial', effect: 'float' },
-  { key: 'cos_avatar_star', char: '🌟', name: 'Superestrella', effect: 'pulse_glow' },
+  { key: 'cos_avatar_ghost', char: '👻', name: 'Fantasma Disco', effect: 'float' },
   { key: 'cos_avatar_skull', char: '💀', name: 'Calavera Rockera', effect: 'beat' },
   { key: 'cos_avatar_cat', char: '🐱', name: 'Gato DJ', effect: 'beat' },
+  { key: 'cos_avatar_fox', char: '🦊', name: 'Zorro Synthwave', effect: 'beat' },
+  { key: 'cos_avatar_dino', char: '🦖', name: 'Dino Retro', effect: 'beat' },
+  { key: 'cos_avatar_fire', char: '🔥', name: 'Llama Neón', effect: 'pulse_glow' },
+  { key: 'cos_avatar_alien', char: '👾', name: 'DJ Alienígena', effect: 'beat' },
+  { key: 'cos_avatar_robot', char: '🤖', name: 'DJ Robótico', effect: 'glitch_neon' },
+  { key: 'cos_avatar_butterfly', char: '🦋', name: 'Mariposa Neón', effect: 'float' },
+  { key: 'cos_avatar_rocket', char: '🚀', name: 'Cohete Espacial', effect: 'float' },
+  { key: 'cos_avatar_bolt', char: '⚡', name: 'Rayo Divino', effect: 'glitch_neon' },
+  { key: 'cos_avatar_crown', char: '👑', name: 'Corona Flotante', effect: 'float' },
+  { key: 'cos_avatar_star', char: '🌟', name: 'Superestrella', effect: 'pulse_glow' },
+  { key: 'cos_avatar_dragon', char: '🐉', name: 'Dragón Dorado', effect: 'pulse_glow' },
+  { key: 'cos_avatar_diamond', char: '💎', name: 'Diamante Giratorio', effect: 'spin' },
+];
+
+export interface VinylSkinDef {
+  id: VinylSkinId;
+  requiresKey?: string;
+  name: string;
+  icon: string;
+  cardBgClass: string;
+  cardBorderClass: string;
+  cornerGlow: string;
+  brandTextClass: string;
+  badgeClass: string;
+  discOuterClass: string;
+  discInnerClass: string;
+  labelClass: string;
+  extraDiscClass?: string;
+}
+
+export const VINYL_SKINS: VinylSkinDef[] = [
+  {
+    id: 'classic',
+    name: 'Vinilo Clásico',
+    icon: '💿',
+    cardBgClass: 'bg-gradient-to-br from-slate-900 via-slate-950 to-indigo-950/80',
+    cardBorderClass: 'border-slate-700/80 hover:border-pink-500/60',
+    cornerGlow:
+      'radial-gradient(circle at 100% 0%, rgba(236,72,153,0.18) 0%, transparent 45%), radial-gradient(circle at 0% 100%, rgba(6,182,212,0.16) 0%, transparent 45%)',
+    brandTextClass: 'text-pink-400',
+    badgeClass: 'bg-pink-950/80 text-pink-300 border-pink-700/40',
+    discOuterClass: 'border-slate-700 bg-zinc-950',
+    discInnerClass: 'border-slate-800',
+    labelClass: 'bg-gradient-to-tr from-pink-600 to-purple-600 text-white',
+  },
+  {
+    id: 'vinyl_gold',
+    requiresKey: 'cos_vinyl_gold',
+    name: 'Disco de Oro',
+    icon: '🏆',
+    cardBgClass: 'bg-gradient-to-br from-amber-950/90 via-slate-950 to-yellow-950/80',
+    cardBorderClass: 'border-amber-400/80 shadow-[0_0_20px_rgba(251,191,36,0.28)]',
+    cornerGlow:
+      'radial-gradient(circle at 100% 0%, rgba(251,191,36,0.26) 0%, transparent 48%), radial-gradient(circle at 0% 100%, rgba(245,158,11,0.2) 0%, transparent 48%)',
+    brandTextClass: 'text-amber-300',
+    badgeClass: 'bg-amber-950/90 text-amber-200 border-amber-500/50',
+    discOuterClass:
+      'border-amber-300/90 bg-gradient-to-br from-yellow-300 via-amber-500 to-yellow-700 shadow-[0_0_18px_rgba(251,191,36,0.45)]',
+    discInnerClass: 'border-amber-900/50 bg-amber-500/20',
+    labelClass: 'bg-gradient-to-tr from-slate-950 to-amber-950 text-amber-300 border border-amber-300/70',
+  },
+  {
+    id: 'vinyl_crystal',
+    requiresKey: 'cos_vinyl_crystal',
+    name: 'Cristal Cian',
+    icon: '💎',
+    cardBgClass: 'bg-gradient-to-br from-cyan-950/90 via-slate-950 to-sky-950/85',
+    cardBorderClass: 'border-cyan-400/80 shadow-[0_0_20px_rgba(34,211,238,0.28)]',
+    cornerGlow:
+      'radial-gradient(circle at 100% 0%, rgba(34,211,238,0.26) 0%, transparent 48%), radial-gradient(circle at 0% 100%, rgba(56,189,248,0.22) 0%, transparent 48%)',
+    brandTextClass: 'text-cyan-300',
+    badgeClass: 'bg-cyan-950/90 text-cyan-200 border-cyan-500/50',
+    discOuterClass:
+      'border-cyan-300/90 bg-gradient-to-br from-cyan-400/50 via-sky-900/90 to-blue-950 shadow-[0_0_18px_rgba(34,211,238,0.45)]',
+    discInnerClass: 'border-cyan-300/50',
+    labelClass: 'bg-gradient-to-tr from-cyan-400 to-blue-600 text-slate-950',
+  },
+  {
+    id: 'vinyl_sakura',
+    requiresKey: 'cos_vinyl_sakura',
+    name: 'Sakura Neón',
+    icon: '🌸',
+    cardBgClass: 'bg-gradient-to-br from-pink-950/90 via-slate-950 to-fuchsia-950/85',
+    cardBorderClass: 'border-pink-400/80 shadow-[0_0_20px_rgba(244,114,182,0.3)]',
+    cornerGlow:
+      'radial-gradient(circle at 100% 0%, rgba(244,114,182,0.28) 0%, transparent 48%), radial-gradient(circle at 0% 100%, rgba(192,132,252,0.24) 0%, transparent 48%)',
+    brandTextClass: 'text-pink-300',
+    badgeClass: 'bg-pink-950/90 text-pink-200 border-pink-500/50',
+    discOuterClass:
+      'border-pink-300/90 bg-gradient-to-br from-pink-400/75 via-fuchsia-700/90 to-purple-950 shadow-[0_0_18px_rgba(244,114,182,0.45)]',
+    discInnerClass: 'border-pink-200/45',
+    labelClass: 'bg-gradient-to-tr from-pink-200 to-fuchsia-300 text-fuchsia-950',
+  },
+  {
+    id: 'vinyl_holo',
+    requiresKey: 'cos_vinyl_holo',
+    name: 'Prisma Holo',
+    icon: '🌈',
+    cardBgClass: 'bg-gradient-to-br from-fuchsia-950/90 via-slate-950 to-cyan-950/90',
+    cardBorderClass: 'border-pink-300/85 frame-anim-prism',
+    cornerGlow:
+      'radial-gradient(circle at 100% 0%, rgba(236,72,153,0.28) 0%, transparent 48%), radial-gradient(circle at 0% 100%, rgba(34,211,238,0.28) 0%, transparent 48%)',
+    brandTextClass: 'text-cyan-200',
+    badgeClass: 'bg-purple-950/90 text-pink-200 border-cyan-400/50',
+    discOuterClass:
+      'border-white/80 bg-gradient-to-tr from-pink-500 via-cyan-400 to-amber-300 shadow-[0_0_20px_rgba(236,72,153,0.5)]',
+    discInnerClass: 'border-white/50 bg-slate-950/35',
+    labelClass: 'bg-slate-950/90 text-white border border-white/70',
+    extraDiscClass: 'vinyl-skin-holo',
+  },
+];
+
+export function getVinylSkin(skinId?: string | null): VinylSkinDef {
+  if (!skinId) return VINYL_SKINS[0];
+  return VINYL_SKINS.find((v) => v.id === skinId) || VINYL_SKINS[0];
+}
+
+export interface ShopTitleCosmetic {
+  key: string;
+  name: string;
+  label: string;
+  icon: string;
+}
+
+export const SHOP_TITLES: ShopTitleCosmetic[] = [
+  { key: 'cos_title_antro', name: 'Alma del Antro', label: '🕺 Alma del Antro', icon: '🕺' },
+  { key: 'cos_title_regadera', name: 'Cantante de Regadera', label: '🎤 Cantante de Regadera', icon: '🎤' },
+  { key: 'cos_title_90s', name: 'Nostálgico de los 90s', label: '📻 Nostálgico de los 90s', icon: '📻' },
+  { key: 'cos_title_shazam', name: 'Shazam Humano', label: '🧠 Shazam Humano', icon: '🧠' },
+  { key: 'cos_title_millonario', name: 'Millonario en SpinCoins', label: '💎 Millonario en SpinCoins', icon: '💎' },
 ];
 
 export function getLobbyFrame(frameId?: string | null): LobbyFrameDef {
@@ -173,5 +361,6 @@ export function getAvatarEffectClass(effect?: string | null): string {
   if (effect === 'float') return 'cosmetic-avatar-float';
   if (effect === 'pulse_glow') return 'cosmetic-avatar-pulse_glow';
   if (effect === 'beat') return 'cosmetic-avatar-beat';
+  if (effect === 'glitch_neon') return 'cosmetic-avatar-glitch_neon';
   return '';
 }

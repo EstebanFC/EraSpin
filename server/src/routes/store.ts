@@ -125,20 +125,26 @@ export const ALLOWED_LOBBY_FRAMES = new Set([
   'fire_aura',
   'galaxy_pulse',
   'electric_volt',
+  'ice_frost',
+  'matrix_code',
+  'sunset_80s',
+  'diamond_royal',
 ]);
 
-// --- 100% Cosmetic-Only SpinCoins Catalog (Zero Pay-to-Win!) ---
+// --- SpinCoins Cosmetic Catalog ---
 export interface CosmeticStoreItem {
   key: string;
-  type: 'avatar' | 'frame';
+  type: 'avatar' | 'frame' | 'vinyl' | 'title';
   name: string;
   icon: string;
   priceCoins: number;
   rarity: 'comun' | 'epico' | 'legendario';
   description: string;
   avatarChar?: string;
-  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat';
+  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon';
   frameId?: string;
+  vinylId?: string;
+  titleLabel?: string;
 }
 
 export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
@@ -231,7 +237,105 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
     avatarChar: '🐱',
     avatarEffect: 'beat',
   },
+  {
+    key: 'cos_avatar_ghost',
+    type: 'avatar',
+    name: 'Fantasma Disco',
+    icon: '👻',
+    priceCoins: 550,
+    rarity: 'comun',
+    description: 'Flota suavemente con vibra retro de pista de baile.',
+    avatarChar: '👻',
+    avatarEffect: 'float',
+  },
+  {
+    key: 'cos_avatar_fox',
+    type: 'avatar',
+    name: 'Zorro Synthwave',
+    icon: '🦊',
+    priceCoins: 650,
+    rarity: 'comun',
+    description: 'Estilo neón ochentero saltando al beat.',
+    avatarChar: '🦊',
+    avatarEffect: 'beat',
+  },
+  {
+    key: 'cos_avatar_dino',
+    type: 'avatar',
+    name: 'Dino Retro',
+    icon: '🦖',
+    priceCoins: 700,
+    rarity: 'comun',
+    description: 'Clásico prehistórico fan de los hits viejitos.',
+    avatarChar: '🦖',
+    avatarEffect: 'beat',
+  },
+  {
+    key: 'cos_avatar_robot',
+    type: 'avatar',
+    name: 'DJ Robótico',
+    icon: '🤖',
+    priceCoins: 900,
+    rarity: 'epico',
+    description: 'Efecto glitch neón futurista en tu perfil.',
+    avatarChar: '🤖',
+    avatarEffect: 'glitch_neon',
+  },
+  {
+    key: 'cos_avatar_butterfly',
+    type: 'avatar',
+    name: 'Mariposa Neón',
+    icon: '🦋',
+    priceCoins: 900,
+    rarity: 'epico',
+    description: 'Levitación suave con brillo electrónico.',
+    avatarChar: '🦋',
+    avatarEffect: 'float',
+  },
+  {
+    key: 'cos_avatar_bolt',
+    type: 'avatar',
+    name: 'Rayo Divino',
+    icon: '⚡',
+    priceCoins: 1150,
+    rarity: 'epico',
+    description: 'Descarga eléctrica glitch de alta energía.',
+    avatarChar: '⚡',
+    avatarEffect: 'glitch_neon',
+  },
+  {
+    key: 'cos_avatar_dragon',
+    type: 'avatar',
+    name: 'Dragón Dorado',
+    icon: '🐉',
+    priceCoins: 1300,
+    rarity: 'legendario',
+    description: 'Aura mítica brillante para leyendas del juego.',
+    avatarChar: '🐉',
+    avatarEffect: 'pulse_glow',
+  },
+  {
+    key: 'cos_avatar_diamond',
+    type: 'avatar',
+    name: 'Diamante Giratorio',
+    icon: '💎',
+    priceCoins: 1400,
+    rarity: 'legendario',
+    description: 'Gema giratoria exclusiva de nivel coleccionista.',
+    avatarChar: '💎',
+    avatarEffect: 'spin',
+  },
   // Special Animated Lobby Frames
+  {
+    key: 'cos_frame_ice_frost',
+    type: 'frame',
+    name: 'Marco Hielo Ártico',
+    icon: '❄️',
+    priceCoins: 1300,
+    rarity: 'epico',
+    description: 'Brillo azul cristalino helado alrededor de tu tarjeta.',
+    frameId: 'ice_frost',
+  },
   {
     key: 'cos_frame_electric_volt',
     type: 'frame',
@@ -243,6 +347,16 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
     frameId: 'electric_volt',
   },
   {
+    key: 'cos_frame_matrix_code',
+    type: 'frame',
+    name: 'Marco Matrix Neón',
+    icon: '💚',
+    priceCoins: 1500,
+    rarity: 'epico',
+    description: 'Destello verde cibernético para mentes maestras.',
+    frameId: 'matrix_code',
+  },
+  {
     key: 'cos_frame_fire_aura',
     type: 'frame',
     name: 'Marco Aura de Fuego',
@@ -251,6 +365,16 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
     rarity: 'epico',
     description: 'Resplandor ardiente naranja-rojo animado alrededor de tu tarjeta.',
     frameId: 'fire_aura',
+  },
+  {
+    key: 'cos_frame_sunset_80s',
+    type: 'frame',
+    name: 'Marco Atardecer 80s',
+    icon: '🌅',
+    priceCoins: 1850,
+    rarity: 'epico',
+    description: 'Vibra Synthwave retro con degradado magenta-dorado.',
+    frameId: 'sunset_80s',
   },
   {
     key: 'cos_frame_galaxy_pulse',
@@ -269,8 +393,110 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
     icon: '🌈',
     priceCoins: 2500,
     rarity: 'legendario',
-    description: 'Efecto arcoíris neón animado — el marco más llamativo de EraSpin.',
+    description: 'Efecto arcoíris neón animado en salas y Smart TV.',
     frameId: 'prism_rgb',
+  },
+  {
+    key: 'cos_frame_diamond_royal',
+    type: 'frame',
+    name: 'Marco Diamante Imperial',
+    icon: '👑',
+    priceCoins: 3000,
+    rarity: 'legendario',
+    description: 'El trofeo definitivo: brillo platino-diamante destellante.',
+    frameId: 'diamond_royal',
+  },
+  // Custom Vinyl Skins (visible on the mystery disc during gameplay!)
+  {
+    key: 'cos_vinyl_gold',
+    type: 'vinyl',
+    name: 'Disco de Oro',
+    icon: '🏆',
+    priceCoins: 1100,
+    rarity: 'epico',
+    description: 'Convierte tu vinilo misterioso en un disco de oro metálico.',
+    vinylId: 'vinyl_gold',
+  },
+  {
+    key: 'cos_vinyl_crystal',
+    type: 'vinyl',
+    name: 'Vinilo Cristal Cian',
+    icon: '💎',
+    priceCoins: 1350,
+    rarity: 'epico',
+    description: 'Vinilo translúcido azul neón con surcos brillantes.',
+    vinylId: 'vinyl_crystal',
+  },
+  {
+    key: 'cos_vinyl_sakura',
+    type: 'vinyl',
+    name: 'Vinilo Sakura Neón',
+    icon: '🌸',
+    priceCoins: 1500,
+    rarity: 'epico',
+    description: 'Disco rosa y violeta brillante con etiqueta luminosa.',
+    vinylId: 'vinyl_sakura',
+  },
+  {
+    key: 'cos_vinyl_holo',
+    type: 'vinyl',
+    name: 'Vinilo Prisma Holo',
+    icon: '🌈',
+    priceCoins: 2200,
+    rarity: 'legendario',
+    description: 'Disco holográfico iridiscente animado en cada ronda.',
+    vinylId: 'vinyl_holo',
+  },
+  // Exclusive Shop Titles
+  {
+    key: 'cos_title_antro',
+    type: 'title',
+    name: 'Alma del Antro',
+    icon: '🕺',
+    priceCoins: 450,
+    rarity: 'comun',
+    description: 'Título exclusivo visible bajo tu nombre en salas y TV.',
+    titleLabel: '🕺 Alma del Antro',
+  },
+  {
+    key: 'cos_title_regadera',
+    type: 'title',
+    name: 'Cantante de Regadera',
+    icon: '🎤',
+    priceCoins: 500,
+    rarity: 'comun',
+    description: 'Para quienes se saben el coro aunque no el año.',
+    titleLabel: '🎤 Cantante de Regadera',
+  },
+  {
+    key: 'cos_title_90s',
+    type: 'title',
+    name: 'Nostálgico de los 90s',
+    icon: '📻',
+    priceCoins: 550,
+    rarity: 'comun',
+    description: 'Orgullo noventero directo en tu tarjeta de jugador.',
+    titleLabel: '📻 Nostálgico de los 90s',
+  },
+  {
+    key: 'cos_title_shazam',
+    type: 'title',
+    name: 'Shazam Humano',
+    icon: '🧠',
+    priceCoins: 900,
+    rarity: 'epico',
+    description: 'Adivinas la rola en el primer segundo de intro.',
+    titleLabel: '🧠 Shazam Humano',
+  },
+  {
+    key: 'cos_title_millonario',
+    type: 'title',
+    name: 'Millonario en SpinCoins',
+    icon: '💎',
+    priceCoins: 1800,
+    rarity: 'legendario',
+    description: 'Presume tu riqueza musical en todas las salas.',
+    titleLabel: '💎 Millonario en SpinCoins',
   },
 ];
 

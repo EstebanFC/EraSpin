@@ -12,6 +12,9 @@ import {
   ShieldCheck,
   Target,
   Palette,
+  Disc3,
+  Music2,
+  Tag,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
@@ -20,8 +23,10 @@ import { useAuth } from '../context/AuthContext';
 import { getApiUrl } from '../config/api';
 import {
   LobbyFrameId,
+  VinylSkinId,
   getLobbyFrame,
   getAvatarEffectClass,
+  getVinylSkin,
 } from '../lib/lobbyFrames';
 import { fireConfetti } from '../lib/confetti';
 import { playBonus, playTap } from '../lib/soundFx';
@@ -43,15 +48,17 @@ interface StoreCatalogItem {
 
 interface CosmeticItem {
   key: string;
-  type: 'avatar' | 'frame';
+  type: 'avatar' | 'frame' | 'vinyl' | 'title';
   name: string;
   icon: string;
   priceCoins: number;
   rarity: 'comun' | 'epico' | 'legendario';
   description: string;
   avatarChar?: string;
-  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat';
+  avatarEffect?: 'spin' | 'float' | 'pulse_glow' | 'beat' | 'glitch_neon';
   frameId?: LobbyFrameId;
+  vinylId?: VinylSkinId;
+  titleLabel?: string;
   owned: boolean;
 }
 
@@ -81,6 +88,7 @@ function formatResetCountdown(targetMs?: number): string {
 export const StoreScreen: React.FC = () => {
   const { user, isAuthenticated, authFetch, updateProfile, refreshUser, exitGuestToAuth } = useAuth();
   const [activeTab, setActiveTab] = useState<'cosmetics' | 'missions' | 'packs'>('cosmetics');
+  const [cosmeticCategory, setCosmeticCategory] = useState<'avatar' | 'frame' | 'vinyl' | 'title'>('avatar');
   const [missionCadence, setMissionCadence] = useState<'daily' | 'weekly' | 'monthly' | 'milestone'>('daily');
   const [missionResets, setMissionResets] = useState<{ daily?: number; weekly?: number; monthly?: number }>({});
   const [items, setItems] = useState<StoreCatalogItem[]>([]);
@@ -191,6 +199,12 @@ export const StoreScreen: React.FC = () => {
       } else if (item.type === 'frame' && item.frameId) {
         const res = await updateProfile({ equippedFrame: item.frameId });
         if (res.success) showNotice(`¡${item.name} equipado!`, true);
+      } else if (item.type === 'vinyl' && item.vinylId) {
+        const res = await updateProfile({ equippedVinyl: item.vinylId });
+        if (res.success) showNotice(`¡Vinilo ${item.name} equipado!`, true);
+      } else if (item.type === 'title' && item.titleLabel) {
+        const res = await updateProfile({ equippedTitle: item.titleLabel });
+        if (res.success) showNotice(`¡Título ${item.name} equipado!`, true);
       }
     } finally {
       setBusyKey(null);
@@ -286,7 +300,7 @@ export const StoreScreen: React.FC = () => {
             Tienda EraSpin
           </h1>
           <p className="text-[11px] text-slate-400">
-            Avatares, marcos y recompensas
+            Avatares, marcos, vinilos y títulos
           </p>
         </div>
 
@@ -370,146 +384,327 @@ export const StoreScreen: React.FC = () => {
         <>
           {/* TAB 1: SPINCOINS COSMETICS */}
           {activeTab === 'cosmetics' && (
-            <div className="flex flex-col gap-4">
-              {/* Animated Avatars */}
-              <section className="flex flex-col gap-2.5">
-                <h2 className="text-xs font-black uppercase tracking-wider text-pink-300 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-pink-400" />
-                  Avatares Animados
-                </h2>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {cosmetics
-                    .filter((c) => c.type === 'avatar')
-                    .map((item) => {
-                      const isEquipped =
-                        item.owned &&
-                        user?.avatar === item.avatarChar &&
-                        user?.avatarEffect === item.avatarEffect;
-                      const effClass = getAvatarEffectClass(item.avatarEffect);
-                      return (
-                        <div
-                          key={item.key}
-                          className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between gap-2.5"
-                        >
-                          <div className="flex flex-col items-center text-center gap-1">
-                            <div className="w-14 h-14 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-3xl">
-                              <span className={effClass}>{item.icon}</span>
-                            </div>
-                            <span
-                              className={`text-[9px] uppercase font-black px-2 py-0.5 rounded-full border ${rarityBadge(
-                                item.rarity
-                              )}`}
-                            >
-                              {item.rarity}
-                            </span>
-                            <div className="text-xs font-black text-white leading-tight">{item.name}</div>
-                            <p className="text-[10px] text-slate-400 leading-snug">{item.description}</p>
-                          </div>
+            <div className="flex flex-col gap-3.5">
+              {/* 4 Sub-Category Filter Pills */}
+              <div className="grid grid-cols-4 gap-1.5">
+                {(
+                  [
+                    { id: 'avatar', label: '🎭 Avatares', count: cosmetics.filter((c) => c.type === 'avatar').length },
+                    { id: 'frame', label: '🖼️ Marcos', count: cosmetics.filter((c) => c.type === 'frame').length },
+                    { id: 'vinyl', label: '💿 Vinilos', count: cosmetics.filter((c) => c.type === 'vinyl').length },
+                    { id: 'title', label: '🏷️ Títulos', count: cosmetics.filter((c) => c.type === 'title').length },
+                  ] as const
+                ).map((cat) => {
+                  const active = cosmeticCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setCosmeticCategory(cat.id)}
+                      className={`py-2 px-1 rounded-xl border text-[10px] font-black transition flex flex-col items-center justify-center leading-tight gap-0.5 ${
+                        active
+                          ? 'bg-pink-500/20 border-pink-400 text-pink-100 shadow'
+                          : 'bg-slate-900/80 border-slate-800 text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      <span className="text-[9px] font-mono opacity-75">{cat.count}</span>
+                    </button>
+                  );
+                })}
+              </div>
 
-                          {item.owned ? (
-                            <button
-                              type="button"
-                              disabled={isEquipped || busyKey !== null}
-                              onClick={() => handleEquipCosmetic(item)}
-                              className={`w-full py-2 rounded-xl text-[11px] font-black transition ${
-                                isEquipped
-                                  ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
-                                  : 'bg-pink-600 hover:bg-pink-500 text-white'
-                              }`}
-                            >
-                              {isEquipped ? 'Equipado ✓' : 'Equipar ahora'}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busyKey !== null}
-                              onClick={() => handleBuyCosmetic(item)}
-                              className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
-                            >
-                              {busyKey === item.key ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : (
-                                <>
-                                  <span>🪙 {item.priceCoins}</span>
-                                  <span>Canjear</span>
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                </div>
-              </section>
+              {/* Animated Avatars */}
+              {cosmeticCategory === 'avatar' && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-xs font-black uppercase tracking-wider text-pink-300 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-pink-400" />
+                    Avatares Animados ({cosmetics.filter((c) => c.type === 'avatar').length})
+                  </h2>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {cosmetics
+                      .filter((c) => c.type === 'avatar')
+                      .map((item) => {
+                        const isEquipped =
+                          item.owned &&
+                          user?.avatar === item.avatarChar &&
+                          user?.avatarEffect === item.avatarEffect;
+                        const effClass = getAvatarEffectClass(item.avatarEffect);
+                        return (
+                          <div
+                            key={item.key}
+                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between gap-2.5"
+                          >
+                            <div className="flex flex-col items-center text-center gap-1">
+                              <div className="w-14 h-14 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-3xl">
+                                <span className={effClass}>{item.icon}</span>
+                              </div>
+                              <span
+                                className={`text-[9px] uppercase font-black px-2 py-0.5 rounded-full border ${rarityBadge(
+                                  item.rarity
+                                )}`}
+                              >
+                                {item.rarity}
+                              </span>
+                              <div className="text-xs font-black text-white leading-tight">{item.name}</div>
+                              <p className="text-[10px] text-slate-400 leading-snug">{item.description}</p>
+                            </div>
+
+                            {item.owned ? (
+                              <button
+                                type="button"
+                                disabled={isEquipped || busyKey !== null}
+                                onClick={() => handleEquipCosmetic(item)}
+                                className={`w-full py-2 rounded-xl text-[11px] font-black transition ${
+                                  isEquipped
+                                    ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                                    : 'bg-pink-600 hover:bg-pink-500 text-white'
+                                }`}
+                              >
+                                {isEquipped ? 'Equipado ✓' : 'Equipar ahora'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyKey !== null}
+                                onClick={() => handleBuyCosmetic(item)}
+                                className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
+                              >
+                                {busyKey === item.key ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <>
+                                    <span>🪙 {item.priceCoins}</span>
+                                    <span>Canjear</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              )}
 
               {/* Special Animated Lobby Frames */}
-              <section className="flex flex-col gap-2.5">
-                <h2 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                  <Crown className="w-3.5 h-3.5 text-amber-400" />
-                  Marcos con Efectos Especiales (Lobby y TV)
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {cosmetics
-                    .filter((c) => c.type === 'frame')
-                    .map((item) => {
-                      const frameDef = getLobbyFrame(item.frameId);
-                      const isEquipped = item.owned && user?.equippedFrame === item.frameId;
-                      return (
-                        <div
-                          key={item.key}
-                          className={`rounded-2xl p-3.5 border flex flex-col justify-between gap-3 ${frameDef.cardClass}`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-sm font-black text-white">{item.name}</span>
-                                {frameDef.badgeText && (
-                                  <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${frameDef.badgeClass}`}>
-                                    {frameDef.badgeText}
-                                  </span>
-                                )}
+              {cosmeticCategory === 'frame' && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Crown className="w-3.5 h-3.5 text-amber-400" />
+                    Marcos Animados ({cosmetics.filter((c) => c.type === 'frame').length})
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {cosmetics
+                      .filter((c) => c.type === 'frame')
+                      .map((item) => {
+                        const frameDef = getLobbyFrame(item.frameId);
+                        const isEquipped = item.owned && user?.equippedFrame === item.frameId;
+                        return (
+                          <div
+                            key={item.key}
+                            className={`rounded-2xl p-3.5 border flex flex-col justify-between gap-3 ${frameDef.cardClass}`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-sm font-black text-white">{item.name}</span>
+                                  {frameDef.badgeText && (
+                                    <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${frameDef.badgeClass}`}>
+                                      {frameDef.badgeText}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-200/85 mt-1 leading-snug">
+                                  {item.description}
+                                </p>
                               </div>
-                              <p className="text-[11px] text-slate-200/85 mt-1 leading-snug">
+                            </div>
+
+                            {item.owned ? (
+                              <button
+                                type="button"
+                                disabled={isEquipped || busyKey !== null}
+                                onClick={() => handleEquipCosmetic(item)}
+                                className={`w-full py-2 rounded-xl text-xs font-black transition ${
+                                  isEquipped
+                                    ? 'bg-emerald-500/25 border border-emerald-400/60 text-emerald-200'
+                                    : 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
+                                }`}
+                              >
+                                {isEquipped ? 'Marco Equipado ✓' : 'Equipar Marco'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyKey !== null}
+                                onClick={() => handleBuyCosmetic(item)}
+                                className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1 shadow"
+                              >
+                                {busyKey === item.key ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <>
+                                    <span>🪙 {item.priceCoins}</span>
+                                    <span>Canjear Marco</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              )}
+
+              {/* Custom Vinyl Skins */}
+              {cosmeticCategory === 'vinyl' && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-xs font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                    <Disc3 className="w-3.5 h-3.5 text-cyan-400" />
+                    Skins de Vinilo en Partida ({cosmetics.filter((c) => c.type === 'vinyl').length})
+                  </h2>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {cosmetics
+                      .filter((c) => c.type === 'vinyl')
+                      .map((item) => {
+                        const skin = getVinylSkin(item.vinylId);
+                        const isEquipped = item.owned && user?.equippedVinyl === item.vinylId;
+                        return (
+                          <div
+                            key={item.key}
+                            className={`rounded-2xl p-3 border flex flex-col justify-between gap-2.5 ${skin.cardBgClass} ${skin.cardBorderClass}`}
+                          >
+                            <div className="flex flex-col items-center text-center gap-1.5">
+                              {/* Mini Vinyl Disc Preview */}
+                              <div
+                                className={`w-16 h-16 rounded-full border flex items-center justify-center shadow-inner ${skin.discOuterClass} ${skin.extraDiscClass || ''}`}
+                              >
+                                <div className={`w-11 h-11 rounded-full border flex items-center justify-center ${skin.discInnerClass}`}>
+                                  <div className={`w-6 h-6 rounded-full flex items-center justify-center shadow ${skin.labelClass}`}>
+                                    <Music2 className="w-3 h-3" />
+                                  </div>
+                                </div>
+                              </div>
+                              <span
+                                className={`text-[9px] uppercase font-black px-2 py-0.5 rounded-full border ${rarityBadge(
+                                  item.rarity
+                                )}`}
+                              >
+                                {item.rarity}
+                              </span>
+                              <div className="text-xs font-black text-white leading-tight">{item.name}</div>
+                              <p className="text-[10px] text-slate-300/90 leading-snug">{item.description}</p>
+                            </div>
+
+                            {item.owned ? (
+                              <button
+                                type="button"
+                                disabled={isEquipped || busyKey !== null}
+                                onClick={() => handleEquipCosmetic(item)}
+                                className={`w-full py-2 rounded-xl text-[11px] font-black transition ${
+                                  isEquipped
+                                    ? 'bg-emerald-500/25 border border-emerald-400/60 text-emerald-200'
+                                    : 'bg-cyan-500/25 hover:bg-cyan-500/35 border border-cyan-300/50 text-white'
+                                }`}
+                              >
+                                {isEquipped ? 'Vinilo Equipado ✓' : 'Equipar Vinilo'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyKey !== null}
+                                onClick={() => handleBuyCosmetic(item)}
+                                className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
+                              >
+                                {busyKey === item.key ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <>
+                                    <span>🪙 {item.priceCoins}</span>
+                                    <span>Canjear</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              )}
+
+              {/* Exclusive Shop Titles */}
+              {cosmeticCategory === 'title' && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-xs font-black uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-purple-400" />
+                    Títulos Exclusivos ({cosmetics.filter((c) => c.type === 'title').length})
+                  </h2>
+                  <div className="flex flex-col gap-2.5">
+                    {cosmetics
+                      .filter((c) => c.type === 'title')
+                      .map((item) => {
+                        const isEquipped = item.owned && user?.equippedTitle === item.titleLabel;
+                        return (
+                          <div
+                            key={item.key}
+                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-gradient-to-r from-pink-500/25 to-purple-500/25 border border-pink-400/50 text-pink-100">
+                                  {item.titleLabel || `${item.icon} ${item.name}`}
+                                </span>
+                                <span
+                                  className={`text-[9px] uppercase font-black px-2 py-0.5 rounded-full border ${rarityBadge(
+                                    item.rarity
+                                  )}`}
+                                >
+                                  {item.rarity}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
                                 {item.description}
                               </p>
                             </div>
-                          </div>
 
-                          {item.owned ? (
-                            <button
-                              type="button"
-                              disabled={isEquipped || busyKey !== null}
-                              onClick={() => handleEquipCosmetic(item)}
-                              className={`w-full py-2 rounded-xl text-xs font-black transition ${
-                                isEquipped
-                                  ? 'bg-emerald-500/25 border border-emerald-400/60 text-emerald-200'
-                                  : 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
-                              }`}
-                            >
-                              {isEquipped ? 'Marco Equipado ✓' : 'Equipar Marco'}
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busyKey !== null}
-                              onClick={() => handleBuyCosmetic(item)}
-                              className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1 shadow"
-                            >
-                              {busyKey === item.key ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <div className="shrink-0">
+                              {item.owned ? (
+                                <button
+                                  type="button"
+                                  disabled={isEquipped || busyKey !== null}
+                                  onClick={() => handleEquipCosmetic(item)}
+                                  className={`px-3 py-2 rounded-xl text-[11px] font-black transition ${
+                                    isEquipped
+                                      ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                                      : 'bg-purple-600 hover:bg-purple-500 text-white'
+                                  }`}
+                                >
+                                  {isEquipped ? 'Equipado ✓' : 'Equipar'}
+                                </button>
                               ) : (
-                                <>
-                                  <span>🪙 {item.priceCoins}</span>
-                                  <span>Canjear Marco</span>
-                                </>
+                                <button
+                                  type="button"
+                                  disabled={busyKey !== null}
+                                  onClick={() => handleBuyCosmetic(item)}
+                                  className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center gap-1"
+                                >
+                                  {busyKey === item.key ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <span>🪙 {item.priceCoins}</span>
+                                  )}
+                                </button>
                               )}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                </div>
-              </section>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              )}
             </div>
           )}
 

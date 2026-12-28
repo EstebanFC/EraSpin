@@ -31,6 +31,7 @@ const ALLOWED_AVATARS = [
   '🎵', '🎸', '🎤', '🎧', '🎷', '🎹', '🥁', '🔥',
   '🎺', '🎻', '🪩', '⚡', '👑', '🌟', '🚀', '🦄',
   '💿', '👾', '💀', '🐱', '🦊', '🐉', '👽', '🤖', '💎', '🌈',
+  '👻', '🦖', '🦋',
 ];
 
 const GOOGLE_CLIENT_ID = (
@@ -341,8 +342,13 @@ const ALLOWED_FRAMES_SET = new Set([
   'fire_aura',
   'galaxy_pulse',
   'electric_volt',
+  'ice_frost',
+  'matrix_code',
+  'sunset_80s',
+  'diamond_royal',
 ]);
-const ALLOWED_AVATAR_EFFECTS = new Set(['spin', 'float', 'pulse_glow', 'beat']);
+const ALLOWED_AVATAR_EFFECTS = new Set(['spin', 'float', 'pulse_glow', 'beat', 'glitch_neon']);
+const ALLOWED_VINYLS_SET = new Set(['vinyl_gold', 'vinyl_crystal', 'vinyl_sakura', 'vinyl_holo']);
 
 authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -353,6 +359,7 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
     const hasTitleField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedTitle');
     const hasFrameField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedFrame');
     const hasAvatarEffectField = Object.prototype.hasOwnProperty.call(req.body || {}, 'avatarEffect');
+    const hasVinylField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedVinyl');
 
     const nextDisplayName = displayName.length >= 2 ? displayName : req.user!.displayName;
     const nextAvatar = ALLOWED_AVATARS.includes(avatar) ? avatar : req.user!.avatar;
@@ -393,9 +400,21 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
       }
     }
 
+    let nextVinyl = req.user!.equippedVinyl ?? null;
+    if (hasVinylField) {
+      if (!req.body.equippedVinyl) {
+        nextVinyl = null;
+      } else {
+        const candVinyl = sanitizeString(req.body.equippedVinyl, 24);
+        if (ALLOWED_VINYLS_SET.has(candVinyl)) {
+          nextVinyl = candVinyl;
+        }
+      }
+    }
+
     await pool.query(
-      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ?, avatar_effect = ? WHERE id = ?',
-      [nextDisplayName, nextAvatar, nextAcceptRequests, nextTitle, nextFrame, nextAvatarEffect, userId]
+      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ?, equipped_vinyl = ?, avatar_effect = ? WHERE id = ?',
+      [nextDisplayName, nextAvatar, nextAcceptRequests, nextTitle, nextFrame, nextVinyl, nextAvatarEffect, userId]
     );
 
     const [[updated]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
