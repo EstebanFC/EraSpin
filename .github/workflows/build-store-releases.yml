@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release Version (e.g. 1.1.0)'
+        description: 'Release Version (e.g. 1.1.2)'
         required: true
-        default: '1.1.0'
+        default: '1.1.2'
       platform:
         description: 'Target Store Platform'
         required: true
@@ -16,6 +16,21 @@ on:
           - android_aab
           - ios_testflight
           - both
+      play_track:
+        description: 'Google Play Track (alpha = Prueba cerrada Alpha, none = solo generar AAB)'
+        required: false
+        type: choice
+        default: 'alpha'
+        options:
+          - alpha
+          - internal
+          - beta
+          - production
+          - none
+      release_notes:
+        description: 'Notas de la versión (es-419) para Google Play'
+        required: false
+        default: 'Mejoras de rendimiento, nuevas funciones y corrección de errores.'
 
 jobs:
   android_play_aab:
@@ -101,6 +116,31 @@ jobs:
           name: ${{ steps.version_meta.outputs.aab_name }}
           path: ${{ steps.version_meta.outputs.aab_name }}
           retention-days: 30
+
+      - name: Prepare Google Play Release Notes (es-419)
+        if: ${{ github.event.inputs.play_track != 'none' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/whatsnew"
+          cat > "$RUNNER_TEMP/whatsnew/whatsnew-es-419" <<'EOF'
+          ${{ github.event.inputs.release_notes }}
+          EOF
+
+      - name: Publish AAB directly to Google Play Console
+        if: ${{ github.event.inputs.play_track != 'none' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.eraspin.mobile
+          releaseFiles: ${{ steps.version_meta.outputs.aab_name }}
+          track: ${{ github.event.inputs.play_track || 'alpha' }}
+          status: completed
+          releaseName: ${{ steps.version_meta.outputs.version }}
+          whatsNewDirectory: ${{ runner.temp }}/whatsnew
+
+      - name: Remind if Google Play API Secret is Not Configured
+        if: ${{ github.event.inputs.play_track != 'none' && secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON == '' }}
+        run: |
+          echo "::notice::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON no está configurado aún en GitHub Secrets. El AAB quedó listo en Artifacts para subida manual."
 
   ios_appstore:
     name: Build & Upload iOS (App Store / TestFlight)
