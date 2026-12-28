@@ -13,6 +13,7 @@ import {
   Sparkles,
   Clock,
   SlidersHorizontal,
+  HelpCircle,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { AudioBar } from '../components/AudioBar';
@@ -103,6 +104,7 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
   const [verdict, setVerdict] = useState<HeadToHeadVerdict | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
     if (user?.displayName && !playerName) {
@@ -401,8 +403,24 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
             </h1>
             <span className="text-[10px] text-slate-400">5 canciones idénticas por link de WhatsApp</span>
           </div>
-          <div className="w-9" />
+          <button
+            type="button"
+            onClick={() => setShowHelp((v) => !v)}
+            className="w-9 h-9 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 hover:text-white"
+            title="Cómo jugar Duelo 1 vs 1"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
         </header>
+
+        {showHelp && (
+          <div className="bg-slate-900/95 border border-pink-500/40 rounded-2xl p-3 text-xs text-slate-300 space-y-1">
+            <p className="font-bold text-pink-300">Cómo funciona el Duelo 1 vs 1:</p>
+            <p>
+              Juegas 5 canciones y se guarda tu puntaje + tiempo. Compartes el link por WhatsApp para que tu amigo juegue <strong>exactamente las mismas 5 canciones</strong> cuando quiera. Gana quien acierte más (desempate por menor tiempo).
+            </p>
+          </div>
+        )}
 
         {loading && !loadedDuel && isAcceptMode ? (
           <div className="my-auto py-12 flex flex-col items-center gap-3">
@@ -757,10 +775,26 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
           })}
         </div>
 
-        <div className="text-[11px] font-black text-pink-300 bg-pink-500/15 border border-pink-500/35 px-2.5 py-1 rounded-xl">
-          ⚔️ 1v1
+        <div className="flex items-center gap-1.5">
+          <div className="text-[11px] font-black text-pink-300 bg-pink-500/15 border border-pink-500/35 px-2.5 py-1 rounded-xl">
+            ⚔️ 1v1
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowHelp((v) => !v)}
+            className="w-8 h-8 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-300 hover:text-white"
+            title="Instrucciones"
+          >
+            <HelpCircle className="w-4 h-4" />
+          </button>
         </div>
       </header>
+
+      {showHelp && (
+        <div className="bg-slate-900/95 border border-pink-500/40 rounded-2xl p-3 text-xs text-slate-300">
+          Escucha cada canción, toca el espacio <strong>+</strong> donde creas que va su año y pulsa <strong>Confirmar</strong>. Gana quien acierte más de las 5 canciones (desempate por tiempo).
+        </div>
+      )}
 
       {currentSong && (
         <div className="flex-1 flex flex-col justify-between gap-3">

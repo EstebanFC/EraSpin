@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   Disc3,
@@ -21,6 +21,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { AlphaTesterModal } from '../components/AlphaTesterModal';
+import { HowToPlayGuideModal } from '../components/HowToPlayGuideModal';
 import { PartyGameMode } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { APP_VERSION } from '../config/version';
@@ -50,6 +51,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [showHowToPlay, setShowHowToPlay] = useState(false);
   const [showAlphaModal, setShowAlphaModal] = useState(false);
   const isWebBrowser = !Capacitor.isNativePlatform();
+
+  // Auto-open interactive visual guide ONCE for first-time players
+  useEffect(() => {
+    try {
+      const seen = localStorage.getItem('eraspin_onboarding_seen_v1');
+      if (!seen) {
+        setShowHowToPlay(true);
+      }
+    } catch {
+      // ignore private storage restrictions
+    }
+  }, []);
+
+  const handleCloseHowToPlay = () => {
+    setShowHowToPlay(false);
+    try {
+      localStorage.setItem('eraspin_onboarding_seen_v1', '1');
+    } catch {
+      // ignore
+    }
+  };
   const soloBest = (() => {
     let local = 0;
     try {
@@ -404,54 +426,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </p>
       </div>
 
-      {/* How to play modal */}
-      {showHowToPlay && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
-          <motion.div
-            initial={{ y: 50, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            className="w-full max-w-[440px] bg-slate-900 border border-slate-800 rounded-3xl p-5 text-slate-200 shadow-2xl flex flex-col gap-4"
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <h3 className="font-bold text-base text-pink-400 flex items-center gap-2">
-                <Disc3 className="w-4 h-4" /> ¿Cómo se juega EraSpin?
-              </h3>
-              <button
-                onClick={() => setShowHowToPlay(false)}
-                className="text-slate-400 hover:text-white text-sm font-bold px-2 py-1"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs text-slate-300 leading-relaxed">
-              <div className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-pink-500/20 text-pink-400 font-bold flex items-center justify-center shrink-0">1</span>
-                <p>Elige si quieres jugar en <strong>Pass & Play (1 dispositivo)</strong> o en <strong>Live Party (Multidispositivo hasta 16 jugadores)</strong>.</p>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-400 font-bold flex items-center justify-center shrink-0">2</span>
-                <p>Selecciona tu modo de juego favorito (Clásico, Bomba, Robo, Década Prohibida, Parejas, Salto Cuántico o Supervivencia).</p>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-400 font-bold flex items-center justify-center shrink-0">3</span>
-                <p>Escucha el fragmento y ubica la canción en tu línea del tiempo. Si además aciertas el título y artista (≥95% cada uno), ganas un instrumento.</p>
-              </div>
-              <div className="flex items-start gap-2.5">
-                <span className="w-5 h-5 rounded-full bg-purple-500/20 text-purple-400 font-bold flex items-center justify-center shrink-0">4</span>
-                <p>En <strong>Live Party</strong>, el Anfitrión puede elegir si la música suena <strong>solo en su dispositivo/bocina</strong> o <strong>en todos los dispositivos</strong> para jugar a distancia.</p>
-              </div>
-            </div>
-
-            <button
-              onClick={() => setShowHowToPlay(false)}
-              className="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 rounded-xl text-xs transition-colors mt-2"
-            >
-              ¡Entendido, a jugar!
-            </button>
-          </motion.div>
-        </div>
-      )}
+      {/* Interactive 4-Step Visual How-To-Play Guide */}
+      <HowToPlayGuideModal
+        isOpen={showHowToPlay}
+        onClose={handleCloseHowToPlay}
+      />
 
       {isWebBrowser && (
         <AlphaTesterModal

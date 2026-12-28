@@ -10,6 +10,7 @@ import {
   createUserSession,
   generateResetCode,
   generateTagCode,
+  getUserEntitlements,
   hashPassword,
   hashResetCode,
   isValidEmail,
@@ -327,6 +328,8 @@ authRouter.get('/me', requireAuth, async (req: AuthenticatedRequest, res: Respon
 });
 
 // PATCH /api/auth/profile
+const ALLOWED_FRAMES_SET = new Set(['alpha_neon', 'beta_pulse', 'gold_vip', 'cyber_pink']);
+
 authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
@@ -334,6 +337,7 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
     const avatar = sanitizeString(req.body?.avatar, 8);
     const hasAcceptFlag = typeof req.body?.acceptFriendRequests === 'boolean';
     const hasTitleField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedTitle');
+    const hasFrameField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedFrame');
 
     const nextDisplayName = displayName.length >= 2 ? displayName : req.user!.displayName;
     const nextAvatar = ALLOWED_AVATARS.includes(avatar) ? avatar : req.user!.avatar;
@@ -350,15 +354,29 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
         : null
       : req.user!.equippedTitle ?? null;
 
+    let nextFrame = req.user!.equippedFrame ?? null;
+    if (hasFrameField) {
+      if (!req.body.equippedFrame) {
+        nextFrame = null;
+      } else {
+        const candidate = sanitizeString(req.body.equippedFrame, 32);
+        if (ALLOWED_FRAMES_SET.has(candidate)) {
+          nextFrame = candidate;
+        }
+      }
+    }
+
     await pool.query(
-      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ? WHERE id = ?',
-      [nextDisplayName, nextAvatar, nextAcceptRequests, nextTitle, userId]
+      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ? WHERE id = ?',
+      [nextDisplayName, nextAvatar, nextAcceptRequests, nextTitle, nextFrame, userId]
     );
 
     const [[updated]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
+    const mapped = mapUserRow(updated, true);
+    mapped.entitlements = await getUserEntitlements(userId);
     return res.json({
       success: true,
-      user: mapUserRow(updated, true),
+      user: mapped,
     });
   } catch (err: any) {
     console.error('[auth/profile error]:', err.message);

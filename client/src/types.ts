@@ -35,6 +35,8 @@ export interface RemotePlayer {
   nickname: string;
   avatar: string;
   title?: string | null;
+  frame?: string | null;
+  isAlphaFounder?: boolean;
   isHost: boolean;
   lives: number;
   score: number;
@@ -125,7 +127,9 @@ export interface UserProfile {
   hasGoogle?: boolean;
   acceptFriendRequests?: boolean;
   equippedTitle?: string | null;
+  equippedFrame?: string | null;
   isAlphaFounder?: boolean;
+  entitlements?: string[];
   isAdmin?: boolean;
 }
 

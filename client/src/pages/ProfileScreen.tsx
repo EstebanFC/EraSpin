@@ -26,6 +26,7 @@ import { AchievementsShowcase } from '../components/AchievementsShowcase';
 import { FavoriteSongsCard } from '../components/FavoriteSongsCard';
 import { AdminDashboardModal } from '../components/AdminDashboardModal';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
+import { getLobbyFrame } from '../lib/lobbyFrames';
 import { isSfxMuted, toggleSfxMuted } from '../lib/soundFx';
 
 interface ProfileScreenProps {
@@ -94,6 +95,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   const xpInLevel = user.xp % 250;
   const xpProgressPct = Math.min(100, Math.round((xpInLevel / 250) * 100));
   const winRate = user.gamesPlayed > 0 ? Math.round((user.gamesWon / user.gamesPlayed) * 100) : 0;
+  const activeFrame = getLobbyFrame(user.equippedFrame);
 
   const handleSave = async () => {
     if (saving) return;
@@ -187,14 +189,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   return (
     <MobileContainer variant="hub" className="px-4 sm:px-8 pt-5 pb-28 gap-4">
       {/* Vinyl Rank Hero Card */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-slate-900 via-purple-950/50 to-slate-900 border border-purple-500/30 rounded-3xl p-5 shadow-2xl">
+      <div className={`relative overflow-hidden border rounded-3xl p-5 shadow-2xl ${activeFrame.cardClass}`}>
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-slate-950/90 border-2 border-pink-500/50 flex items-center justify-center text-4xl shadow-lg">
+          <div className={`w-16 h-16 rounded-2xl bg-slate-950/90 border-2 flex items-center justify-center text-4xl shadow-lg ${activeFrame.avatarRingClass}`}>
             {user.avatar}
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-xl font-black text-white truncate">{user.displayName}</h1>
+              {activeFrame.badgeText && (
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${activeFrame.badgeClass}`}>
+                  {activeFrame.badgeText}
+                </span>
+              )}
               {user.equippedTitle && (
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-gradient-to-r from-pink-500/25 to-purple-500/25 border border-pink-400/50 text-pink-200">
                   {user.equippedTitle}

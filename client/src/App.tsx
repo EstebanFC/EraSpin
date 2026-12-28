@@ -8,6 +8,7 @@ import { TvScreen } from './pages/TvScreen';
 import { AuthScreen, InitialResetParams } from './pages/AuthScreen';
 import { FriendsScreen } from './pages/FriendsScreen';
 import { ProfileScreen } from './pages/ProfileScreen';
+import { StoreScreen } from './pages/StoreScreen';
 import { DailyChallengeScreen } from './pages/DailyChallengeScreen';
 import { SoloEndlessScreen } from './pages/SoloEndlessScreen';
 import { DuelScreen } from './pages/DuelScreen';
@@ -16,6 +17,7 @@ import { BottomNavBar, HubTab } from './components/BottomNavBar';
 import { MatchInviteBanner } from './components/MatchInviteBanner';
 import { UpdateRequiredScreen, OptionalUpdateBanner } from './components/UpdateRequiredScreen';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { FloatingSupportButton } from './components/FloatingSupportButton';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useSocket } from './hooks/useSocket';
 import { useAppVersion } from './hooks/useAppVersion';
@@ -26,6 +28,7 @@ import { Socket } from 'socket.io-client';
 
 type AppScreen =
   | 'home'
+  | 'store'
   | 'friends'
   | 'profile'
   | 'daily_challenge'
@@ -284,7 +287,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
         }
 
         // Secondary hub tabs go back to Home
-        if (currentScreen === 'friends' || currentScreen === 'profile') {
+        if (currentScreen === 'store' || currentScreen === 'friends' || currentScreen === 'profile') {
           setScreen('home');
           return;
         }
@@ -411,7 +414,8 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     );
   }
 
-  const isHubScreen = screen === 'home' || screen === 'friends' || screen === 'profile';
+  const isHubScreen =
+    screen === 'home' || screen === 'store' || screen === 'friends' || screen === 'profile';
 
   return (
     <div className="w-full min-h-[100dvh]">
@@ -457,6 +461,8 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
           onOpenProfile={() => setScreen('profile')}
         />
       )}
+
+      {screen === 'store' && <StoreScreen />}
 
       {screen === 'friends' && (
         <FriendsScreen
@@ -536,6 +542,9 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
           userAvatar={user?.avatar}
         />
       )}
+
+      {/* Web-Only Floating Collapsible Ko-fi Support Pill (Hidden during active games & in native apps) */}
+      <FloatingSupportButton visible={isHubScreen} />
 
       {/* Accidental Back-Gesture Protection Modal during Active Matches */}
       {showExitMatchConfirm && (

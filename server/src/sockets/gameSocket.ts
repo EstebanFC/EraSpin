@@ -373,6 +373,8 @@ export function setupGameSockets(io: Server) {
       hostNickname?: string;
       avatar?: string;
       title?: string | null;
+      frame?: string | null;
+      isAlphaFounder?: boolean;
     }, callback) => {
       try {
         if (!versionOk) {
@@ -409,6 +411,8 @@ export function setupGameSockets(io: Server) {
         const hostNickname = payload.hostNickname || 'Host';
         const hostAvatar = payload.avatar || '👑';
         const hostTitle = typeof payload.title === 'string' ? payload.title.trim().slice(0, 38) || null : null;
+        const hostFrame = typeof payload.frame === 'string' ? payload.frame.trim().slice(0, 32) || null : null;
+        const hostAlpha = Boolean(payload.isAlphaFounder);
 
         // Insert into MySQL (fallback to survival if column is still strict ENUM)
         let roomId = 0;
@@ -437,6 +441,8 @@ export function setupGameSockets(io: Server) {
           nickname: hostNickname,
           avatar: hostAvatar,
           title: hostTitle,
+          frame: hostFrame,
+          isAlphaFounder: hostAlpha,
           isHost: true,
           lives: initialLives,
           score: 0,
@@ -495,6 +501,8 @@ export function setupGameSockets(io: Server) {
       nickname: string;
       avatar?: string;
       title?: string | null;
+      frame?: string | null;
+      isAlphaFounder?: boolean;
     }, callback) => {
       try {
         if (!versionOk) {
@@ -557,6 +565,8 @@ export function setupGameSockets(io: Server) {
         // Add player
         const joinedUserId = presenceStore.getUserIdBySocket(socket.id);
         const playerTitle = typeof payload.title === 'string' ? payload.title.trim().slice(0, 38) || null : null;
+        const playerFrame = typeof payload.frame === 'string' ? payload.frame.trim().slice(0, 32) || null : null;
+        const playerAlpha = Boolean(payload.isAlphaFounder);
         const player: Player = {
           id: socket.id,
           userId: joinedUserId,
@@ -564,6 +574,8 @@ export function setupGameSockets(io: Server) {
           nickname: payload.nickname.trim(),
           avatar: payload.avatar || '🎵',
           title: playerTitle,
+          frame: playerFrame,
+          isAlphaFounder: playerAlpha,
           isHost: false,
           lives: roomState.initialLives,
           score: 0,

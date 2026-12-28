@@ -51,6 +51,7 @@ import {
 } from '../components/LiveReactionsOverlay';
 import { useAuth } from '../context/AuthContext';
 import { DECADE_PRESETS, getDecadePreset } from '../lib/decadeFilters';
+import { getLobbyFrame } from '../lib/lobbyFrames';
 import { playBonus, playVictory, playTap } from '../lib/soundFx';
 import { shareMatchResult } from '../lib/share';
 
@@ -266,6 +267,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         hostNickname: user?.displayName || 'Host',
         avatar: user?.avatar || '👑',
         title: user?.equippedTitle || null,
+        frame: user?.equippedFrame || null,
+        isAlphaFounder: user?.isAlphaFounder !== false,
       },
       (res: any) => {
         if (res.success) {
@@ -580,21 +583,29 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
                 Esperando a que los jugadores ingresen...
               </p>
             ) : (
-              <div className="flex flex-wrap gap-2 max-h-24 overflow-y-auto no-scrollbar py-1">
-                {joinedClients.map((p) => (
-                  <span
-                    key={p.socketId}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-xs font-semibold text-slate-200 shadow-sm"
-                  >
-                    <span>{p.avatar}</span>
-                    <span>{p.nickname}</span>
-                    {p.title && (
-                      <span className="text-[9px] text-purple-300 bg-purple-500/20 px-1.5 py-0.2 rounded-full">
-                        {p.title}
-                      </span>
-                    )}
-                  </span>
-                ))}
+              <div className="flex flex-wrap gap-2 max-h-28 overflow-y-auto no-scrollbar py-1">
+                {joinedClients.map((p) => {
+                  const frame = getLobbyFrame(p.frame || (p.isAlphaFounder ? 'alpha_neon' : null));
+                  return (
+                    <span
+                      key={p.socketId}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${frame.chipClass}`}
+                    >
+                      <span>{p.avatar}</span>
+                      <span>{p.nickname}</span>
+                      {frame.badgeText && (
+                        <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${frame.badgeClass}`}>
+                          {frame.badgeText}
+                        </span>
+                      )}
+                      {p.title && (
+                        <span className="text-[9px] text-purple-200 bg-purple-500/20 px-1.5 py-0.2 rounded-full">
+                          {p.title}
+                        </span>
+                      )}
+                    </span>
+                  );
+                })}
               </div>
             )}
           </div>

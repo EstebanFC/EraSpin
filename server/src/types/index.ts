@@ -26,6 +26,8 @@ export interface Player {
   nickname: string;
   avatar: string;
   title?: string | null;
+  frame?: string | null;
+  isAlphaFounder?: boolean;
   isHost: boolean;
   lives: number;
   score: number;

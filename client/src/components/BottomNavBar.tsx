@@ -1,7 +1,7 @@
 import React from 'react';
-import { Disc3, Users, UserCircle2 } from 'lucide-react';
+import { Disc3, ShoppingBag, Users, UserCircle2 } from 'lucide-react';
 
-export type HubTab = 'home' | 'friends' | 'profile';
+export type HubTab = 'home' | 'store' | 'friends' | 'profile';
 
 interface BottomNavBarProps {
   activeTab: HubTab;
@@ -18,13 +18,14 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
 }) => {
   const tabs: Array<{ id: HubTab; label: string }> = [
     { id: 'home', label: 'Inicio' },
+    { id: 'store', label: 'Tienda' },
     { id: 'friends', label: 'Amigos' },
     { id: 'profile', label: 'Perfil' },
   ];
 
   return (
     <nav className="fixed bottom-0 md:bottom-4 left-0 right-0 z-40 flex justify-center pointer-events-none px-0 md:px-4">
-      <div className="pointer-events-auto w-full max-w-[460px] md:max-w-[380px] bg-slate-950/92 backdrop-blur-xl border-t md:border border-slate-800/90 md:rounded-2xl px-4 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] md:py-2 grid grid-cols-3 gap-2 shadow-[0_-8px_30px_rgba(0,0,0,0.5)] md:shadow-[0_12px_36px_rgba(0,0,0,0.65)]">
+      <div className="pointer-events-auto w-full max-w-[480px] md:max-w-[440px] bg-slate-950/92 backdrop-blur-xl border-t md:border border-slate-800/90 md:rounded-2xl px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] md:py-2 grid grid-cols-4 gap-1.5 shadow-[0_-8px_30px_rgba(0,0,0,0.5)] md:shadow-[0_12px_36px_rgba(0,0,0,0.65)]">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -39,6 +40,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
             >
               <div className="relative">
                 {tab.id === 'home' && <Disc3 className={`w-5 h-5 ${isActive ? 'animate-spin-slow' : ''}`} />}
+                {tab.id === 'store' && <ShoppingBag className={`w-5 h-5 ${isActive ? 'text-amber-300' : ''}`} />}
                 {tab.id === 'friends' && <Users className="w-5 h-5" />}
                 {tab.id === 'profile' &&
                   (userAvatar ? (

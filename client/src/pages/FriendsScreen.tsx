@@ -3,6 +3,7 @@ import { Socket } from 'socket.io-client';
 import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff, Trophy, Flame } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { useAuth } from '../context/AuthContext';
+import { getLobbyFrame } from '../lib/lobbyFrames';
 import { FriendProfile, SearchUserResult, PresenceStatus, UserProfile } from '../types';
 
 interface FriendsScreenProps {
@@ -498,14 +499,15 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
           friends.map((friend) => {
             const isOnline = friend.presence === 'online';
             const isInGame = friend.presence === 'in_game';
+            const friendFrame = getLobbyFrame(friend.equippedFrame);
             return (
               <div
                 key={friend.id}
-                className="bg-slate-900/90 border border-slate-800 rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2"
+                className={`border rounded-2xl px-3.5 py-3 flex items-center justify-between gap-2 ${friendFrame.cardClass}`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative shrink-0">
-                    <div className="w-11 h-11 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-center text-2xl">
+                    <div className={`w-11 h-11 rounded-2xl bg-slate-950 border-2 flex items-center justify-center text-2xl ${friendFrame.avatarRingClass}`}>
                       {friend.avatar}
                     </div>
                     <span
@@ -521,6 +523,11 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                       <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded-md">
                         Nv.{friend.level}
                       </span>
+                      {friendFrame.badgeText && (
+                        <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${friendFrame.badgeClass}`}>
+                          {friendFrame.badgeText}
+                        </span>
+                      )}
                       {friend.equippedTitle && (
                         <span className="text-[9px] font-bold text-purple-200 bg-purple-500/20 border border-purple-400/40 px-1.5 py-0.5 rounded-full">
                           {friend.equippedTitle}

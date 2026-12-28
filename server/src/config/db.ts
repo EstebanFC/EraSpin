@@ -116,6 +116,7 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         has_password TINYINT(1) NOT NULL DEFAULT 1,
         accept_friend_requests TINYINT(1) NOT NULL DEFAULT 1,
         equipped_title VARCHAR(40) NULL DEFAULT NULL,
+        equipped_frame VARCHAR(32) NULL DEFAULT 'alpha_neon',
         is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
         xp INT NOT NULL DEFAULT 0,
         level INT NOT NULL DEFAULT 1,
@@ -258,6 +259,18 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (code),
         KEY idx_duels_created (created_at)
+      CREATE TABLE IF NOT EXISTS user_entitlements (
+        id INT NOT NULL AUTO_INCREMENT,
+        user_id INT NOT NULL,
+        item_key VARCHAR(48) NOT NULL,
+        source VARCHAR(24) NOT NULL DEFAULT 'alpha_free',
+        price_mxn INT NOT NULL DEFAULT 0,
+        external_ref VARCHAR(120) NULL DEFAULT NULL,
+        granted_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_user_entitlement (user_id, item_key),
+        KEY idx_entitlements_user (user_id),
+        CONSTRAINT fk_entitlements_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
 
@@ -316,6 +329,14 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         'ALTER TABLE users ADD COLUMN is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1 AFTER equipped_title'
       );
       console.log('✅ Added is_alpha_founder column to users table.');
+    }
+
+    const [frameCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'equipped_frame'");
+    if (!frameCols || frameCols.length === 0) {
+      await conn.query(
+        "ALTER TABLE users ADD COLUMN equipped_frame VARCHAR(32) NULL DEFAULT 'alpha_neon' AFTER equipped_title"
+      );
+      console.log('✅ Added equipped_frame column to users table.');
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

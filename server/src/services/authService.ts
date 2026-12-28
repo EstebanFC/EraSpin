@@ -35,7 +35,9 @@ export interface PublicUserProfile {
   hasGoogle?: boolean;
   acceptFriendRequests?: boolean;
   equippedTitle?: string | null;
+  equippedFrame?: string | null;
   isAlphaFounder?: boolean;
+  entitlements?: string[];
   isAdmin?: boolean;
 }
 
@@ -183,6 +185,14 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
     acceptFriendRequests:
       row.accept_friend_requests === undefined ? true : Boolean(row.accept_friend_requests),
     equippedTitle: row.equipped_title ? String(row.equipped_title) : null,
+    equippedFrame:
+      row.equipped_frame === undefined
+        ? row.is_alpha_founder !== 0
+          ? 'alpha_neon'
+          : null
+        : row.equipped_frame
+          ? String(row.equipped_frame)
+          : null,
     isAlphaFounder: row.is_alpha_founder === undefined ? true : Boolean(row.is_alpha_founder),
   };
   if (includeEmail) {
@@ -207,6 +217,18 @@ export async function createUserSession(userId: number): Promise<string> {
   return signSessionToken(userId, jti, expiresAtMs);
 }
 
+export async function getUserEntitlements(userId: number): Promise<string[]> {
+  try {
+    const [rows]: any = await pool.query(
+      'SELECT item_key FROM user_entitlements WHERE user_id = ?',
+      [userId]
+    );
+    return Array.isArray(rows) ? rows.map((r: any) => String(r.item_key)) : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function verifyActiveSession(token: string): Promise<{ user: PublicUserProfile; jti: string } | null> {
   const decoded = decodeAndVerifyToken(token);
   if (!decoded) return null;
@@ -221,7 +243,9 @@ export async function verifyActiveSession(token: string): Promise<{ user: Public
   );
 
   if (!rows || rows.length === 0) return null;
-  return { user: mapUserRow(rows[0], true), jti: decoded.jti };
+  const user = mapUserRow(rows[0], true);
+  user.entitlements = await getUserEntitlements(user.id);
+  return { user, jti: decoded.jti };
 }
 
 // --- Last Connection Tracking (throttled to avoid excessive DB writes) ---

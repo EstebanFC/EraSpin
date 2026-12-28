@@ -45,6 +45,7 @@ interface AuthContextValue {
     avatar?: string;
     acceptFriendRequests?: boolean;
     equippedTitle?: string | null;
+    equippedFrame?: string | null;
   }) => Promise<AuthActionResult>;
   refreshUser: () => Promise<void>;
   authFetch: (path: string, init?: RequestInit) => Promise<Response>;

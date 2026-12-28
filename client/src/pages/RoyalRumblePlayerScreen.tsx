@@ -45,6 +45,7 @@ import {
 } from '../components/LiveReactionsOverlay';
 import { useAuth } from '../context/AuthContext';
 import { playCorrect, playWrong, playBonus, playVictory } from '../lib/soundFx';
+import { getLobbyFrame } from '../lib/lobbyFrames';
 import { shareMatchResult } from '../lib/share';
 
 interface RoyalRumblePlayerScreenProps {
@@ -300,7 +301,14 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
 
     socket.emit(
       'join_room',
-      { code: targetCode, nickname: targetName, avatar: targetAvatar, title: user?.equippedTitle || null },
+      {
+        code: targetCode,
+        nickname: targetName,
+        avatar: targetAvatar,
+        title: user?.equippedTitle || null,
+        frame: user?.equippedFrame || null,
+        isAlphaFounder: user?.isAlphaFounder !== false,
+      },
       (res: any) => {
         if (res?.success) {
           setRoom(res.room);
@@ -337,6 +345,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         nickname: nickname.trim(),
         avatar: selectedAvatar,
         title: user?.equippedTitle || null,
+        frame: user?.equippedFrame || null,
+        isAlphaFounder: user?.isAlphaFounder !== false,
       },
       (res: any) => {
         if (res.success) {
@@ -609,11 +619,29 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         />
 
         <div className="my-auto flex flex-col items-center">
-          <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center text-5xl shadow-2xl glow-cyan mb-3">
-            {player?.avatar}
-          </div>
-
-          <h2 className="text-2xl font-black text-slate-100">{player?.nickname}</h2>
+          {(() => {
+            const myFrame = getLobbyFrame(player?.frame || user?.equippedFrame || null);
+            return (
+              <>
+                <div
+                  className={`w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 border-4 flex items-center justify-center text-5xl shadow-2xl mb-3 ${myFrame.avatarRingClass}`}
+                >
+                  {player?.avatar}
+                </div>
+                <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                  <h2 className="text-2xl font-black text-slate-100">{player?.nickname}</h2>
+                  {myFrame.badgeText && (
+                    <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${myFrame.badgeClass}`}>
+                      {myFrame.badgeText}
+                    </span>
+                  )}
+                </div>
+                {player?.title && (
+                  <span className="text-xs font-bold text-purple-300 mt-0.5">{player.title}</span>
+                )}
+              </>
+            );
+          })()}
           <span className="text-sm text-cyan-400 font-semibold mt-0.5">¡Estás conectado!</span>
 
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">

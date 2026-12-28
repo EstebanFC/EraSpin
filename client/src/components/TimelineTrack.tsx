@@ -1,5 +1,5 @@
-import React, { useRef, useEffect } from 'react';
-import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import React, { useRef, useEffect, useState } from 'react';
+import { Plus, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { TimelineCard } from '../types';
 import { VinylCard } from './VinylCard';
 
@@ -21,6 +21,28 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
   revealedCardIds = [],
 }) => {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [showFirstTip, setShowFirstTip] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem('eraspin_timeline_tip_seen_v1');
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissTip = () => {
+    if (!showFirstTip) return;
+    setShowFirstTip(false);
+    try {
+      localStorage.setItem('eraspin_timeline_tip_seen_v1', '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSlotPick = (idx: number) => {
+    dismissTip();
+    onSelectSlot(idx);
+  };
 
   // Auto-scroll to selected slot if selected
   useEffect(() => {
@@ -34,6 +56,23 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
 
   return (
     <div className="w-full flex flex-col py-1">
+      {/* First-time inline placement tip (auto-dismisses once user picks a slot or closes it) */}
+      {showFirstTip && !disabled && (
+        <div className="mx-3 mb-2 px-3 py-1.5 rounded-xl bg-cyan-950/75 border border-cyan-500/40 text-[11px] text-cyan-100 flex items-center justify-between gap-2 shadow">
+          <span>
+            👆 <strong>¿Cómo acomodar?</strong> Desliza tu línea, toca un espacio <strong>+</strong> (antes, entre o después) y presiona <strong>Confirmar</strong>.
+          </span>
+          <button
+            type="button"
+            onClick={dismissTip}
+            className="text-cyan-300 hover:text-white p-0.5 shrink-0"
+            aria-label="Cerrar consejo"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Scroll hints */}
       <div className="w-full flex items-center justify-between px-3 text-xs sm:text-sm text-slate-300 pb-2">
         <span className="flex items-center gap-0.5 text-slate-300 font-bold">
@@ -58,7 +97,7 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
           <div className="w-full py-6 flex flex-col items-center justify-center">
             <button
               disabled={disabled}
-              onClick={() => onSelectSlot(0)}
+              onClick={() => handleSlotPick(0)}
               className={`w-32 h-40 rounded-3xl border-2 border-dashed flex flex-col items-center justify-center gap-2.5 transition-all shadow-xl ${
                 selectedIndex === 0
                   ? 'border-cyan-400 bg-cyan-950/60 glow-cyan text-cyan-200 ring-2 ring-cyan-400 scale-105'
@@ -86,7 +125,7 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
                 type="button"
                 data-slot-index={idx}
                 disabled={disabled}
-                onClick={() => onSelectSlot(idx)}
+                onClick={() => handleSlotPick(idx)}
                 className={`flex-shrink-0 h-44 landscape:h-48 rounded-2xl transition-all duration-200 flex flex-col items-center justify-center p-2 shadow-lg ${
                   isSlotBeforeSelected
                     ? 'w-28 border-2 border-cyan-400 bg-cyan-950/70 glow-cyan ring-2 ring-cyan-400 scale-105'
@@ -128,7 +167,7 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
             type="button"
             data-slot-index={timeline.length}
             disabled={disabled}
-            onClick={() => onSelectSlot(timeline.length)}
+            onClick={() => handleSlotPick(timeline.length)}
             className={`flex-shrink-0 h-44 landscape:h-48 rounded-2xl transition-all duration-200 flex flex-col items-center justify-center p-2 shadow-lg ${
               selectedIndex === timeline.length
                 ? 'w-28 border-2 border-cyan-400 bg-cyan-950/70 glow-cyan ring-2 ring-cyan-400 scale-105'

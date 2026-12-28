@@ -33,6 +33,7 @@ import { APP_VERSION } from '../config/version';
 import { TriviaAnnouncementBanner, TriviaAwardNotification } from '../components/TriviaAnnouncementBanner';
 import { RumbleModeSelector, getRumbleModeMeta } from '../components/RumbleModeSelector';
 import { LiveReactionsOverlay, LiveReactionEvent } from '../components/LiveReactionsOverlay';
+import { getLobbyFrame } from '../lib/lobbyFrames';
 
 interface TvScreenProps {
   socket: Socket | null;
@@ -520,28 +521,38 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 pt-3 max-h-40 sm:max-h-56 overflow-y-auto no-scrollbar">
-                  {joinedClients.map((p) => (
-                    <motion.div
-                      key={p.socketId}
-                      initial={{ scale: 0.8, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      className="p-2 sm:p-3 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center gap-2.5 shadow-md"
-                    >
-                      <span className="text-2xl sm:text-3xl">{p.avatar}</span>
-                      <div className="truncate">
-                        <h4 className="font-bold text-xs sm:text-sm text-slate-100 truncate">{p.nickname}</h4>
-                        {p.title ? (
-                          <span className="text-[9px] sm:text-[10px] text-purple-300 font-bold truncate block">
-                            {p.title}
-                          </span>
-                        ) : (
-                          <span className="text-[9px] sm:text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
-                            ✓ Listo
-                          </span>
-                        )}
-                      </div>
-                    </motion.div>
-                  ))}
+                  {joinedClients.map((p) => {
+                    const frame = getLobbyFrame(p.frame || (p.isAlphaFounder ? 'alpha_neon' : null));
+                    return (
+                      <motion.div
+                        key={p.socketId}
+                        initial={{ scale: 0.8, opacity: 0 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        className={`p-2 sm:p-3 rounded-2xl border flex items-center gap-2.5 shadow-md ${frame.cardClass}`}
+                      >
+                        <span className="text-2xl sm:text-3xl">{p.avatar}</span>
+                        <div className="truncate flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <h4 className="font-bold text-xs sm:text-sm text-slate-100 truncate">{p.nickname}</h4>
+                            {frame.badgeText && (
+                              <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0 ${frame.badgeClass}`}>
+                                {frame.badgeText}
+                              </span>
+                            )}
+                          </div>
+                          {p.title ? (
+                            <span className="text-[9px] sm:text-[10px] text-purple-300 font-bold truncate block">
+                              {p.title}
+                            </span>
+                          ) : (
+                            <span className="text-[9px] sm:text-[10px] text-emerald-400 font-semibold flex items-center gap-1">
+                              ✓ Listo
+                            </span>
+                          )}
+                        </div>
+                      </motion.div>
+                    );
+                  })}
                 </div>
               )}
             </div>
