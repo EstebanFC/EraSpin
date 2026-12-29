@@ -41,6 +41,61 @@ const GOOGLE_CLIENT_ID = (
 
 const googleOAuthClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 
+const REFERRAL_REWARD_COINS = 250;
+
+async function applyReferralBonus(
+  newUserId: number,
+  rawRef: unknown
+): Promise<{ rewarded: boolean; referrerName?: string }> {
+  const ref = sanitizeString(rawRef, 40);
+  if (!ref || ref.length < 3) return { rewarded: false };
+
+  try {
+    let referrerRow: any = null;
+    if (ref.includes('#')) {
+      const [u, t] = ref.split('#');
+      const [rows]: any = await pool.query(
+        'SELECT id, display_name FROM users WHERE LOWER(username) = LOWER(?) AND tag_code = ? LIMIT 1',
+        [u.trim(), (t || '').trim()]
+      );
+      referrerRow = rows?.[0] || null;
+    } else {
+      const [rows]: any = await pool.query(
+        'SELECT id, display_name FROM users WHERE LOWER(username) = LOWER(?) LIMIT 1',
+        [ref]
+      );
+      referrerRow = rows?.[0] || null;
+    }
+
+    if (!referrerRow || referrerRow.id === newUserId) return { rewarded: false };
+
+    const [updNew]: any = await pool.query(
+      'UPDATE users SET referred_by_user_id = ?, coins = coins + ? WHERE id = ? AND referred_by_user_id IS NULL',
+      [referrerRow.id, REFERRAL_REWARD_COINS, newUserId]
+    );
+    if (!updNew || updNew.affectedRows === 0) return { rewarded: false };
+
+    await pool.query(
+      'UPDATE users SET coins = coins + ?, referrals_count = referrals_count + 1 WHERE id = ?',
+      [REFERRAL_REWARD_COINS, referrerRow.id]
+    );
+
+    // Auto-connect them as friends so they can immediately play together!
+    await pool
+      .query(
+        `INSERT IGNORE INTO friendships (requester_id, addressee_id, status)
+         VALUES (?, ?, 'accepted')`,
+        [referrerRow.id, newUserId]
+      )
+      .catch(() => {});
+
+    return { rewarded: true, referrerName: referrerRow.display_name };
+  } catch (err: any) {
+    console.warn('[applyReferralBonus warning]:', err?.message);
+    return { rewarded: false };
+  }
+}
+
 async function buildUniqueUsername(email: string, givenName?: string): Promise<string> {
   const emailPrefix = email.split('@')[0] || '';
   const rawBase = (givenName || emailPrefix || 'player')
@@ -140,6 +195,7 @@ authRouter.post('/register', async (req: Request, res: Response) => {
     );
 
     const userId = insertRes.insertId;
+    const refOutcome = await applyReferralBonus(userId, req.body?.referralTag);
     const token = await createUserSession(userId);
     const [[userRow]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
 
@@ -148,6 +204,8 @@ authRouter.post('/register', async (req: Request, res: Response) => {
       success: true,
       token,
       user: mapUserRow(userRow, true),
+      referralRewarded: refOutcome.rewarded,
+      referrerName: refOutcome.referrerName,
     });
   } catch (err: any) {
     console.error('[auth/register error]:', err.message);
@@ -283,6 +341,9 @@ authRouter.post('/google', async (req: Request, res: Response) => {
       }
     }
 
+    let referralRewarded = false;
+    let referrerName: string | undefined;
+
     if (!userRow) {
       isNewUser = true;
       const username = await buildUniqueUsername(email, payload?.given_name);
@@ -299,6 +360,10 @@ authRouter.post('/google', async (req: Request, res: Response) => {
         [username, email, tagCode, displayName, avatar, hash, salt, googleSub]
       );
 
+      const refOutcome = await applyReferralBonus(insertRes.insertId, req.body?.referralTag);
+      referralRewarded = refOutcome.rewarded;
+      referrerName = refOutcome.referrerName;
+
       const [[created]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [insertRes.insertId]);
       userRow = created;
     } else {
@@ -314,6 +379,8 @@ authRouter.post('/google', async (req: Request, res: Response) => {
       token,
       user: mapUserRow(userRow, true),
       isNewUser,
+      referralRewarded,
+      referrerName,
     });
   } catch (err: any) {
     console.error('[auth/google error]:', err.message);

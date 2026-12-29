@@ -25,6 +25,8 @@ export interface Player {
   socketId?: string;
   nickname: string;
   avatar: string;
+  avatarEffect?: string | null;
+  nameStyle?: string | null;
   title?: string | null;
   frame?: string | null;
   isAlphaFounder?: boolean;

@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
+import { AvatarVisual } from '../components/AvatarVisual';
+import { getNameStyleClass } from '../lib/lobbyFrames';
 import { TimelineTrack } from '../components/TimelineTrack';
 import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
@@ -266,6 +268,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         maxYear: decade.maxYear,
         hostNickname: user?.displayName || 'Host',
         avatar: user?.avatar || '👑',
+        avatarEffect: user?.avatarEffect || null,
+        nameStyle: user?.equippedNameStyle || null,
         title: user?.equippedTitle || null,
         frame: user?.equippedFrame || null,
         isAlphaFounder: user?.isAlphaFounder !== false,
@@ -591,8 +595,8 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
                       key={p.socketId}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold ${frame.chipClass}`}
                     >
-                      <span>{p.avatar}</span>
-                      <span>{p.nickname}</span>
+                      <AvatarVisual avatar={p.avatar} effect={p.avatarEffect} svgSizeClass="w-5 h-5" />
+                      <span className={getNameStyleClass(p.nameStyle)}>{p.nickname}</span>
                       {frame.badgeText && (
                         <span className={`text-[9px] font-black px-1.5 py-0.2 rounded-full ${frame.badgeClass}`}>
                           {frame.badgeText}
@@ -943,8 +947,10 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
               }`}
             >
               <div className="flex items-center gap-1.5 min-w-0">
-                <span>{p.avatar}</span>
-                <span className="font-semibold truncate max-w-[100px]">{p.nickname}</span>
+                <AvatarVisual avatar={p.avatar} effect={p.avatarEffect} svgSizeClass="w-5 h-5" />
+                <span className={`font-semibold truncate max-w-[100px] ${getNameStyleClass(p.nameStyle)}`}>
+                  {p.nickname}
+                </span>
                 {p.teamName && (
                   <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/50 font-bold shrink-0">
                     {p.teamName}

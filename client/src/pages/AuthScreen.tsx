@@ -21,6 +21,7 @@ import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { AlphaTesterModal } from '../components/AlphaTesterModal';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
+import { getPendingReferralTag } from '../lib/referral';
 
 export interface InitialResetParams {
   email: string;
@@ -41,7 +42,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onClearResetParams,
 }) => {
   const { login, loginWithGoogle, register, requestPasswordReset, resetPassword, continueAsGuest } = useAuth();
-  const [mode, setMode] = useState<AuthMode>(() => (initialResetParams ? 'reset' : 'login'));
+  const pendingRefTag = getPendingReferralTag();
+  const [mode, setMode] = useState<AuthMode>(() =>
+    initialResetParams ? 'reset' : pendingRefTag ? 'register' : 'login'
+  );
   const [isGoogleSubmitting, setIsGoogleSubmitting] = useState(false);
   const [showAlphaModal, setShowAlphaModal] = useState(false);
   const isWebBrowser = !Capacitor.isNativePlatform();
@@ -332,6 +336,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <p className="text-xs text-slate-400 text-center mt-1 max-w-[280px]">
           Guarda tus récords, agrega amigos e invítalos a partidas con un toque.
         </p>
+        {pendingRefTag && (
+          <div className="mt-2.5 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/50 text-emerald-200 text-[11px] font-bold text-center shadow">
+            🎁 Invitado por <span className="font-mono text-white">{pendingRefTag}</span> • ¡Ambos ganan +250 🪙 al crear tu cuenta!
+          </div>
+        )}
       </div>
 
       {/* Auth Card */}

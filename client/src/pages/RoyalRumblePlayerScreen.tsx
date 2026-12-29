@@ -24,6 +24,8 @@ import {
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
+import { AvatarVisual } from '../components/AvatarVisual';
+import { getNameStyleClass } from '../lib/lobbyFrames';
 import { TimelineTrack } from '../components/TimelineTrack';
 import { AudioBar } from '../components/AudioBar';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
@@ -305,6 +307,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         code: targetCode,
         nickname: targetName,
         avatar: targetAvatar,
+        avatarEffect: user?.avatarEffect || null,
+        nameStyle: user?.equippedNameStyle || null,
         title: user?.equippedTitle || null,
         frame: user?.equippedFrame || null,
         isAlphaFounder: user?.isAlphaFounder !== false,
@@ -344,6 +348,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
         code: code.trim().toUpperCase(),
         nickname: nickname.trim(),
         avatar: selectedAvatar,
+        avatarEffect: user?.avatarEffect || null,
+        nameStyle: user?.equippedNameStyle || null,
         title: user?.equippedTitle || null,
         frame: user?.equippedFrame || null,
         isAlphaFounder: user?.isAlphaFounder !== false,
@@ -626,10 +632,20 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
                 <div
                   className={`w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-600 border-4 flex items-center justify-center text-5xl shadow-2xl mb-3 ${myFrame.avatarRingClass}`}
                 >
-                  {player?.avatar}
+                  <AvatarVisual
+                    avatar={player?.avatar || '🎵'}
+                    effect={player?.avatarEffect || user?.avatarEffect}
+                    svgSizeClass="w-16 h-16"
+                  />
                 </div>
                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
-                  <h2 className="text-2xl font-black text-slate-100">{player?.nickname}</h2>
+                  <h2
+                    className={`text-2xl font-black ${getNameStyleClass(
+                      player?.nameStyle || user?.equippedNameStyle
+                    )}`}
+                  >
+                    {player?.nickname}
+                  </h2>
                   {myFrame.badgeText && (
                     <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${myFrame.badgeClass}`}>
                       {myFrame.badgeText}
@@ -735,10 +751,19 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
       {/* Top Header */}
       <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80 gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-2xl shrink-0">{player?.avatar}</span>
+          <AvatarVisual
+            avatar={player?.avatar || '🎵'}
+            effect={player?.avatarEffect || user?.avatarEffect}
+            className="text-2xl shrink-0"
+            svgSizeClass="w-8 h-8"
+          />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
-              <h3 className="font-extrabold text-sm text-slate-100 leading-none truncate">
+              <h3
+                className={`font-extrabold text-sm leading-none truncate ${getNameStyleClass(
+                  player?.nameStyle || user?.equippedNameStyle
+                )}`}
+              >
                 {player?.nickname}
               </h3>
               {player?.teamName && (

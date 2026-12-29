@@ -1098,6 +1098,106 @@ storeRouter.post('/claim-alpha-coins', requireAuth, async (req: AuthenticatedReq
   }
 });
 
+// --- 7-Day Daily Login Streak Bonus ---
+const DAILY_LOGIN_REWARDS = [30, 50, 75, 100, 130, 175, 250];
+
+function getMexicoDateString(offsetDays = 0): string {
+  const dt = new Date(Date.now() + offsetDays * 86400000);
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Mexico_City',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(dt);
+  } catch {
+    return dt.toISOString().slice(0, 10);
+  }
+}
+
+// GET /api/store/daily-bonus — Current 7-day login streak status
+storeRouter.get('/daily-bonus', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const [[row]]: any = await pool.query(
+      'SELECT coins, login_streak, last_daily_claim_date FROM users WHERE id = ? LIMIT 1',
+      [userId]
+    );
+    const today = getMexicoDateString(0);
+    const yesterday = getMexicoDateString(-1);
+    const lastDate = row?.last_daily_claim_date ? String(row.last_daily_claim_date) : null;
+    const savedStreak = Number(row?.login_streak || 0);
+
+    const claimedToday = lastDate === today;
+    const streakAlive = claimedToday || lastDate === yesterday;
+    const effectiveStreak = streakAlive ? savedStreak : 0;
+    const nextDayIndex = claimedToday
+      ? Math.max(0, (effectiveStreak - 1) % DAILY_LOGIN_REWARDS.length)
+      : effectiveStreak % DAILY_LOGIN_REWARDS.length;
+
+    return res.json({
+      success: true,
+      canClaim: !claimedToday,
+      claimedToday,
+      currentStreak: effectiveStreak,
+      nextDayIndex,
+      nextReward: DAILY_LOGIN_REWARDS[nextDayIndex],
+      rewards: DAILY_LOGIN_REWARDS,
+      coins: Number(row?.coins || 0),
+    });
+  } catch (err: any) {
+    console.error('[store/daily-bonus error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo consultar el bono diario.' });
+  }
+});
+
+// POST /api/store/daily-bonus/claim — Claim today's escalating 7-day login streak SpinCoins
+storeRouter.post('/daily-bonus/claim', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const today = getMexicoDateString(0);
+    const yesterday = getMexicoDateString(-1);
+
+    const [[row]]: any = await pool.query(
+      'SELECT coins, login_streak, last_daily_claim_date FROM users WHERE id = ? LIMIT 1',
+      [userId]
+    );
+    const lastDate = row?.last_daily_claim_date ? String(row.last_daily_claim_date) : null;
+    if (lastDate === today) {
+      return res.status(409).json({ success: false, error: 'Ya reclamaste tu recompensa diaria de hoy.' });
+    }
+
+    const prevStreak = lastDate === yesterday ? Number(row?.login_streak || 0) : 0;
+    const nextStreak = prevStreak + 1;
+    const dayIndex = (nextStreak - 1) % DAILY_LOGIN_REWARDS.length;
+    const rewardCoins = DAILY_LOGIN_REWARDS[dayIndex];
+
+    const [upd]: any = await pool.query(
+      `UPDATE users
+       SET coins = coins + ?, login_streak = ?, last_daily_claim_date = ?
+       WHERE id = ? AND (last_daily_claim_date IS NULL OR last_daily_claim_date != ?)`,
+      [rewardCoins, nextStreak, today, userId, today]
+    );
+
+    if (!upd || upd.affectedRows === 0) {
+      return res.status(409).json({ success: false, error: 'Ya reclamaste tu recompensa diaria de hoy.' });
+    }
+
+    const [[updated]]: any = await pool.query('SELECT coins FROM users WHERE id = ?', [userId]);
+    return res.status(201).json({
+      success: true,
+      rewardCoins,
+      dayNumber: dayIndex + 1,
+      currentStreak: nextStreak,
+      coins: Number(updated?.coins || 0),
+      message: `¡Día ${dayIndex + 1} reclamado! +${rewardCoins} SpinCoins 🪙`,
+    });
+  } catch (err: any) {
+    console.error('[store/daily-bonus/claim error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo reclamar el bono diario.' });
+  }
+});
+
 // POST /api/store/buy-cosmetic — Spend SpinCoins (earned by playing/leveling) on pure cosmetics
 storeRouter.post('/buy-cosmetic', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {

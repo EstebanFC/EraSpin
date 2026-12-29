@@ -160,6 +160,10 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         avatar_effect VARCHAR(24) NULL DEFAULT NULL,
         is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
         coins INT NOT NULL DEFAULT 150,
+        login_streak INT NOT NULL DEFAULT 0,
+        last_daily_claim_date VARCHAR(10) NULL DEFAULT NULL,
+        referred_by_user_id INT NULL DEFAULT NULL,
+        referrals_count INT NOT NULL DEFAULT 0,
         xp INT NOT NULL DEFAULT 0,
         level INT NOT NULL DEFAULT 1,
         games_played INT NOT NULL DEFAULT 0,
@@ -440,6 +444,38 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         'ALTER TABLE users ADD COLUMN equipped_confetti VARCHAR(24) NULL DEFAULT NULL AFTER equipped_name_style'
       );
       console.log('✅ Added equipped_confetti column to users table.');
+    }
+
+    const [loginStreakCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'login_streak'");
+    if (!loginStreakCols || loginStreakCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN login_streak INT NOT NULL DEFAULT 0 AFTER coins'
+      );
+      console.log('✅ Added login_streak column to users table.');
+    }
+
+    const [dailyClaimCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'last_daily_claim_date'");
+    if (!dailyClaimCols || dailyClaimCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN last_daily_claim_date VARCHAR(10) NULL DEFAULT NULL AFTER login_streak'
+      );
+      console.log('✅ Added last_daily_claim_date column to users table.');
+    }
+
+    const [refByCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'referred_by_user_id'");
+    if (!refByCols || refByCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN referred_by_user_id INT NULL DEFAULT NULL AFTER last_daily_claim_date'
+      );
+      console.log('✅ Added referred_by_user_id column to users table.');
+    }
+
+    const [refCntCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'referrals_count'");
+    if (!refCntCols || refCntCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN referrals_count INT NOT NULL DEFAULT 0 AFTER referred_by_user_id'
+      );
+      console.log('✅ Added referrals_count column to users table.');
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

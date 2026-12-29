@@ -3,6 +3,7 @@ import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
 import { initGoogleSignIn, requestGoogleIdToken, signOutGoogleBestEffort } from '../lib/googleAuth';
 import { setActiveConfettiStyle } from '../lib/confetti';
+import { clearPendingReferralTag, getPendingReferralTag } from '../lib/referral';
 import { UserProfile } from '../types';
 
 const TOKEN_STORAGE_KEY = 'eraspin_auth_token_v1';
@@ -215,10 +216,14 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
     }
 
     try {
+      const pendingRef = getPendingReferralTag();
       const res = await fetch(getApiUrl('/api/auth/google'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ idToken: googleRes.idToken }),
+        body: JSON.stringify({
+          idToken: googleRes.idToken,
+          ...(pendingRef ? { referralTag: pendingRef } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success || !data.token || !data.user) {
@@ -228,6 +233,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
           retryAfterSeconds: data?.retryAfterSeconds,
         };
       }
+      clearPendingReferralTag();
       try {
         localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
         sessionStorage.removeItem(GUEST_STORAGE_KEY);
@@ -252,10 +258,14 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
       avatar?: string;
     }): Promise<AuthActionResult> => {
       try {
+        const pendingRef = getPendingReferralTag();
         const res = await fetch(getApiUrl('/api/auth/register'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            ...payload,
+            ...(pendingRef ? { referralTag: pendingRef } : {}),
+          }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data?.success || !data.token || !data.user) {
@@ -265,6 +275,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
             retryAfterSeconds: data?.retryAfterSeconds,
           };
         }
+        clearPendingReferralTag();
         try {
           localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
           sessionStorage.removeItem(GUEST_STORAGE_KEY);

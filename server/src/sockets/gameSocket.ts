@@ -381,6 +381,8 @@ export function setupGameSockets(io: Server) {
       maxYear?: number | null;
       hostNickname?: string;
       avatar?: string;
+      avatarEffect?: string | null;
+      nameStyle?: string | null;
       title?: string | null;
       frame?: string | null;
       isAlphaFounder?: boolean;
@@ -419,6 +421,8 @@ export function setupGameSockets(io: Server) {
           payload.maxYear && payload.maxYear >= 1950 && payload.maxYear <= 2030 ? Number(payload.maxYear) : null;
         const hostNickname = payload.hostNickname || 'Host';
         const hostAvatar = payload.avatar || '👑';
+        const hostAvatarEffect = typeof payload.avatarEffect === 'string' ? payload.avatarEffect.trim().slice(0, 24) || null : null;
+        const hostNameStyle = typeof payload.nameStyle === 'string' ? payload.nameStyle.trim().slice(0, 24) || null : null;
         const hostTitle = typeof payload.title === 'string' ? payload.title.trim().slice(0, 38) || null : null;
         const hostFrame = typeof payload.frame === 'string' ? payload.frame.trim().slice(0, 32) || null : null;
         const hostAlpha = Boolean(payload.isAlphaFounder);
@@ -449,6 +453,8 @@ export function setupGameSockets(io: Server) {
           socketId: socket.id,
           nickname: hostNickname,
           avatar: hostAvatar,
+          avatarEffect: hostAvatarEffect,
+          nameStyle: hostNameStyle,
           title: hostTitle,
           frame: hostFrame,
           isAlphaFounder: hostAlpha,
@@ -509,6 +515,8 @@ export function setupGameSockets(io: Server) {
       code: string;
       nickname: string;
       avatar?: string;
+      avatarEffect?: string | null;
+      nameStyle?: string | null;
       title?: string | null;
       frame?: string | null;
       isAlphaFounder?: boolean;
@@ -573,6 +581,8 @@ export function setupGameSockets(io: Server) {
 
         // Add player
         const joinedUserId = presenceStore.getUserIdBySocket(socket.id);
+        const playerAvatarEffect = typeof payload.avatarEffect === 'string' ? payload.avatarEffect.trim().slice(0, 24) || null : null;
+        const playerNameStyle = typeof payload.nameStyle === 'string' ? payload.nameStyle.trim().slice(0, 24) || null : null;
         const playerTitle = typeof payload.title === 'string' ? payload.title.trim().slice(0, 38) || null : null;
         const playerFrame = typeof payload.frame === 'string' ? payload.frame.trim().slice(0, 32) || null : null;
         const playerAlpha = Boolean(payload.isAlphaFounder);
@@ -582,6 +592,8 @@ export function setupGameSockets(io: Server) {
           socketId: socket.id,
           nickname: payload.nickname.trim(),
           avatar: payload.avatar || '🎵',
+          avatarEffect: playerAvatarEffect,
+          nameStyle: playerNameStyle,
           title: playerTitle,
           frame: playerFrame,
           isAlphaFounder: playerAlpha,

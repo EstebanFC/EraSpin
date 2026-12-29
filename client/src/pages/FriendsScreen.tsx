@@ -1,11 +1,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Socket } from 'socket.io-client';
-import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff, Trophy, Flame, Share2, QrCode } from 'lucide-react';
+import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff, Trophy, Flame, Share2, QrCode, Globe, Gift } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { ShareFriendCardModal, shareFriendInviteLink } from '../components/ShareFriendCardModal';
+import { AvatarVisual } from '../components/AvatarVisual';
 import { useAuth } from '../context/AuthContext';
-import { getLobbyFrame } from '../lib/lobbyFrames';
+import { getLobbyFrame, getNameStyleClass } from '../lib/lobbyFrames';
+import { shareReferralInvite } from '../lib/referral';
 import { FriendProfile, SearchUserResult, PresenceStatus, UserProfile } from '../types';
+
+interface GlobalLeaderEntry extends UserProfile {
+  rank: number;
+  presence: PresenceStatus;
+  isMe: boolean;
+}
 
 interface FriendsScreenProps {
   socket: Socket | null;
@@ -40,7 +48,10 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
 }) => {
   const { user, isAuthenticated, authFetch, updateProfile, exitGuestToAuth } = useAuth();
   const [togglingRequests, setTogglingRequests] = useState(false);
+  const [rankingTab, setRankingTab] = useState<'global' | 'friends'>('global');
   const [rankingSort, setRankingSort] = useState<'xp' | 'wins'>('xp');
+  const [globalLeaders, setGlobalLeaders] = useState<GlobalLeaderEntry[]>([]);
+  const [myGlobalRank, setMyGlobalRank] = useState<number | null>(null);
   const [friends, setFriends] = useState<FriendProfile[]>([]);
   const [incoming, setIncoming] = useState<FriendProfile[]>([]);
   const [outgoing, setOutgoing] = useState<FriendProfile[]>([]);
@@ -70,9 +81,10 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
     if (!isAuthenticated) return;
     setLoading(true);
     try {
-      const [res, blockedRes] = await Promise.all([
+      const [res, blockedRes, globalRes] = await Promise.all([
         authFetch('/api/social/friends'),
         authFetch('/api/social/blocked'),
+        authFetch('/api/social/leaderboard/global'),
       ]);
       const data = await res.json().catch(() => null);
       if (res.ok && data?.success) {
@@ -86,6 +98,11 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
       const bData = await blockedRes.json().catch(() => null);
       if (bData?.success) {
         setBlockedUsers(bData.blocked || []);
+      }
+      const gData = await globalRes.json().catch(() => null);
+      if (gData?.success && Array.isArray(gData.leaders)) {
+        setGlobalLeaders(gData.leaders);
+        setMyGlobalRank(typeof gData.myRank === 'number' ? gData.myRank : null);
       }
     } catch {
       // ignore network hiccup
@@ -320,12 +337,19 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
       <div className="w-full bg-gradient-to-r from-slate-900 via-purple-950/40 to-slate-900 border border-purple-500/30 rounded-2xl p-3.5 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="text-2xl shrink-0">{user.avatar}</span>
+            <AvatarVisual
+              avatar={user.avatar}
+              effect={user.avatarEffect}
+              className="text-2xl shrink-0"
+              svgSizeClass="w-8 h-8"
+            />
             <div className="text-left min-w-0">
               <span className="text-[10px] uppercase tracking-widest text-purple-300/80 font-bold block">
                 Tu Tag de Amigo
               </span>
-              <span className="font-mono font-black text-sm text-white truncate block">{user.friendTag}</span>
+              <span className={`font-mono font-black text-sm truncate block ${getNameStyleClass(user.equippedNameStyle)}`}>
+                {user.friendTag}
+              </span>
             </div>
           </div>
           <button
@@ -357,6 +381,35 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
           >
             <QrCode className="w-3.5 h-3.5 text-cyan-400" />
             <span>Mi Código QR</span>
+          </button>
+        </div>
+
+        {/* Invite & Earn +250 SpinCoins Referral Strip */}
+        <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+              <Gift className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-black text-amber-200 truncate">
+                Invita amigos: +250 🪙 para ambos
+              </div>
+              <div className="text-[10px] text-slate-400 truncate">
+                {(user.referralsCount ?? 0) > 0
+                  ? `${user.referralsCount} ${user.referralsCount === 1 ? 'amigo invitado' : 'amigos invitados'} (+${(user.referralsCount || 0) * 250} 🪙)`
+                  : 'Se agregan como amigos y reciben 250 SpinCoins'}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await shareReferralInvite(user);
+              if (res === 'copied') showFeedback('ok', '¡Link de referido (+250 🪙) copiado!');
+            }}
+            className="shrink-0 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black text-[11px] shadow active:scale-95 transition"
+          >
+            Invitar +250 🪙
           </button>
         </div>
       </div>
@@ -576,7 +629,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative shrink-0">
                     <div className={`w-11 h-11 rounded-2xl bg-slate-950 border-2 flex items-center justify-center text-2xl ${friendFrame.avatarRingClass}`}>
-                      {friend.avatar}
+                      <AvatarVisual avatar={friend.avatar} effect={friend.avatarEffect} svgSizeClass="w-8 h-8" />
                     </div>
                     <span
                       className={`w-3 h-3 rounded-full border-2 border-slate-900 absolute -bottom-0.5 -right-0.5 ${
@@ -587,7 +640,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
 
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-white truncate flex items-center gap-1.5 flex-wrap">
-                      <span>{friend.displayName}</span>
+                      <span className={getNameStyleClass(friend.equippedNameStyle)}>{friend.displayName}</span>
                       <span className="text-[10px] font-bold text-amber-300 bg-amber-500/15 px-1.5 py-0.5 rounded-md">
                         Nv.{friend.level}
                       </span>
@@ -656,14 +709,49 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
         )}
       </section>
 
-      {/* Friends Ranking Leaderboard */}
-      {friends.length > 0 && (
-        <section className="bg-slate-900/80 border border-amber-500/25 rounded-3xl p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
+      {/* Global Top 20 + Friends Ranking Leaderboard */}
+      <section className="bg-slate-900/80 border border-amber-500/25 rounded-3xl p-4 flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
             <h2 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-              <Trophy className="w-4 h-4 text-amber-400" />
-              Ranking de Amigos
+              {rankingTab === 'global' ? (
+                <Globe className="w-4 h-4 text-cyan-400" />
+              ) : (
+                <Trophy className="w-4 h-4 text-amber-400" />
+              )}
+              {rankingTab === 'global' ? 'Top 20 Global' : 'Ranking de Amigos'}
             </h2>
+            {rankingTab === 'global' && myGlobalRank && (
+              <span className="text-[10px] font-mono font-black px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200">
+                Tu puesto: #{myGlobalRank}
+              </span>
+            )}
+          </div>
+
+          <div className="flex bg-slate-950 p-0.5 rounded-xl border border-slate-800 text-[10px] font-bold">
+            <button
+              type="button"
+              onClick={() => setRankingTab('global')}
+              className={`px-2.5 py-1 rounded-lg transition ${
+                rankingTab === 'global' ? 'bg-cyan-500 text-slate-950 font-black' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              🌍 Global
+            </button>
+            <button
+              type="button"
+              onClick={() => setRankingTab('friends')}
+              className={`px-2.5 py-1 rounded-lg transition ${
+                rankingTab === 'friends' ? 'bg-amber-500 text-slate-950 font-black' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              👥 Amigos
+            </button>
+          </div>
+        </div>
+
+        {rankingTab === 'friends' && (
+          <div className="flex justify-end">
             <div className="flex bg-slate-950 p-0.5 rounded-xl border border-slate-800 text-[10px] font-bold">
               <button
                 type="button"
@@ -685,9 +773,76 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
               </button>
             </div>
           </div>
+        )}
 
-          <div className="flex flex-col gap-1.5">
-            {[
+        <div className="flex flex-col gap-1.5">
+          {rankingTab === 'global' ? (
+            globalLeaders.length === 0 ? (
+              <p className="text-xs text-slate-500 text-center py-4">Cargando Top 20 Global...</p>
+            ) : (
+              globalLeaders.map((entry) => {
+                const medal =
+                  entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : entry.rank === 3 ? '🥉' : `#${entry.rank}`;
+                const entryFrame = getLobbyFrame(entry.equippedFrame);
+                return (
+                  <div
+                    key={entry.id}
+                    className={`flex items-center justify-between px-3 py-2 rounded-xl border text-xs ${
+                      entry.isMe
+                        ? 'bg-purple-500/20 border-purple-400/60 shadow'
+                        : entry.rank <= 3
+                          ? entryFrame.cardClass
+                          : 'bg-slate-950/70 border-slate-800/80'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-6 text-center font-black text-sm shrink-0">{medal}</span>
+                      <AvatarVisual
+                        avatar={entry.avatar}
+                        effect={entry.avatarEffect}
+                        className="text-lg shrink-0"
+                        svgSizeClass="w-7 h-7"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-bold truncate flex items-center gap-1.5 flex-wrap">
+                          <span className={`truncate ${getNameStyleClass(entry.equippedNameStyle)}`}>
+                            {entry.displayName}
+                          </span>
+                          {entry.isMe && (
+                            <span className="text-[9px] font-black uppercase bg-purple-500/30 text-purple-200 px-1.5 py-0.5 rounded">
+                              Tú
+                            </span>
+                          )}
+                          {entryFrame.badgeText && (
+                            <span className={`text-[8px] font-black px-1.5 py-0.2 rounded-full ${entryFrame.badgeClass}`}>
+                              {entryFrame.badgeText}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[10px] text-slate-400 flex items-center gap-2">
+                          <span>Nv.{entry.level}</span>
+                          {entry.equippedTitle && (
+                            <span className="text-purple-300/90 truncate max-w-[130px]">{entry.equippedTitle}</span>
+                          )}
+                          {entry.bestStreak > 0 && (
+                            <span className="inline-flex items-center gap-0.5 text-orange-300/90">
+                              <Flame className="w-2.5 h-2.5" /> {entry.bestStreak}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="text-right shrink-0 font-mono">
+                      <div className="font-black text-amber-300">{entry.xp} XP</div>
+                      <div className="text-[10px] text-slate-400">{entry.gamesWon} 🏆</div>
+                    </div>
+                  </div>
+                );
+              })
+            )
+          ) : (
+            [
               { ...user, isMe: true },
               ...friends.map((f) => ({ ...f, isMe: false })),
             ]
@@ -710,10 +865,17 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span className="w-6 text-center font-black text-sm shrink-0">{medal}</span>
-                      <span className="text-lg shrink-0">{entry.avatar}</span>
+                      <AvatarVisual
+                        avatar={entry.avatar}
+                        effect={entry.avatarEffect}
+                        className="text-lg shrink-0"
+                        svgSizeClass="w-7 h-7"
+                      />
                       <div className="min-w-0">
-                        <div className="font-bold text-white truncate flex items-center gap-1.5">
-                          <span className="truncate">{entry.displayName}</span>
+                        <div className="font-bold truncate flex items-center gap-1.5">
+                          <span className={`truncate ${getNameStyleClass(entry.equippedNameStyle)}`}>
+                            {entry.displayName}
+                          </span>
                           {entry.isMe && (
                             <span className="text-[9px] font-black uppercase bg-purple-500/30 text-purple-200 px-1.5 py-0.5 rounded">
                               Tú
@@ -741,10 +903,10 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                     </div>
                   </div>
                 );
-              })}
-          </div>
-        </section>
-      )}
+              })
+          )}
+        </div>
+      </section>
 
       {/* Outgoing Requests */}
       {outgoing.length > 0 && (

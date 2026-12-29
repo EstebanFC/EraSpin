@@ -17,7 +17,7 @@ socialRouter.get('/friends', async (req: AuthenticatedRequest, res: Response) =>
       `SELECT f.id AS friendship_id, f.requester_id, f.addressee_id, f.status, f.created_at,
               u.id, u.username, u.tag_code, u.display_name, u.avatar, u.xp, u.level,
               u.games_played, u.games_won, u.current_streak, u.best_streak, u.last_connection,
-              u.equipped_title, u.equipped_frame, u.avatar_effect, u.is_alpha_founder
+              u.equipped_title, u.equipped_frame, u.equipped_name_style, u.avatar_effect, u.is_alpha_founder
        FROM friendships f
        INNER JOIN users u ON u.id = IF(f.requester_id = ?, f.addressee_id, f.requester_id)
        WHERE (f.requester_id = ? OR f.addressee_id = ?) AND f.status != 'blocked'
@@ -81,7 +81,8 @@ socialRouter.get('/search', async (req: AuthenticatedRequest, res: Response) => 
     if (raw.includes('#')) {
       const [uPart, tPart] = raw.split('#');
       const [r]: any = await pool.query(
-        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests
+        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests,
+                equipped_title, equipped_frame, equipped_name_style, avatar_effect, is_alpha_founder
          FROM users
          WHERE id != ? AND LOWER(username) LIKE LOWER(?) AND tag_code LIKE ?
          LIMIT 15`,
@@ -90,7 +91,8 @@ socialRouter.get('/search', async (req: AuthenticatedRequest, res: Response) => 
       rows = r;
     } else {
       const [r]: any = await pool.query(
-        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests
+        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests,
+                equipped_title, equipped_frame, equipped_name_style, avatar_effect, is_alpha_founder
          FROM users
          WHERE id != ? AND (LOWER(username) LIKE LOWER(?) OR LOWER(display_name) LIKE LOWER(?) OR tag_code = ?)
          LIMIT 15`,
@@ -383,6 +385,49 @@ socialRouter.post('/block', async (req: AuthenticatedRequest, res: Response) => 
   } catch (err: any) {
     console.error('[social/block error]:', err.message);
     return res.status(500).json({ success: false, error: 'No se pudo bloquear al usuario.' });
+  }
+});
+
+// GET /api/social/leaderboard/global — Top 20 global players + current user's global rank
+socialRouter.get('/leaderboard/global', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const myId = req.user!.id;
+    const [topRows]: any = await pool.query(
+      `SELECT id, username, tag_code, display_name, avatar, xp, level,
+              games_played, games_won, current_streak, best_streak, solo_best_score,
+              equipped_title, equipped_frame, equipped_name_style, avatar_effect, is_alpha_founder
+       FROM users
+       ORDER BY xp DESC, games_won DESC, level DESC, id ASC
+       LIMIT 20`
+    );
+
+    const leaders = (topRows || []).map((row: any, idx: number) => ({
+      rank: idx + 1,
+      ...mapUserRow(row, false),
+      presence: presenceStore.getPresence(row.id).status,
+      isMe: row.id === myId,
+    }));
+
+    let myRank: number | null = leaders.find((l: any) => l.isMe)?.rank ?? null;
+    if (myRank === null) {
+      const [[rankRow]]: any = await pool.query(
+        `SELECT COUNT(*) + 1 AS my_rank
+         FROM users
+         WHERE xp > (SELECT xp FROM users WHERE id = ?)
+            OR (xp = (SELECT xp FROM users WHERE id = ?) AND games_won > (SELECT games_won FROM users WHERE id = ?))`,
+        [myId, myId, myId]
+      );
+      myRank = Number(rankRow?.my_rank || 0) || null;
+    }
+
+    return res.json({
+      success: true,
+      leaders,
+      myRank,
+    });
+  } catch (err: any) {
+    console.error('[social/leaderboard/global error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Error cargando ranking global.' });
   }
 });
 

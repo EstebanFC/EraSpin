@@ -34,6 +34,8 @@ export interface RemotePlayer {
   socketId: string;
   nickname: string;
   avatar: string;
+  avatarEffect?: string | null;
+  nameStyle?: string | null;
   title?: string | null;
   frame?: string | null;
   isAlphaFounder?: boolean;
@@ -134,6 +136,9 @@ export interface UserProfile {
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins?: number;
+  loginStreak?: number;
+  lastDailyClaimDate?: string | null;
+  referralsCount?: number;
   entitlements?: string[];
   isAdmin?: boolean;
 }

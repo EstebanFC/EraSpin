@@ -25,6 +25,8 @@ import {
   ShieldAlert
 } from 'lucide-react';
 import { VinylCard } from '../components/VinylCard';
+import { AvatarVisual } from '../components/AvatarVisual';
+import { getNameStyleClass } from '../lib/lobbyFrames';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { RoomState, RumbleVariant, Genre, RemotePlayer } from '../types';
 import { Socket } from 'socket.io-client';
@@ -530,10 +532,17 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                         animate={{ scale: 1, opacity: 1 }}
                         className={`p-2 sm:p-3 rounded-2xl border flex items-center gap-2.5 shadow-md ${frame.cardClass}`}
                       >
-                        <span className="text-2xl sm:text-3xl">{p.avatar}</span>
+                        <AvatarVisual
+                          avatar={p.avatar}
+                          effect={p.avatarEffect}
+                          className="text-2xl sm:text-3xl shrink-0"
+                          svgSizeClass="w-9 h-9 sm:w-11 sm:h-11"
+                        />
                         <div className="truncate flex-1">
                           <div className="flex items-center gap-1.5">
-                            <h4 className="font-bold text-xs sm:text-sm text-slate-100 truncate">{p.nickname}</h4>
+                            <h4 className={`font-bold text-xs sm:text-sm truncate ${getNameStyleClass(p.nameStyle)}`}>
+                              {p.nickname}
+                            </h4>
                             {frame.badgeText && (
                               <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0 ${frame.badgeClass}`}>
                                 {frame.badgeText}
@@ -793,10 +802,17 @@ export const TvScreen: React.FC<TvScreenProps> = ({ socket, onExitTv }) => {
                   }`}
                 >
                   <div className="flex items-center gap-2.5 sm:gap-3">
-                    <span className="text-xl sm:text-2xl">{p.avatar}</span>
+                    <AvatarVisual
+                      avatar={p.avatar}
+                      effect={p.avatarEffect}
+                      className="text-xl sm:text-2xl shrink-0"
+                      svgSizeClass="w-8 h-8"
+                    />
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <h4 className="font-bold text-xs sm:text-sm text-slate-100">{p.nickname}</h4>
+                        <h4 className={`font-bold text-xs sm:text-sm ${getNameStyleClass(p.nameStyle)}`}>
+                          {p.nickname}
+                        </h4>
                         {p.teamName && (
                           <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-bold">
                             {p.teamName} {p.coopRole === 'giver' ? '👂' : p.coopRole === 'guesser' ? '🎯' : ''}

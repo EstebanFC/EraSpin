@@ -19,6 +19,7 @@ import { UpdateRequiredScreen, OptionalUpdateBanner } from './components/UpdateR
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { FloatingSupportButton } from './components/FloatingSupportButton';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { savePendingReferralTag } from './lib/referral';
 import { useSocket } from './hooks/useSocket';
 import { useAppVersion } from './hooks/useAppVersion';
 import { Capacitor } from '@capacitor/core';
@@ -189,6 +190,14 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
       setDuelCode(duelParam.trim().toUpperCase());
       setScreen('duel');
       return;
+    }
+
+    const refParam = params.get('ref');
+    if (refParam) {
+      savePendingReferralTag(refParam);
+      if (!Capacitor.isNativePlatform()) {
+        window.history.replaceState({}, '', '/');
+      }
     }
 
     const addFriendParam = params.get('addFriend');

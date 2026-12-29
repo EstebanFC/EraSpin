@@ -23,6 +23,7 @@ import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { AlphaTesterModal } from '../components/AlphaTesterModal';
 import { HowToPlayGuideModal } from '../components/HowToPlayGuideModal';
+import { DailyLoginBonusCard } from '../components/DailyLoginBonusCard';
 import { AvatarVisual } from '../components/AvatarVisual';
 import { getNameStyleClass } from '../lib/lobbyFrames';
 import { PartyGameMode } from '../types';
@@ -249,8 +250,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </div>
       </div>
 
-      {/* Main Play Options: Daily Challenge (ONLY for logged-in accounts!) + 2 Primary Cards */}
+      {/* Main Play Options: 7-Day Login Streak Bonus + Daily Challenge + 2 Primary Cards */}
       <div className="relative z-10 flex flex-col gap-3.5 w-full">
+        {isAuthenticated && <DailyLoginBonusCard />}
         {isAuthenticated && onSelectDailyChallenge && (
           dailyStatus?.completedToday ? (
             <div

@@ -10,11 +10,8 @@ export interface SongCatalogPatch {
   updateMeta?: boolean;
 }
 
-// Duplicate live/cover/tribute rows that already have verified original studio versions in the catalog:
-// #154 Noche De Sexo [Live] (dup of #270), #155 Sexy Movimiento (Live) (dup of #271),
-// #159 Callaíta by Rockabye Baby! (dup of #275), #161 ME PORTO BONITO cover (dup of #278),
-// #162 Monaco Piano Version (dup of #279), #173 Pepas by fake "Farru Co" (dup of Farruko studio)
-export const DEACTIVATE_SONG_IDS: number[] = [154, 155, 159, 161, 162, 173];
+// Duplicate live/cover/karaoke/tribute rows that already have verified original studio versions in the catalog
+export const DEACTIVATE_SONG_IDS: number[] = [52, 84, 85, 154, 155, 159, 161, 162, 173, 297];
 
 export const SONG_CATALOG_PATCHES: SongCatalogPatch[] = [
   {
@@ -90,6 +87,46 @@ export const SONG_CATALOG_PATCHES: SongCatalogPatch[] = [
     "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/b9/fe/2bb9fef5-d7f3-8345-25a9-db0e79fde4e4/20UMGIM11048.rgb.jpg/600x600bb.jpg"
   },
   {
+    "id": 59,
+    "title": "Flaca",
+    "artist": "Andrés Calamaro",
+    "provider": "itunes",
+    "externalTrackId": "101374818",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/f1/a3/bc/f1a3bc44-8e68-783a-3496-a7c5c52b7805/mzaf_6508284596654914089.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/cd/52/6d/cd526dc6-daaa-e990-7019-47c828efdd1b/mzi.xpwcramk.jpg/600x600bb.jpg",
+    "updateMeta": true
+  },
+  {
+    "id": 79,
+    "title": "Rakata",
+    "artist": "Wisin & Yandel",
+    "provider": "itunes",
+    "externalTrackId": "1488850430",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/85/f7/a3/85f7a3e1-9da5-87d1-5153-182330ba2d53/mzaf_722772932073735851.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/2c/94/bc/2c94bc9f-21ac-dee6-1f81-a9b03e17cd3f/19UM1IM00208.rgb.jpg/600x600bb.jpg",
+    "updateMeta": true
+  },
+  {
+    "id": 81,
+    "title": "Mayor Que Yo",
+    "artist": "Luny Tunes, Wisin & Yandel, Daddy Yankee",
+    "provider": "itunes",
+    "externalTrackId": "1488850424",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/2d/85/62/2d856285-099f-bdd4-4475-d146d350b0b5/mzaf_17202538501036384572.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/2c/94/bc/2c94bc9f-21ac-dee6-1f81-a9b03e17cd3f/19UM1IM00208.rgb.jpg/600x600bb.jpg",
+    "updateMeta": true
+  },
+  {
+    "id": 133,
+    "title": "Don't You Worry Child (feat. John Martin)",
+    "artist": "Swedish House Mafia",
+    "provider": "itunes",
+    "externalTrackId": "6798736833",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/7c/c2/a6/7cc2a6ed-f367-c83c-77c4-3be2ca451581/mzaf_8738525352989151305.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/7a/a0/33/7aa0335b-167b-c15a-fcac-22e22ed2ea03/5099997933755.jpg/600x600bb.jpg",
+    "updateMeta": true
+  },
+  {
     "id": 254,
     "title": "La Sirena Varada",
     "artist": "Héroes del Silencio",
@@ -153,6 +190,46 @@ export const SONG_CATALOG_PATCHES: SongCatalogPatch[] = [
     "externalTrackId": "dz_2496106371",
     "previewUrl": "https://cdnt-preview.dzcdn.net/api/1/1/c/9/2/0/c92ce490d3fd16ae863e1c8af00991d3.mp3?hdnea=exp=1798437935~acl=/api/1/1/c/9/2/0/c92ce490d3fd16ae863e1c8af00991d3.mp3*~data=user_id=0,application_id=42~hmac=ae24ef37bd33766d9dacad941fc3219058e1b46fec8176345778707fd2707d57",
     "coverUrl": "https://cdn-images.dzcdn.net/images/cover/f840891b70f6e240b8ecaec49346bd6a/1000x1000-000000-80-0-0.jpg"
+  },
+  {
+    "id": 327,
+    "title": "Soñé",
+    "artist": "Zoé",
+    "provider": "itunes",
+    "externalTrackId": "322095259",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/8b/5f/fa/8b5ffa62-2248-1397-795d-941f9d17b8d7/mzaf_9169773791640645546.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music/1e/cb/c1/mzi.kpwnjihm.jpg/600x600bb.jpg",
+    "updateMeta": true
+  },
+  {
+    "id": 371,
+    "title": "Hasta Que Te Conocí",
+    "artist": "Juan Gabriel",
+    "provider": "itunes",
+    "externalTrackId": "304799318",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/1a/b2/10/1ab210de-6822-907b-aa83-a281daeb2285/mzaf_15958255372776056269.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2d/6f/1f/2d6f1f73-bdc7-3079-a26f-f9f0f44cdca0/078635628920.jpg/600x600bb.jpg",
+    "updateMeta": true
+  },
+  {
+    "id": 559,
+    "title": "Anti-Hero",
+    "artist": "Taylor Swift",
+    "provider": "itunes",
+    "externalTrackId": "1649434293",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/1d/56/2a/1d562a07-dc5f-a9c0-1f36-2051a8c14eb7/mzaf_7214829135431340590.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/3d/01/f2/3d01f2e5-5a08-835f-3d30-d031720b2b80/22UM1IM07364.rgb.jpg/600x600bb.jpg",
+    "updateMeta": true
+  },
+  {
+    "id": 566,
+    "title": "Just Dance (feat. Colby O'Donis)",
+    "artist": "Lady Gaga",
+    "provider": "itunes",
+    "externalTrackId": "1440818653",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/39/76/53/397653c4-c269-bc9b-5844-177ed04037ee/mzaf_5639582845135387910.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/a6/68/28/a66828c0-3fe3-5419-374d-ad98739f3166/08UMGIM13954.rgb.jpg/600x600bb.jpg",
+    "updateMeta": true
   },
   {
     "id": 890,
