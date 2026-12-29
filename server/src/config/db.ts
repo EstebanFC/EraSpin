@@ -2,7 +2,7 @@ import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
-import { SONG_CATALOG_PATCHES } from './catalogPatches.js';
+import { DEACTIVATE_SONG_IDS, SONG_CATALOG_PATCHES } from './catalogPatches.js';
 
 dotenv.config();
 
@@ -92,16 +92,37 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
     // Apply verified catalog patches so mismatched/expired tracks self-heal in existing production DBs
     if (SONG_CATALOG_PATCHES.length > 0) {
       for (const patch of SONG_CATALOG_PATCHES) {
-        await conn
-          .query(
-            `UPDATE songs
-             SET api_provider = ?, external_track_id = ?, preview_url = ?, cover_url = ?
-             WHERE id = ?`,
-            [patch.provider, patch.externalTrackId, patch.previewUrl, patch.coverUrl, patch.id]
-          )
-          .catch(() => {});
+        if (patch.updateMeta) {
+          await conn
+            .query(
+              `UPDATE songs
+               SET title = ?, artist = ?, api_provider = ?, external_track_id = ?, preview_url = ?, cover_url = ?
+               WHERE id = ?`,
+              [patch.title, patch.artist, patch.provider, patch.externalTrackId, patch.previewUrl, patch.coverUrl, patch.id]
+            )
+            .catch(() => {});
+        } else {
+          await conn
+            .query(
+              `UPDATE songs
+               SET api_provider = ?, external_track_id = ?, preview_url = ?, cover_url = ?
+               WHERE id = ?`,
+              [patch.provider, patch.externalTrackId, patch.previewUrl, patch.coverUrl, patch.id]
+            )
+            .catch(() => {});
+        }
       }
       console.log(`✅ Applied ${SONG_CATALOG_PATCHES.length} verified song catalog patches.`);
+    }
+
+    if (DEACTIVATE_SONG_IDS.length > 0) {
+      await conn
+        .query('UPDATE songs SET is_active = FALSE WHERE id IN (?)', [DEACTIVATE_SONG_IDS])
+        .catch(() => {});
+      await conn
+        .query("UPDATE song_reports SET status = 'resolved' WHERE song_id IN (?)", [DEACTIVATE_SONG_IDS])
+        .catch(() => {});
+      console.log(`✅ Deactivated ${DEACTIVATE_SONG_IDS.length} duplicate live/cover song rows.`);
     }
 
     // Ensure duplicate song rows (same title + artist) are deactivated so categories never repeat songs

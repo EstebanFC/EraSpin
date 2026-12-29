@@ -7,7 +7,14 @@ export interface SongCatalogPatch {
   externalTrackId: string;
   previewUrl: string;
   coverUrl: string;
+  updateMeta?: boolean;
 }
+
+// Duplicate live/cover/tribute rows that already have verified original studio versions in the catalog:
+// #154 Noche De Sexo [Live] (dup of #270), #155 Sexy Movimiento (Live) (dup of #271),
+// #159 Callaíta by Rockabye Baby! (dup of #275), #161 ME PORTO BONITO cover (dup of #278),
+// #162 Monaco Piano Version (dup of #279), #173 Pepas by fake "Farru Co" (dup of Farruko studio)
+export const DEACTIVATE_SONG_IDS: number[] = [154, 155, 159, 161, 162, 173];
 
 export const SONG_CATALOG_PATCHES: SongCatalogPatch[] = [
   {
@@ -81,6 +88,26 @@ export const SONG_CATALOG_PATCHES: SongCatalogPatch[] = [
     "externalTrackId": "1499386265",
     "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/0c/c5/03/0cc503b5-9299-b207-a13c-ba5358733c56/mzaf_18217607061023109918.plus.aac.p.m4a",
     "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/b9/fe/2bb9fef5-d7f3-8345-25a9-db0e79fde4e4/20UMGIM11048.rgb.jpg/600x600bb.jpg"
+  },
+  {
+    "id": 254,
+    "title": "La Sirena Varada",
+    "artist": "Héroes del Silencio",
+    "provider": "itunes",
+    "externalTrackId": "700342814",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview221/v4/db/72/0f/db720f93-6adb-25f7-37ad-035a46681a8f/mzaf_7669448041768242647.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/ff/31/04/ff31040e-0a66-675d-9a03-db5609596c63/dj.lspeprni.jpg/600x600bb.jpg",
+    "updateMeta": true
+  },
+  {
+    "id": 271,
+    "title": "Sexy Movimiento",
+    "artist": "Wisin & Yandel",
+    "provider": "itunes",
+    "externalTrackId": "1443892117",
+    "previewUrl": "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview211/v4/b9/4a/ac/b94aac29-ecdc-a88f-a7d0-e40e1af1d0b5/mzaf_3890545262550421327.plus.aac.p.m4a",
+    "coverUrl": "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/f0/7c/70/f07c70ce-d2e8-c99e-0872-185f4c5a5308/07UMGIM15767.rgb.jpg/600x600bb.jpg",
+    "updateMeta": true
   },
   {
     "id": 275,
