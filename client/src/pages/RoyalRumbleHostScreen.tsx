@@ -255,6 +255,19 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     };
   }, [socket, playSong, stop]);
 
+  // Auto-submit host position if entered trivia extra phase and not yet locked in
+  // (Must live above all early returns to satisfy React Rules of Hooks!)
+  const isTriviaExtra = room?.status === 'round_trivia_extra';
+  useEffect(() => {
+    if (isTriviaExtra && hostSlotIndex !== null && !hostLockedIn && socket && room) {
+      socket.emit('submit_guess', {
+        code: room.code,
+        targetIndex: hostSlotIndex,
+      });
+      setHostLockedIn(true);
+    }
+  }, [isTriviaExtra, hostSlotIndex, hostLockedIn, socket, room]);
+
   // Create room
   const handleCreateRoom = () => {
     if (!socket) return;
@@ -730,21 +743,9 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
   // 3. IN-GAME HOST SCREEN (Audio Master Controller & Realtime Monitor)
   const isRoundResult = (room?.status === 'round_result') || !!revealedSong;
-  const isTriviaExtra = room?.status === 'round_trivia_extra';
   const isRoundActive = !isRoundResult && (room?.status === 'round_active' || isTriviaExtra || (room?.status === 'playing' && roundTimeLeft < 25));
   const isFinished = room?.status === 'finished';
   const hostPlayer = socket?.id && room?.players ? room.players[socket.id] : null;
-
-  // Auto-submit host position if entered trivia extra phase and not yet locked in
-  useEffect(() => {
-    if (isTriviaExtra && hostSlotIndex !== null && !hostLockedIn && socket && room) {
-      socket.emit('submit_guess', {
-        code: room.code,
-        targetIndex: hostSlotIndex,
-      });
-      setHostLockedIn(true);
-    }
-  }, [isTriviaExtra, hostSlotIndex, hostLockedIn, socket, room]);
 
   const handleHostConfirmPlacement = () => {
     if (hostSlotIndex !== null && socket && room) {
