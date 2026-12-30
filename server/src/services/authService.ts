@@ -43,6 +43,7 @@ export interface PublicUserProfile {
   equippedCardSkin?: string | null;
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
+  isTestAccount?: boolean;
   coins: number;
   gems: number;
   loginStreak?: number;
@@ -178,6 +179,26 @@ export function isAdminEmail(email?: string | null): boolean {
   return ADMIN_EMAILS.has(email.trim().toLowerCase());
 }
 
+const TEST_EMAIL_DOMAIN_RE = /@(example\.(com|org|net)|test\.com|eraspin\.test|test\.eraspin\.app)$/i;
+const TEST_IDENTIFIER_RE = /^(testuser|test|tester|playtest|playtester|qa|demo)([0-9_.-]|$)|[_.-](test|tester)$/i;
+const TEST_DISPLAY_RE = /(^|[ _.-])(test|tester)([ _.-]|$)/i;
+
+export function isTestAccount(
+  email?: string | null,
+  username?: string | null,
+  displayName?: string | null
+): boolean {
+  const e = (email || '').trim().toLowerCase();
+  const u = (username || '').trim().toLowerCase();
+  const d = (displayName || '').trim().toLowerCase();
+  if (e && TEST_EMAIL_DOMAIN_RE.test(e)) return true;
+  const emailLocal = e.split('@')[0] || '';
+  if (emailLocal && TEST_IDENTIFIER_RE.test(emailLocal)) return true;
+  if (u && TEST_IDENTIFIER_RE.test(u)) return true;
+  if (d && TEST_DISPLAY_RE.test(d)) return true;
+  return false;
+}
+
 export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
   const profile: PublicUserProfile = {
     id: row.id,
@@ -212,6 +233,7 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
     equippedCardSkin: row.equipped_card_skin ? String(row.equipped_card_skin) : null,
     avatarEffect: row.avatar_effect ? String(row.avatar_effect) : null,
     isAlphaFounder: row.is_alpha_founder === undefined ? true : Boolean(row.is_alpha_founder),
+    isTestAccount: Boolean(row.is_test_account),
     coins: row.coins === undefined ? 150 : Number(row.coins || 0),
     gems: row.gems === undefined ? 10 : Number(row.gems || 0),
     loginStreak: Number(row.login_streak || 0),

@@ -81,21 +81,21 @@ socialRouter.get('/search', async (req: AuthenticatedRequest, res: Response) => 
     if (raw.includes('#')) {
       const [uPart, tPart] = raw.split('#');
       const [r]: any = await pool.query(
-        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests,
+        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests, is_test_account,
                 equipped_title, equipped_frame, equipped_name_style, avatar_effect, is_alpha_founder
          FROM users
          WHERE id != ? AND LOWER(username) LIKE LOWER(?) AND tag_code LIKE ?
-         LIMIT 15`,
+         LIMIT 30`,
         [myId, `%${uPart.trim()}%`, `${(tPart || '').trim()}%`]
       );
       rows = r;
     } else {
       const [r]: any = await pool.query(
-        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests,
+        `SELECT id, username, tag_code, display_name, avatar, xp, level, games_played, games_won, current_streak, best_streak, accept_friend_requests, is_test_account,
                 equipped_title, equipped_frame, equipped_name_style, avatar_effect, is_alpha_founder
          FROM users
          WHERE id != ? AND (LOWER(username) LIKE LOWER(?) OR LOWER(display_name) LIKE LOWER(?) OR tag_code = ?)
-         LIMIT 15`,
+         LIMIT 30`,
         [myId, `%${raw}%`, `%${raw}%`, raw]
       );
       rows = r;
@@ -131,12 +131,13 @@ socialRouter.get('/search', async (req: AuthenticatedRequest, res: Response) => 
       .filter((row) => {
         if (blockedIds.has(row.id)) return false;
         const relationship = relMap.get(row.id) || 'none';
-        // Hide users who disabled friend requests from stranger search (still show existing friends/pending)
+        // Hide users who disabled friend requests (disabled by default on test accounts) from stranger search
         if (row.accept_friend_requests === 0 && relationship === 'none') {
           return false;
         }
         return true;
       })
+      .slice(0, 15)
       .map((row) => {
         const p = mapUserRow(row, false);
         return {
@@ -183,7 +184,7 @@ socialRouter.post('/friends/request', async (req: AuthenticatedRequest, res: Res
 
     // Verify target user exists and accepts incoming friend requests
     const [targetRows]: any = await pool.query(
-      'SELECT id, accept_friend_requests FROM users WHERE id = ? LIMIT 1',
+      'SELECT id, accept_friend_requests, is_test_account FROM users WHERE id = ? LIMIT 1',
       [targetUserId]
     );
     if (!targetRows || targetRows.length === 0) {
@@ -397,7 +398,7 @@ socialRouter.get('/leaderboard/global', async (req: AuthenticatedRequest, res: R
               games_played, games_won, current_streak, best_streak, solo_best_score,
               equipped_title, equipped_frame, equipped_name_style, avatar_effect, is_alpha_founder
        FROM users
-       WHERE LOWER(email) NOT LIKE '%@example.com'
+       WHERE is_test_account = 0 AND LOWER(email) NOT LIKE '%@example.com'
        ORDER BY xp DESC, games_won DESC, level DESC, id ASC
        LIMIT 20`
     );
@@ -410,12 +411,16 @@ socialRouter.get('/leaderboard/global', async (req: AuthenticatedRequest, res: R
     }));
 
     let myRank: number | null = leaders.find((l: any) => l.isMe)?.rank ?? null;
-    if (myRank === null) {
+    if (myRank === null && !req.user?.isTestAccount) {
       const [[rankRow]]: any = await pool.query(
         `SELECT COUNT(*) + 1 AS my_rank
          FROM users
-         WHERE xp > (SELECT xp FROM users WHERE id = ?)
-            OR (xp = (SELECT xp FROM users WHERE id = ?) AND games_won > (SELECT games_won FROM users WHERE id = ?))`,
+         WHERE is_test_account = 0
+           AND LOWER(email) NOT LIKE '%@example.com'
+           AND (
+             xp > (SELECT xp FROM users WHERE id = ?)
+             OR (xp = (SELECT xp FROM users WHERE id = ?) AND games_won > (SELECT games_won FROM users WHERE id = ?))
+           )`,
         [myId, myId, myId]
       );
       myRank = Number(rankRow?.my_rank || 0) || null;

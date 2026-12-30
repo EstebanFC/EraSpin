@@ -161,6 +161,7 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         equipped_card_skin VARCHAR(24) NULL DEFAULT NULL,
         avatar_effect VARCHAR(24) NULL DEFAULT NULL,
         is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
+        is_test_account TINYINT(1) NOT NULL DEFAULT 0,
         coins INT NOT NULL DEFAULT 150,
         gems INT NOT NULL DEFAULT 10,
         login_streak INT NOT NULL DEFAULT 0,
@@ -512,6 +513,36 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         'ALTER TABLE users ADD COLUMN gems INT NOT NULL DEFAULT 10 AFTER coins'
       );
       console.log('✅ Added gems column to users table.');
+    }
+
+    const [testAcctCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'is_test_account'");
+    if (!testAcctCols || testAcctCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN is_test_account TINYINT(1) NOT NULL DEFAULT 0 AFTER is_alpha_founder'
+      );
+      console.log('✅ Added is_test_account column to users table.');
+    }
+
+    // Backfill existing test/QA/bot accounts: hide from global leaderboard and disable friend requests by default
+    const [testBackfill]: any = await conn.query(`
+      UPDATE users
+      SET is_test_account = 1,
+          accept_friend_requests = 0
+      WHERE is_test_account = 0
+        AND (
+          LOWER(email) LIKE '%@example.com'
+          OR LOWER(email) LIKE '%@example.org'
+          OR LOWER(email) LIKE '%@example.net'
+          OR LOWER(email) LIKE '%@test.com'
+          OR LOWER(email) LIKE '%@eraspin.test'
+          OR LOWER(email) LIKE '%@test.eraspin.app'
+          OR LOWER(SUBSTRING_INDEX(email, '@', 1)) REGEXP '^(testuser|test|tester|playtest|playtester|qa|demo)([0-9_.-]|$)|[_.-](test|tester)$'
+          OR LOWER(username) REGEXP '^(testuser|test|tester|playtest|playtester|qa|demo)([0-9_.-]|$)|[_.-](test|tester)$'
+          OR LOWER(display_name) REGEXP '(^|[ _.-])(test|tester)([ _.-]|$)'
+        )
+    `);
+    if (testBackfill?.affectedRows > 0) {
+      console.log(`✅ Flagged ${testBackfill.affectedRows} existing test account(s) (hidden from leaderboard & friend requests off).`);
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

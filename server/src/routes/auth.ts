@@ -13,6 +13,7 @@ import {
   getUserEntitlements,
   hashPassword,
   hashResetCode,
+  isTestAccount,
   isValidEmail,
   isValidUsername,
   mapUserRow,
@@ -188,11 +189,13 @@ authRouter.post('/register', async (req: Request, res: Response) => {
 
     const { hash, salt } = hashPassword(password);
     const tagCode = generateTagCode();
+    const isTest = isTestAccount(email, username, displayName);
+    const acceptFriendRequests = isTest ? 0 : 1;
 
     const [insertRes]: any = await pool.query(
-      `INSERT INTO users (username, email, tag_code, display_name, avatar, password_hash, password_salt, last_connection)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NOW())`,
-      [username, email, tagCode, displayName, avatar, hash, salt]
+      `INSERT INTO users (username, email, tag_code, display_name, avatar, password_hash, password_salt, accept_friend_requests, is_test_account, last_connection)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      [username, email, tagCode, displayName, avatar, hash, salt, acceptFriendRequests, isTest ? 1 : 0]
     );
 
     const userId = insertRes.insertId;
@@ -354,11 +357,13 @@ authRouter.post('/google', async (req: Request, res: Response) => {
       const tagCode = generateTagCode();
       // Store a random unguessable password hash for Google-only accounts (has_password = 0)
       const { hash, salt } = hashPassword(crypto.randomBytes(32).toString('hex'));
+      const isTest = isTestAccount(email, username, displayName);
+      const acceptFriendRequests = isTest ? 0 : 1;
 
       const [insertRes]: any = await pool.query(
-        `INSERT INTO users (username, email, tag_code, display_name, avatar, password_hash, password_salt, google_sub, has_password, last_connection)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, NOW())`,
-        [username, email, tagCode, displayName, avatar, hash, salt, googleSub]
+        `INSERT INTO users (username, email, tag_code, display_name, avatar, password_hash, password_salt, google_sub, has_password, accept_friend_requests, is_test_account, last_connection)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NOW())`,
+        [username, email, tagCode, displayName, avatar, hash, salt, googleSub, acceptFriendRequests, isTest ? 1 : 0]
       );
 
       const refOutcome = await applyReferralBonus(insertRes.insertId, req.body?.referralTag);
