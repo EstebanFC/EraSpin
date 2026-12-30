@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Play, X, Sparkles } from 'lucide-react';
+import { AvatarVisual } from './AvatarVisual';
 import { MatchInvite, RumbleVariant } from '../types';
 
 const VARIANT_LABELS: Record<RumbleVariant, string> = {
@@ -34,7 +35,7 @@ export const MatchInviteBanner: React.FC<MatchInviteBannerProps> = ({ invite, on
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-11 h-11 rounded-xl bg-gradient-to-tr from-pink-500/30 to-cyan-500/30 border border-cyan-400/40 flex items-center justify-center text-2xl shrink-0">
-                  {invite.sender.avatar || '🎵'}
+                  <AvatarVisual avatar={invite.sender.avatar || '🎵'} svgSizeClass="w-8 h-8" />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-cyan-300">

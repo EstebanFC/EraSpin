@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Disc3, AlertTriangle } from 'lucide-react';
+import { Disc3, AlertTriangle, UserPlus, Check, X } from 'lucide-react';
 import { HomeScreen } from './pages/HomeScreen';
 import { PassAndPlayScreen } from './pages/PassAndPlayScreen';
 import { RoyalRumbleHostScreen } from './pages/RoyalRumbleHostScreen';
@@ -16,6 +16,8 @@ import { BlitzQuizScreen } from './pages/BlitzQuizScreen';
 import { PrivacyPolicyScreen, LegalPageMode } from './pages/PrivacyPolicyScreen';
 import { BottomNavBar, HubTab } from './components/BottomNavBar';
 import { MatchInviteBanner } from './components/MatchInviteBanner';
+import { AvatarVisual } from './components/AvatarVisual';
+import { playBonus } from './lib/soundFx';
 import { UpdateRequiredScreen, OptionalUpdateBanner } from './components/UpdateRequiredScreen';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { FloatingSupportButton } from './components/FloatingSupportButton';
@@ -154,6 +156,13 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
   const [autoJoinInvite, setAutoJoinInvite] = useState<boolean>(false);
   const [selectedPartyMode, setSelectedPartyMode] = useState<PartyGameMode>('classic');
   const [activeInvite, setActiveInvite] = useState<MatchInvite | null>(null);
+  const [incomingFriendAlert, setIncomingFriendAlert] = useState<{
+    friendshipId?: number;
+    displayName: string;
+    friendTag?: string;
+    avatar: string;
+    avatarEffect?: string | null;
+  } | null>(null);
   const [incomingFriendsCount, setIncomingFriendsCount] = useState<number>(0);
   const [showExitMatchConfirm, setShowExitMatchConfirm] = useState<boolean>(false);
   const [showBackExitToast, setShowBackExitToast] = useState<boolean>(false);
@@ -300,6 +309,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
 
     const onInviteReceived = (invite: MatchInvite) => {
       setActiveInvite(invite);
+      playBonus();
       showWebBackgroundNotification(
         '🎮 ¡Te invitaron a EraSpin Live!',
         `${invite.sender.displayName} te invitó a la sala ${invite.roomCode}. Haz clic para entrar.`,
@@ -312,11 +322,28 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
       );
     };
 
-    const onFriendRequestReceived = () => {
+    const onFriendRequestReceived = (payload?: {
+      friendshipId?: number;
+      from?: {
+        displayName?: string;
+        friendTag?: string;
+        avatar?: string;
+        avatarEffect?: string | null;
+      };
+    }) => {
       setIncomingFriendsCount((prev) => prev + 1);
+      playBonus();
+      const senderName = payload?.from?.displayName || 'Un jugador';
+      setIncomingFriendAlert({
+        friendshipId: payload?.friendshipId,
+        displayName: senderName,
+        friendTag: payload?.from?.friendTag,
+        avatar: payload?.from?.avatar || '🎵',
+        avatarEffect: payload?.from?.avatarEffect || null,
+      });
       showWebBackgroundNotification(
         '👋 Nueva solicitud de amistad',
-        'Alguien quiere agregarte en EraSpin.',
+        `${senderName} quiere agregarte en EraSpin.`,
         () => setScreen('friends')
       );
     };
@@ -537,6 +564,85 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
         onAccept={handleAcceptInvite}
         onDecline={handleDeclineInvite}
       />
+
+      {/* Global Real-Time Friend Request Floating Banner */}
+      {screen !== 'tv' && !activeInvite && incomingFriendAlert && (
+        <div className="fixed top-3 left-0 right-0 z-[68] px-3 flex justify-center pointer-events-none">
+          <div className="pointer-events-auto w-full max-w-[430px] bg-slate-900/95 backdrop-blur-xl border-2 border-pink-500/60 rounded-2xl p-3.5 shadow-[0_12px_40px_rgba(236,72,153,0.35)]">
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-xl bg-pink-500/20 border border-pink-400/40 flex items-center justify-center shrink-0">
+                  <AvatarVisual
+                    avatar={incomingFriendAlert.avatar}
+                    effect={incomingFriendAlert.avatarEffect}
+                    svgSizeClass="w-8 h-8"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-pink-300">
+                    <UserPlus className="w-3 h-3" />
+                    Nueva solicitud de amistad
+                  </div>
+                  <div className="text-sm font-black text-white truncate">
+                    {incomingFriendAlert.displayName} quiere agregarte
+                  </div>
+                  {incomingFriendAlert.friendTag && (
+                    <div className="text-[10px] font-mono text-slate-400 truncate">
+                      {incomingFriendAlert.friendTag}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIncomingFriendAlert(null)}
+                className="text-slate-400 hover:text-white p-1 rounded-lg"
+                aria-label="Cerrar aviso"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 mt-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setIncomingFriendAlert(null);
+                  setScreen('friends');
+                }}
+                className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition"
+              >
+                Ver en Amigos
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const fid = incomingFriendAlert.friendshipId;
+                  setIncomingFriendAlert(null);
+                  if (fid) {
+                    try {
+                      const res = await authFetch('/api/social/friends/respond', {
+                        method: 'POST',
+                        body: JSON.stringify({ friendshipId: fid, action: 'accept' }),
+                      });
+                      if (res.ok) {
+                        setIncomingFriendsCount((c) => Math.max(0, c - 1));
+                      }
+                    } catch {
+                      // ignore
+                    }
+                  } else {
+                    setScreen('friends');
+                  }
+                }}
+                className="py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-lg active:scale-95 transition"
+              >
+                <Check className="w-3.5 h-3.5 stroke-[3]" />
+                Aceptar ahora
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {screen === 'home' && (
         <HomeScreen

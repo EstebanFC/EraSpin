@@ -186,13 +186,46 @@ export function showWebBackgroundNotification(
   ) {
     return;
   }
+
+  const options: NotificationOptions = {
+    body,
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag: `eraspin-${Date.now()}`,
+  };
+
+  // Android Chrome forbids `new Notification()` and requires ServiceWorkerRegistration.showNotification()
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => {
+        if (reg && typeof reg.showNotification === 'function') {
+          return reg.showNotification(title, options);
+        }
+        const n = new Notification(title, options);
+        n.onclick = () => {
+          window.focus();
+          onClick?.();
+          n.close();
+        };
+      })
+      .catch(() => {
+        try {
+          const n = new Notification(title, options);
+          n.onclick = () => {
+            window.focus();
+            onClick?.();
+            n.close();
+          };
+        } catch {
+          // ignore browser restriction
+        }
+      });
+    return;
+  }
+
   try {
-    const n = new Notification(title, {
-      body,
-      icon: '/pwa-192x192.png',
-      badge: '/pwa-192x192.png',
-      tag: `eraspin-${Date.now()}`,
-    });
+    const n = new Notification(title, options);
     n.onclick = () => {
       window.focus();
       onClick?.();

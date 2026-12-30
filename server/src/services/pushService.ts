@@ -184,7 +184,10 @@ export async function sendPushToUser(
       'SELECT token FROM user_push_tokens WHERE user_id = ?',
       [userId]
     );
-    if (!Array.isArray(rows) || rows.length === 0) return { sent: 0, failed: 0 };
+    if (!Array.isArray(rows) || rows.length === 0) {
+      console.log(`[pushService] No registered push tokens for user ${userId}`);
+      return { sent: 0, failed: 0 };
+    }
 
     const accessToken = await getFcmAccessToken(sa);
     if (!accessToken) return { sent: 0, failed: rows.length };
@@ -207,6 +210,7 @@ export async function sendPushToUser(
       await pool.query('DELETE FROM user_push_tokens WHERE token IN (?)', [staleTokens]).catch(() => {});
     }
 
+    console.log(`[pushService] Push to user ${userId} (${payload.data?.type || 'generic'}): sent=${sent}, failed=${failed}`);
     return { sent, failed };
   } catch (err: any) {
     console.warn('[pushService] sendPushToUser warning:', err?.message);
