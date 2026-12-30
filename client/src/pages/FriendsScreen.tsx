@@ -20,7 +20,7 @@ interface FriendsScreenProps {
   initialAddFriendTag?: string;
   onClearInitialAddFriend?: () => void;
   onJoinFriendRoom: (roomCode: string) => void;
-  onCreatePartyRoom?: () => void;
+  onCreatePartyRoom?: (inviteFriendIds?: number[]) => void;
   onIncomingCountChange?: (count: number) => void;
 }
 
@@ -64,7 +64,26 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
   const [searchResults, setSearchResults] = useState<SearchUserResult[]>([]);
   const [copiedTag, setCopiedTag] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
+  const [selectedInviteIds, setSelectedInviteIds] = useState<number[]>([]);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const toggleInviteFriend = (friendId: number) => {
+    setSelectedInviteIds((prev) =>
+      prev.includes(friendId) ? prev.filter((id) => id !== friendId) : [...prev, friendId]
+    );
+  };
+
+  const onlineFriends = friends.filter((f) => f.presence === 'online');
+  const allOnlineSelected =
+    onlineFriends.length > 0 && onlineFriends.every((f) => selectedInviteIds.includes(f.id));
+
+  const toggleSelectAllOnline = () => {
+    if (allOnlineSelected) {
+      setSelectedInviteIds([]);
+    } else {
+      setSelectedInviteIds(onlineFriends.map((f) => f.id));
+    }
+  };
 
   useEffect(() => {
     if (initialAddFriendTag && isAuthenticated) {
@@ -605,9 +624,26 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
 
       {/* Friends List */}
       <section className="flex flex-col gap-2">
-        <h2 className="text-xs font-black uppercase tracking-wider text-slate-400">
-          Tu Lista de Amigos ({friends.length})
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xs font-black uppercase tracking-wider text-slate-400">
+            Tu Lista de Amigos ({friends.length})
+          </h2>
+          {onlineFriends.length >= 2 && onCreatePartyRoom && (
+            <button
+              type="button"
+              onClick={toggleSelectAllOnline}
+              className={`text-[10px] font-bold px-2.5 py-1 rounded-full border transition active:scale-95 ${
+                allOnlineSelected
+                  ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
+                  : 'bg-pink-500/15 border-pink-500/40 text-pink-200 hover:bg-pink-500/25'
+              }`}
+            >
+              {allOnlineSelected
+                ? '✓ Todos seleccionados'
+                : `Seleccionar todos (${onlineFriends.length})`}
+            </button>
+          )}
+        </div>
 
         {friends.length === 0 ? (
           <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-6 text-center">
@@ -680,12 +716,26 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                     </button>
                   ) : isOnline && onCreatePartyRoom ? (
                     <button
-                      onClick={onCreatePartyRoom}
-                      className="bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow active:scale-95 transition"
-                      title="Crear sala Live Party e invitar a este amigo"
+                      type="button"
+                      onClick={() => toggleInviteFriend(friend.id)}
+                      className={`text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 shadow active:scale-95 transition ${
+                        selectedInviteIds.includes(friend.id)
+                          ? 'bg-emerald-500/25 border border-emerald-400/60 text-emerald-200'
+                          : 'bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white'
+                      }`}
+                      title="Seleccionar para invitar a una Sala Live Party"
                     >
-                      <Gamepad2 className="w-3.5 h-3.5" />
-                      Invitar
+                      {selectedInviteIds.includes(friend.id) ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          En grupo
+                        </>
+                      ) : (
+                        <>
+                          <Gamepad2 className="w-3.5 h-3.5" />
+                          Invitar
+                        </>
+                      )}
                     </button>
                   ) : null}
                   <button
@@ -970,6 +1020,61 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
               </div>
             ))}
         </section>
+      )}
+
+      {/* Floating Multi-Friend Party Invite Action Bar */}
+      {selectedInviteIds.length > 0 && onCreatePartyRoom && (
+        <div className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[460px]">
+          <div className="bg-slate-900/95 backdrop-blur-md border border-pink-500/60 rounded-2xl p-2.5 shadow-2xl shadow-pink-950/60 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="flex -space-x-1.5 shrink-0">
+                {friends
+                  .filter((f) => selectedInviteIds.includes(f.id))
+                  .slice(0, 4)
+                  .map((f) => (
+                    <div
+                      key={f.id}
+                      className="w-7 h-7 rounded-full bg-slate-950 border border-pink-400/60 flex items-center justify-center text-sm"
+                    >
+                      <AvatarVisual avatar={f.avatar} effect={f.avatarEffect} svgSizeClass="w-5 h-5" />
+                    </div>
+                  ))}
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-black text-white truncate">
+                  {selectedInviteIds.length}{' '}
+                  {selectedInviteIds.length === 1 ? 'amigo seleccionado' : 'amigos seleccionados'}
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  Les llegará invitación automática al crear sala
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSelectedInviteIds([])}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition"
+                title="Limpiar selección"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const ids = [...selectedInviteIds];
+                  setSelectedInviteIds([]);
+                  onCreatePartyRoom(ids);
+                }}
+                className="bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white text-xs font-black px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-lg active:scale-95 transition"
+              >
+                <Gamepad2 className="w-3.5 h-3.5" />
+                <span>Crear Sala ({selectedInviteIds.length})</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </MobileContainer>
   );

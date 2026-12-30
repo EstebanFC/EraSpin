@@ -21,6 +21,7 @@ import {
   HelpCircle,
   Share2,
   Check,
+  Users,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
@@ -39,6 +40,7 @@ import { LandscapeFullscreenButton, LandscapePromptBanner } from '../components/
 import { ReportSongButton } from '../components/ReportSongButton';
 import { FavoriteSongButton } from '../components/FavoriteSongButton';
 import { ModeInstructionsModal } from '../components/ModeInstructionsModal';
+import { InviteFriendsModal } from '../components/InviteFriendsModal';
 import { PartyChallengeBanner } from '../lib/partyChallenges';
 import {
   LiveReactionsOverlay,
@@ -65,7 +67,8 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
   autoJoin = false,
   onBackToHome,
 }) => {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const [showInviteModal, setShowInviteModal] = useState(false);
   // Join form state
   const [isJoined, setIsJoined] = useState(false);
   const [code, setCode] = useState(initialCode);
@@ -688,15 +691,32 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           </div>
         </div>
 
-        <div className="flex flex-col items-center gap-2.5">
+        <div className="flex flex-col items-center gap-2.5 w-full">
           <LiveReactionBar
             compact
             onSend={(emoji) => socket?.emit('send_reaction', { code: room.code, emoji })}
           />
+          {isAuthenticated && (
+            <button
+              type="button"
+              onClick={() => setShowInviteModal(true)}
+              className="w-full max-w-[320px] py-2.5 rounded-2xl bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/45 text-cyan-200 font-bold text-xs flex items-center justify-center gap-2 transition active:scale-[0.98]"
+            >
+              <Users className="w-4 h-4 text-cyan-400" />
+              Invitar Más Amigos a esta Sala
+            </button>
+          )}
           <div className="text-xs text-slate-400 font-medium">
             Esperando que el Host presione "Iniciar Partida"...
           </div>
         </div>
+
+        <InviteFriendsModal
+          isOpen={showInviteModal}
+          roomCode={room.code}
+          socket={socket}
+          onClose={() => setShowInviteModal(false)}
+        />
       </MobileContainer>
     );
   }

@@ -132,6 +132,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
   };
   const [joinCode, setJoinCode] = useState<string>('');
   const [duelCode, setDuelCode] = useState<string>('');
+  const [pendingPartyInviteIds, setPendingPartyInviteIds] = useState<number[]>([]);
   const [pendingAddFriendTag, setPendingAddFriendTag] = useState<string>(() => {
     try {
       return sessionStorage.getItem('eraspin_pending_add_friend') || '';
@@ -522,7 +523,10 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
             }
           }}
           onIncomingCountChange={setIncomingFriendsCount}
-          onCreatePartyRoom={() => setScreen('royal_rumble_host')}
+          onCreatePartyRoom={(inviteIds) => {
+            setPendingPartyInviteIds(inviteIds && inviteIds.length > 0 ? inviteIds : []);
+            setScreen('royal_rumble_host');
+          }}
           onJoinFriendRoom={(roomCode) => {
             setJoinCode(roomCode.toUpperCase());
             setAutoJoinInvite(true);
@@ -570,7 +574,12 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
       {screen === 'royal_rumble_host' && (
         <RoyalRumbleHostScreen
           socket={socket}
-          onBackToHome={() => setScreen('home')}
+          initialInviteFriendIds={pendingPartyInviteIds}
+          onClearInitialInviteFriends={() => setPendingPartyInviteIds([])}
+          onBackToHome={() => {
+            setPendingPartyInviteIds([]);
+            setScreen('home');
+          }}
         />
       )}
 

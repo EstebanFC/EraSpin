@@ -59,15 +59,21 @@ import { shareMatchResult } from '../lib/share';
 
 interface RoyalRumbleHostScreenProps {
   socket: Socket | null;
+  initialInviteFriendIds?: number[];
+  onClearInitialInviteFriends?: () => void;
   onBackToHome: () => void;
 }
 
 export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   socket,
+  initialInviteFriendIds = [],
+  onClearInitialInviteFriends,
   onBackToHome,
 }) => {
   const { user, isAuthenticated } = useAuth();
   const [showInviteModal, setShowInviteModal] = useState(false);
+  const [autoInvitedIds, setAutoInvitedIds] = useState<number[]>([]);
+  const [inviteToast, setInviteToast] = useState<string | null>(null);
 
   // Setup state
   const [isCreating, setIsCreating] = useState(true);
@@ -276,9 +282,35 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       },
       (res: any) => {
         if (res.success) {
+          const createdCode: string = res.room.code;
           setRoom(res.room);
-          setRoomCode(res.room.code);
+          setRoomCode(createdCode);
           setIsCreating(false);
+
+          // Auto-send live match invites to all friends queued from FriendsScreen!
+          if (initialInviteFriendIds.length > 0) {
+            const uniqueIds = Array.from(new Set(initialInviteFriendIds));
+            const sentIds: number[] = [];
+            let remaining = uniqueIds.length;
+            for (const fid of uniqueIds) {
+              socket.emit('send_match_invite', { roomCode: createdCode, receiverId: fid }, (invRes: any) => {
+                if (invRes?.success) {
+                  sentIds.push(fid);
+                }
+                remaining -= 1;
+                if (remaining <= 0) {
+                  setAutoInvitedIds(sentIds);
+                  if (sentIds.length > 0) {
+                    setInviteToast(
+                      `✅ Invitación enviada en vivo a ${sentIds.length} ${sentIds.length === 1 ? 'amigo' : 'amigos'}`
+                    );
+                    setTimeout(() => setInviteToast(null), 5000);
+                  }
+                }
+              });
+            }
+            onClearInitialInviteFriends?.();
+          }
         } else {
           alert('Error creando sala: ' + res.error);
         }
@@ -516,11 +548,22 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           </div>
         </div>
 
+        {initialInviteFriendIds.length > 0 && (
+          <div className="w-full px-3.5 py-2.5 rounded-2xl bg-cyan-500/15 border border-cyan-400/45 text-cyan-200 text-xs font-bold flex items-center justify-between gap-2">
+            <span>
+              🎉 {initialInviteFriendIds.length}{' '}
+              {initialInviteFriendIds.length === 1 ? 'amigo seleccionado' : 'amigos seleccionados'} — les llegará invitación automática al crear la sala
+            </span>
+          </div>
+        )}
+
         <button
           onClick={handleCreateRoom}
           className="w-full bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black py-3.5 rounded-2xl text-sm shadow-xl glow-cyan transition-all active:scale-[0.98]"
         >
-          Crear Sala Live Party y Generar Código QR
+          {initialInviteFriendIds.length > 0
+            ? `Crear Sala e Invitar a ${initialInviteFriendIds.length} ${initialInviteFriendIds.length === 1 ? 'Amigo' : 'Amigos'}`
+            : 'Crear Sala Live Party y Generar Código QR'}
         </button>
       </MobileContainer>
     );
@@ -572,14 +615,32 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
             Escanea con la cámara del celular para unirte
           </span>
 
+          {inviteToast && (
+            <div className="w-full mt-3 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/45 text-emerald-200 text-xs font-bold text-center">
+              {inviteToast}
+            </div>
+          )}
+
           {/* Joined Players list */}
-          <div className="w-full mt-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
-            <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+          <div className="w-full mt-4 bg-slate-900/90 border border-slate-800 rounded-2xl p-3">
+            <div className="flex items-center justify-between text-xs text-slate-400 mb-2 gap-2">
               <span className="flex items-center gap-1.5 font-bold text-slate-200">
                 <Users className="w-3.5 h-3.5 text-cyan-400" />
                 Jugadores Conectados ({joinedClients.length})
               </span>
-              <span className="text-[10px]">Hasta 16</span>
+              <div className="flex items-center gap-2">
+                {isAuthenticated && (
+                  <button
+                    type="button"
+                    onClick={() => setShowInviteModal(true)}
+                    className="text-[11px] font-black px-2.5 py-1 rounded-full bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/50 text-cyan-200 flex items-center gap-1 active:scale-95 transition"
+                  >
+                    <Users className="w-3 h-3" />
+                    + Invitar
+                  </button>
+                )}
+                <span className="text-[10px]">Hasta 16</span>
+              </div>
             </div>
 
             {joinedClients.length === 0 ? (
@@ -652,6 +713,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           isOpen={showInviteModal}
           roomCode={roomCode}
           socket={socket}
+          initialInvitedIds={autoInvitedIds}
           onClose={() => setShowInviteModal(false)}
         />
       </MobileContainer>
