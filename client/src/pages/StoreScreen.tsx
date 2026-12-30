@@ -18,11 +18,14 @@ import {
   PartyPopper,
   Type,
   Coins,
+  Volume2,
+  Layers,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { KOFI_DONATION_URL } from '../components/FloatingSupportButton';
 import { AvatarVisual } from '../components/AvatarVisual';
+import { DailySpinWheelCard } from '../components/DailySpinWheelCard';
 import { useAuth } from '../context/AuthContext';
 import { getApiUrl } from '../config/api';
 import {
@@ -30,13 +33,16 @@ import {
   VinylSkinId,
   NameStyleId,
   ConfettiStyleId,
+  SfxPackCosmeticId,
+  CardSkinId,
   CONFETTI_STYLES,
   getLobbyFrame,
   getVinylSkin,
+  getCardSkin,
   getNameStyleClass,
 } from '../lib/lobbyFrames';
 import { fireConfetti, fireConfettiPreview } from '../lib/confetti';
-import { playBonus, playTap } from '../lib/soundFx';
+import { playBonus, playTap, previewSfxPack } from '../lib/soundFx';
 
 interface StoreCatalogItem {
   key: string;
@@ -55,7 +61,7 @@ interface StoreCatalogItem {
 
 interface CosmeticItem {
   key: string;
-  type: 'avatar' | 'frame' | 'vinyl' | 'title' | 'name_style' | 'confetti';
+  type: 'avatar' | 'frame' | 'vinyl' | 'title' | 'name_style' | 'confetti' | 'sfx_pack' | 'card_skin';
   name: string;
   icon: string;
   priceCoins: number;
@@ -81,6 +87,8 @@ interface CosmeticItem {
   titleLabel?: string;
   nameStyleId?: NameStyleId;
   confettiId?: ConfettiStyleId;
+  sfxPackId?: SfxPackCosmeticId;
+  cardSkinId?: CardSkinId;
   owned: boolean;
 }
 
@@ -124,7 +132,7 @@ export const StoreScreen: React.FC = () => {
   const { user, isAuthenticated, authFetch, updateProfile, refreshUser, exitGuestToAuth } = useAuth();
   const [activeTab, setActiveTab] = useState<'cosmetics' | 'coins' | 'missions' | 'packs'>('cosmetics');
   const [cosmeticCategory, setCosmeticCategory] = useState<
-    'avatar' | 'frame' | 'name_style' | 'confetti' | 'vinyl' | 'title'
+    'avatar' | 'frame' | 'name_style' | 'confetti' | 'sfx_pack' | 'card_skin' | 'vinyl' | 'title'
   >('avatar');
   const [missionCadence, setMissionCadence] = useState<'daily' | 'weekly' | 'monthly' | 'milestone'>('daily');
   const [missionResets, setMissionResets] = useState<{ daily?: number; weekly?: number; monthly?: number }>({});
@@ -253,6 +261,17 @@ export const StoreScreen: React.FC = () => {
         const res = await updateProfile({ equippedConfetti: item.confettiId });
         if (res.success) {
           fireConfettiPreview(item.confettiId);
+          showNotice(`¡${item.name} equipado!`, true);
+        }
+      } else if (item.type === 'sfx_pack' && item.sfxPackId) {
+        const res = await updateProfile({ equippedSfxPack: item.sfxPackId });
+        if (res.success) {
+          previewSfxPack(item.sfxPackId);
+          showNotice(`¡${item.name} equipado!`, true);
+        }
+      } else if (item.type === 'card_skin' && item.cardSkinId) {
+        const res = await updateProfile({ equippedCardSkin: item.cardSkinId });
+        if (res.success) {
           showNotice(`¡${item.name} equipado!`, true);
         }
       }
@@ -475,14 +494,16 @@ export const StoreScreen: React.FC = () => {
           {/* TAB 1: SPINCOINS COSMETICS */}
           {activeTab === 'cosmetics' && (
             <div className="flex flex-col gap-3.5">
-              {/* 6 Sub-Category Filter Pills */}
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+              {/* 8 Sub-Category Filter Pills */}
+              <div className="grid grid-cols-4 gap-1.5">
                 {(
                   [
                     { id: 'avatar', label: '🎭 Avatares', count: cosmetics.filter((c) => c.type === 'avatar').length },
                     { id: 'frame', label: '🖼️ Marcos', count: cosmetics.filter((c) => c.type === 'frame').length },
                     { id: 'name_style', label: '✨ Nombres', count: cosmetics.filter((c) => c.type === 'name_style').length },
                     { id: 'confetti', label: '🎉 Confetti', count: cosmetics.filter((c) => c.type === 'confetti').length },
+                    { id: 'sfx_pack', label: '🔊 Sonidos', count: cosmetics.filter((c) => c.type === 'sfx_pack').length },
+                    { id: 'card_skin', label: '🃏 Tarjetas', count: cosmetics.filter((c) => c.type === 'card_skin').length },
                     { id: 'vinyl', label: '💿 Vinilos', count: cosmetics.filter((c) => c.type === 'vinyl').length },
                     { id: 'title', label: '🏷️ Títulos', count: cosmetics.filter((c) => c.type === 'title').length },
                   ] as const
@@ -830,6 +851,161 @@ export const StoreScreen: React.FC = () => {
                 </section>
               )}
 
+              {/* Sound FX Packs */}
+              {cosmeticCategory === 'sfx_pack' && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-xs font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
+                    <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
+                    Packs de Sonidos SFX ({cosmetics.filter((c) => c.type === 'sfx_pack').length})
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {cosmetics
+                      .filter((c) => c.type === 'sfx_pack')
+                      .map((item) => {
+                        const isEquipped = item.owned && user?.equippedSfxPack === item.sfxPackId;
+                        return (
+                          <div
+                            key={item.key}
+                            className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 flex flex-col justify-between gap-3"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-lg">{item.icon}</span>
+                                  <span className="text-xs font-black text-white">{item.name}</span>
+                                  <span
+                                    className={`text-[9px] uppercase font-black px-2 py-0.5 rounded-full border ${rarityBadge(
+                                      item.rarity
+                                    )}`}
+                                  >
+                                    {item.rarity}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-400 mt-1 leading-snug">{item.description}</p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => previewSfxPack(item.sfxPackId)}
+                                className="shrink-0 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-black text-cyan-200 transition active:scale-95"
+                              >
+                                Probar 🔊
+                              </button>
+                            </div>
+
+                            {item.owned ? (
+                              <button
+                                type="button"
+                                disabled={isEquipped || busyKey !== null}
+                                onClick={() => handleEquipCosmetic(item)}
+                                className={`w-full py-2 rounded-xl text-xs font-black transition ${
+                                  isEquipped
+                                    ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300'
+                                    : 'bg-cyan-600 hover:bg-cyan-500 text-white'
+                                }`}
+                              >
+                                {isEquipped ? 'Sonido Equipado ✓' : 'Equipar Sonido'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyKey !== null}
+                                onClick={() => handleBuyCosmetic(item)}
+                                className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
+                              >
+                                {busyKey === item.key ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <>
+                                    <span>🪙 {item.priceCoins}</span>
+                                    <span>Canjear</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              )}
+
+              {/* Timeline Revealed Card Skins */}
+              {cosmeticCategory === 'card_skin' && (
+                <section className="flex flex-col gap-2.5">
+                  <h2 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-amber-400" />
+                    Skins de Tarjetas del Timeline ({cosmetics.filter((c) => c.type === 'card_skin').length})
+                  </h2>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {cosmetics
+                      .filter((c) => c.type === 'card_skin')
+                      .map((item) => {
+                        const cSkin = getCardSkin(item.cardSkinId);
+                        const isEquipped = item.owned && user?.equippedCardSkin === item.cardSkinId;
+                        return (
+                          <div
+                            key={item.key}
+                            className={`rounded-2xl p-3 border flex flex-col justify-between gap-2.5 ${cSkin.backCardClass}`}
+                          >
+                            <div className="flex flex-col items-center text-center gap-1.5">
+                              {/* Mini Timeline Card Preview */}
+                              <div className="w-full flex items-center justify-between px-1">
+                                <span className={`text-[9px] font-black uppercase ${cSkin.yearLabelClass}`}>Año</span>
+                                <span className={`text-[11px] font-black px-2 py-0.5 rounded ${cSkin.yearBadgeClass}`}>
+                                  1985
+                                </span>
+                              </div>
+                              <div className={`w-12 h-12 rounded-xl bg-slate-950/90 border flex items-center justify-center text-2xl ${cSkin.coverBorderClass}`}>
+                                {item.icon}
+                              </div>
+                              <span
+                                className={`text-[9px] uppercase font-black px-2 py-0.5 rounded-full border ${rarityBadge(
+                                  item.rarity
+                                )}`}
+                              >
+                                {item.rarity}
+                              </span>
+                              <div className="text-xs font-black text-white leading-tight">{item.name}</div>
+                              <p className="text-[10px] text-slate-300/90 leading-snug">{item.description}</p>
+                            </div>
+
+                            {item.owned ? (
+                              <button
+                                type="button"
+                                disabled={isEquipped || busyKey !== null}
+                                onClick={() => handleEquipCosmetic(item)}
+                                className={`w-full py-2 rounded-xl text-[11px] font-black transition ${
+                                  isEquipped
+                                    ? 'bg-emerald-500/25 border border-emerald-400/60 text-emerald-200'
+                                    : 'bg-white/15 hover:bg-white/25 text-white border border-white/25'
+                                }`}
+                              >
+                                {isEquipped ? 'Tarjeta Equipada ✓' : 'Equipar Tarjetas'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyKey !== null}
+                                onClick={() => handleBuyCosmetic(item)}
+                                className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 disabled:opacity-50 text-slate-950 font-black text-xs flex items-center justify-center gap-1"
+                              >
+                                {busyKey === item.key ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <>
+                                    <span>🪙 {item.priceCoins}</span>
+                                    <span>Canjear</span>
+                                  </>
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              )}
+
               {/* Custom Vinyl Skins */}
               {cosmeticCategory === 'vinyl' && (
                 <section className="flex flex-col gap-2.5">
@@ -980,9 +1156,17 @@ export const StoreScreen: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 2: SPINCOINS PACKS (Future Monetization + Alpha Tester Bonus) */}
+          {/* TAB 2: SPINCOINS PACKS + DAILY SPIN WHEEL + ALPHA BONUS */}
           {activeTab === 'coins' && (
             <div className="flex flex-col gap-3.5">
+              {/* Daily Free Spin Wheel */}
+              <DailySpinWheelCard
+                onCoinsWon={(newCoins, msg) => {
+                  setCoins(newCoins);
+                  showNotice(msg, true);
+                }}
+              />
+
               {/* Alpha Tester Free SpinCoins Gift */}
               {isAlphaPhase && (
                 <div className="bg-gradient-to-r from-amber-950/80 via-slate-900 to-emerald-950/70 border border-amber-400/55 rounded-3xl p-4 flex flex-col gap-3 shadow-xl">

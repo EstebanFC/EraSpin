@@ -39,11 +39,14 @@ export interface PublicUserProfile {
   equippedVinyl?: string | null;
   equippedNameStyle?: string | null;
   equippedConfetti?: string | null;
+  equippedSfxPack?: string | null;
+  equippedCardSkin?: string | null;
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins: number;
   loginStreak?: number;
   lastDailyClaimDate?: string | null;
+  lastWheelSpinDate?: string | null;
   referralsCount?: number;
   entitlements?: string[];
   isAdmin?: boolean;
@@ -204,11 +207,14 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
     equippedVinyl: row.equipped_vinyl ? String(row.equipped_vinyl) : null,
     equippedNameStyle: row.equipped_name_style ? String(row.equipped_name_style) : null,
     equippedConfetti: row.equipped_confetti ? String(row.equipped_confetti) : null,
+    equippedSfxPack: row.equipped_sfx_pack ? String(row.equipped_sfx_pack) : null,
+    equippedCardSkin: row.equipped_card_skin ? String(row.equipped_card_skin) : null,
     avatarEffect: row.avatar_effect ? String(row.avatar_effect) : null,
     isAlphaFounder: row.is_alpha_founder === undefined ? true : Boolean(row.is_alpha_founder),
     coins: row.coins === undefined ? 150 : Number(row.coins || 0),
     loginStreak: Number(row.login_streak || 0),
     lastDailyClaimDate: row.last_daily_claim_date ? String(row.last_daily_claim_date) : null,
+    lastWheelSpinDate: row.last_wheel_spin_date ? String(row.last_wheel_spin_date) : null,
     referralsCount: Number(row.referrals_count || 0),
   };
   if (includeEmail) {

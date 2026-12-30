@@ -3,6 +3,7 @@ import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
 import { initGoogleSignIn, requestGoogleIdToken, signOutGoogleBestEffort } from '../lib/googleAuth';
 import { setActiveConfettiStyle } from '../lib/confetti';
+import { setActiveSfxPack } from '../lib/soundFx';
 import { clearPendingReferralTag, getPendingReferralTag } from '../lib/referral';
 import { UserProfile } from '../types';
 
@@ -51,6 +52,8 @@ interface AuthContextValue {
     equippedVinyl?: string | null;
     equippedNameStyle?: string | null;
     equippedConfetti?: string | null;
+    equippedSfxPack?: string | null;
+    equippedCardSkin?: string | null;
     avatarEffect?: string | null;
   }) => Promise<AuthActionResult>;
   refreshUser: () => Promise<void>;
@@ -146,10 +149,11 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
     });
   }, [refreshUser]);
 
-  // Sync user's equipped confetti style globally for all game screens
+  // Sync user's equipped confetti & SFX pack globally for all game screens
   useEffect(() => {
     setActiveConfettiStyle(user?.equippedConfetti ?? null);
-  }, [user?.equippedConfetti]);
+    setActiveSfxPack(user?.equippedSfxPack ?? null);
+  }, [user?.equippedConfetti, user?.equippedSfxPack]);
 
   // Bind socket to authenticated user for live presence, invites & XP sync
   useEffect(() => {

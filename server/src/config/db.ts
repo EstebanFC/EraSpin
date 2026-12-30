@@ -157,11 +157,14 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         equipped_vinyl VARCHAR(24) NULL DEFAULT NULL,
         equipped_name_style VARCHAR(24) NULL DEFAULT NULL,
         equipped_confetti VARCHAR(24) NULL DEFAULT NULL,
+        equipped_sfx_pack VARCHAR(24) NULL DEFAULT NULL,
+        equipped_card_skin VARCHAR(24) NULL DEFAULT NULL,
         avatar_effect VARCHAR(24) NULL DEFAULT NULL,
         is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
         coins INT NOT NULL DEFAULT 150,
         login_streak INT NOT NULL DEFAULT 0,
         last_daily_claim_date VARCHAR(10) NULL DEFAULT NULL,
+        last_wheel_spin_date VARCHAR(10) NULL DEFAULT NULL,
         referred_by_user_id INT NULL DEFAULT NULL,
         referrals_count INT NOT NULL DEFAULT 0,
         xp INT NOT NULL DEFAULT 0,
@@ -476,6 +479,30 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         'ALTER TABLE users ADD COLUMN referrals_count INT NOT NULL DEFAULT 0 AFTER referred_by_user_id'
       );
       console.log('✅ Added referrals_count column to users table.');
+    }
+
+    const [sfxPackCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'equipped_sfx_pack'");
+    if (!sfxPackCols || sfxPackCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN equipped_sfx_pack VARCHAR(24) NULL DEFAULT NULL AFTER equipped_confetti'
+      );
+      console.log('✅ Added equipped_sfx_pack column to users table.');
+    }
+
+    const [cardSkinCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'equipped_card_skin'");
+    if (!cardSkinCols || cardSkinCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN equipped_card_skin VARCHAR(24) NULL DEFAULT NULL AFTER equipped_sfx_pack'
+      );
+      console.log('✅ Added equipped_card_skin column to users table.');
+    }
+
+    const [wheelDateCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'last_wheel_spin_date'");
+    if (!wheelDateCols || wheelDateCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN last_wheel_spin_date VARCHAR(10) NULL DEFAULT NULL AFTER last_daily_claim_date'
+      );
+      console.log('✅ Added last_wheel_spin_date column to users table.');
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

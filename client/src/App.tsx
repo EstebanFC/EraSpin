@@ -12,6 +12,7 @@ import { StoreScreen } from './pages/StoreScreen';
 import { DailyChallengeScreen } from './pages/DailyChallengeScreen';
 import { SoloEndlessScreen } from './pages/SoloEndlessScreen';
 import { DuelScreen } from './pages/DuelScreen';
+import { BlitzQuizScreen } from './pages/BlitzQuizScreen';
 import { PrivacyPolicyScreen, LegalPageMode } from './pages/PrivacyPolicyScreen';
 import { BottomNavBar, HubTab } from './components/BottomNavBar';
 import { MatchInviteBanner } from './components/MatchInviteBanner';
@@ -35,6 +36,7 @@ type AppScreen =
   | 'daily_challenge'
   | 'solo_endless'
   | 'duel'
+  | 'blitz_quiz'
   | 'pass_and_play'
   | 'royal_rumble_host'
   | 'royal_rumble_player'
@@ -157,7 +159,8 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     s === 'royal_rumble_player' ||
     s === 'daily_challenge' ||
     s === 'solo_endless' ||
-    s === 'duel';
+    s === 'duel' ||
+    s === 'blitz_quiz';
 
   // Clean sensitive reset code out of the browser URL right away
   useEffect(() => {
@@ -494,6 +497,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
           }}
           onSelectDailyChallenge={isAuthenticated ? () => setScreen('daily_challenge') : undefined}
           onSelectSoloEndless={() => setScreen('solo_endless')}
+          onSelectBlitzQuiz={() => setScreen('blitz_quiz')}
           onSelectDuel={() => {
             setDuelCode('');
             setScreen('duel');
@@ -536,6 +540,10 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
 
       {screen === 'daily_challenge' && isAuthenticated && (
         <DailyChallengeScreen onBackToHome={() => setScreen('home')} />
+      )}
+
+      {screen === 'blitz_quiz' && (
+        <BlitzQuizScreen onBackToHome={() => setScreen('home')} />
       )}
 
       {screen === 'solo_endless' && (

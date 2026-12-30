@@ -18,6 +18,7 @@ import {
   Infinity as InfinityIcon,
   Swords,
   Lock,
+  Zap,
 } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
@@ -36,6 +37,7 @@ interface HomeScreenProps {
   onSelectJoinRoom: (code?: string) => void;
   onSelectDailyChallenge?: () => void;
   onSelectSoloEndless?: () => void;
+  onSelectBlitzQuiz?: () => void;
   onSelectDuel?: () => void;
   onSelectTvMode?: () => void;
   onOpenProfile?: () => void;
@@ -47,6 +49,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onSelectJoinRoom,
   onSelectDailyChallenge,
   onSelectSoloEndless,
+  onSelectBlitzQuiz,
   onSelectDuel,
   onSelectTvMode,
   onOpenProfile,
@@ -401,9 +404,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </div>
         </div>
 
-        {/* Solo Endless & Async 1v1 Duel Strips */}
-        {(onSelectSoloEndless || onSelectDuel) && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
+        {/* Quick Modes: Blitz Quiz, Solo Endless & Async 1v1 Duel */}
+        {(onSelectBlitzQuiz || onSelectSoloEndless || onSelectDuel) && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 w-full">
+            {onSelectBlitzQuiz && (
+              <button
+                type="button"
+                onClick={onSelectBlitzQuiz}
+                className="w-full bg-gradient-to-r from-amber-950/75 via-slate-900/95 to-pink-950/60 hover:from-amber-900/75 hover:to-pink-900/60 border border-amber-400/50 hover:border-amber-300 text-slate-100 px-4 py-3 rounded-2xl flex items-center justify-between gap-3 shadow-lg transition-all active:scale-[0.99]"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-slate-950 shadow shrink-0">
+                    <Zap className="w-5 h-5" />
+                  </div>
+                  <div className="text-left min-w-0">
+                    <div className="font-black text-xs tracking-wide flex items-center gap-1.5 text-white flex-wrap">
+                      <span>QUIZ RELÁMPAGO</span>
+                      <span className="bg-amber-400/25 text-amber-200 border border-amber-400/50 text-[9px] px-1.5 py-0.5 rounded-full font-mono uppercase font-bold">
+                        NUEVO
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-amber-100/75 truncate">
+                      10 rolas • 4 opciones • 12s
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-amber-300 shrink-0" />
+              </button>
+            )}
+
             {onSelectSoloEndless && (
               <button
                 type="button"

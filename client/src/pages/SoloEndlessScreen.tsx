@@ -21,6 +21,7 @@ import { VinylCard } from '../components/VinylCard';
 import { TimelineTrack } from '../components/TimelineTrack';
 import { ReportSongButton } from '../components/ReportSongButton';
 import { FavoriteSongButton } from '../components/FavoriteSongButton';
+import { ShareResultImageButton } from '../components/ShareResultImageButton';
 import { useAuth } from '../context/AuthContext';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { getApiUrl } from '../config/api';
@@ -522,6 +523,26 @@ export const SoloEndlessScreen: React.FC<SoloEndlessScreenProps> = ({ onBackToHo
             {shareMsg ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
             <span>{shareMsg || 'Compartir Récord'}</span>
           </button>
+
+          <ShareResultImageButton
+            className="w-full"
+            filename="eraspin-solitario.png"
+            options={{
+              modeBadge: 'Solitario Infinito ♾️',
+              headline: `${score} ROLAS`,
+              subline: isNewRecord ? '🏆 ¡Nuevo Récord Personal!' : `Mejor récord: ${bestScore} canciones`,
+              playerName: user?.displayName || 'Jugador EraSpin',
+              playerAvatar: user?.avatar || '🎵',
+              playerLevel: user?.level,
+              stats: [
+                { label: 'Racha', value: `${score}` },
+                { label: 'Récord', value: `${bestScore}` },
+                { label: 'XP', value: isAuthenticated ? `+${xpEarned}` : 'Invitado' },
+              ],
+              accentFrom: '#6366f1',
+              accentTo: '#ec4899',
+            }}
+          />
 
           <div className="grid grid-cols-2 gap-2 w-full">
             <button

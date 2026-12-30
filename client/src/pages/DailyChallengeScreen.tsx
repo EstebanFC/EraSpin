@@ -18,6 +18,7 @@ import { VinylCard } from '../components/VinylCard';
 import { TimelineTrack } from '../components/TimelineTrack';
 import { ReportSongButton } from '../components/ReportSongButton';
 import { FavoriteSongButton } from '../components/FavoriteSongButton';
+import { ShareResultImageButton } from '../components/ShareResultImageButton';
 import { useAuth } from '../context/AuthContext';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
 import { fireConfetti, resetConfetti } from '../lib/confetti';
@@ -53,7 +54,7 @@ function isValidPlacement(timeline: TimelineCard[], slotIndex: number, year: num
 }
 
 export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({ onBackToHome }) => {
-  const { isAuthenticated, authFetch, refreshUser } = useAuth();
+  const { user, isAuthenticated, authFetch, refreshUser } = useAuth();
   const { isPlaying, progress, currentTime, playSong, stop, toggle } = useAudioPlayer();
 
   const [loading, setLoading] = useState(true);
@@ -382,6 +383,26 @@ export const DailyChallengeScreen: React.FC<DailyChallengeScreenProps> = ({ onBa
             {shareFeedback ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
             <span>{shareFeedback || 'Compartir Resultado'}</span>
           </button>
+
+          <ShareResultImageButton
+            className="w-full"
+            filename={`eraspin-diario-${challenge.challengeNumber}.png`}
+            options={{
+              modeBadge: `EraSpin Diario #${challenge.challengeNumber}`,
+              headline: `${finalSummary.score} / ${finalSummary.total}`,
+              subline: finalSummary.results.map((ok) => (ok ? '🟩' : '🟥')).join(' '),
+              playerName: user?.displayName || 'Jugador EraSpin',
+              playerAvatar: user?.avatar || '🎵',
+              playerLevel: user?.level,
+              stats: [
+                { label: 'Racha', value: `🔥 ${finalSummary.dailyStreak}d` },
+                { label: 'XP Ganada', value: `+${finalSummary.xpAwarded}` },
+                { label: 'Fecha', value: challenge.date.slice(5) },
+              ],
+              accentFrom: '#f59e0b',
+              accentTo: '#ec4899',
+            }}
+          />
 
           <button
             onClick={onBackToHome}

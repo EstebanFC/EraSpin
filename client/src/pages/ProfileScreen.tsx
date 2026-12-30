@@ -29,6 +29,7 @@ import {
   Tag,
   PartyPopper,
   Type,
+  Layers,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { AchievementsShowcase } from '../components/AchievementsShowcase';
@@ -44,16 +45,20 @@ import {
   SHOP_TITLES,
   NAME_STYLES,
   CONFETTI_STYLES,
+  SFX_PACKS,
+  CARD_SKINS,
   LobbyFrameId,
   AvatarEffectId,
   VinylSkinId,
   NameStyleId,
   ConfettiStyleId,
+  SfxPackCosmeticId,
+  CardSkinId,
   getLobbyFrame,
   getNameStyleClass,
 } from '../lib/lobbyFrames';
 import { fireConfettiPreview } from '../lib/confetti';
-import { isSfxMuted, toggleSfxMuted } from '../lib/soundFx';
+import { isSfxMuted, toggleSfxMuted, previewSfxPack } from '../lib/soundFx';
 
 interface ProfileScreenProps {
   onOpenPrivacyPolicy?: () => void;
@@ -87,6 +92,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
   const [savingVinyl, setSavingVinyl] = useState(false);
   const [savingNameStyle, setSavingNameStyle] = useState(false);
   const [savingConfetti, setSavingConfetti] = useState(false);
+  const [savingSfx, setSavingSfx] = useState(false);
+  const [savingCardSkin, setSavingCardSkin] = useState(false);
   const [sfxMuted, setSfxMutedState] = useState<boolean>(() => isSfxMuted());
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -192,6 +199,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
     if (res.success) {
       fireConfettiPreview(confettiId);
     }
+  };
+
+  const handleSelectSfx = async (packId: SfxPackCosmeticId) => {
+    if (savingSfx) return;
+    setSavingSfx(true);
+    const res = await updateProfile({ equippedSfxPack: packId === 'default' ? null : packId });
+    setSavingSfx(false);
+    if (res.success) {
+      previewSfxPack(packId);
+    }
+  };
+
+  const handleSelectCardSkin = async (skinId: CardSkinId) => {
+    if (savingCardSkin) return;
+    setSavingCardSkin(true);
+    await updateProfile({ equippedCardSkin: skinId === 'default' ? null : skinId });
+    setSavingCardSkin(false);
   };
 
   const handleCopyTag = async () => {
@@ -756,6 +780,95 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                       />
                     ))}
                   </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editable SFX Sound Pack */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-bold text-cyan-300 flex items-center gap-1">
+              <Volume2 className="w-3.5 h-3.5" /> Pack de Sonidos SFX (🪙)
+            </label>
+            <span className="text-[10px] text-slate-400">Toca para equipar y escuchar</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {SFX_PACKS.map((sfx) => {
+              const currentId: SfxPackCosmeticId = (user.equippedSfxPack as SfxPackCosmeticId) || 'default';
+              const isSelected = currentId === sfx.id;
+              const unlocked =
+                sfx.id === 'default' ||
+                Boolean(sfx.requiresKey && (user.entitlements || []).includes(sfx.requiresKey));
+              return (
+                <button
+                  key={sfx.id}
+                  type="button"
+                  disabled={!unlocked || savingSfx}
+                  onClick={() => handleSelectSfx(sfx.id)}
+                  className={`rounded-xl px-2.5 py-2 border text-left transition flex flex-col gap-0.5 ${
+                    isSelected
+                      ? 'bg-cyan-500/20 border-cyan-400 ring-1 ring-cyan-400/50'
+                      : unlocked
+                        ? 'bg-slate-950/80 border-slate-800 hover:border-cyan-400/50'
+                        : 'bg-slate-950/40 border-slate-800/60 opacity-45 cursor-not-allowed'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-black text-white truncate">
+                      {sfx.icon} {sfx.name}
+                    </span>
+                    {isSelected ? (
+                      <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                    ) : !unlocked ? (
+                      <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                    ) : null}
+                  </div>
+                  <span className="text-[9px] text-slate-400 truncate">{sfx.tagline}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Editable Timeline Card Skin */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11px] font-bold text-amber-300 flex items-center gap-1">
+              <Layers className="w-3.5 h-3.5" /> Skin de Tarjetas del Timeline (🪙)
+            </label>
+            <span className="text-[10px] text-slate-400">Se guarda al instante</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {CARD_SKINS.map((cs) => {
+              const currentId: CardSkinId = (user.equippedCardSkin as CardSkinId) || 'default';
+              const isSelected = currentId === cs.id;
+              const unlocked =
+                cs.id === 'default' ||
+                Boolean(cs.requiresKey && (user.entitlements || []).includes(cs.requiresKey));
+              return (
+                <button
+                  key={cs.id}
+                  type="button"
+                  disabled={!unlocked || savingCardSkin}
+                  onClick={() => handleSelectCardSkin(cs.id)}
+                  className={`rounded-xl px-2.5 py-2 border text-left transition flex items-center justify-between gap-1.5 ${
+                    isSelected
+                      ? 'bg-amber-500/20 border-amber-400 ring-1 ring-amber-400/50'
+                      : unlocked
+                        ? 'bg-slate-950/80 border-slate-800 hover:border-amber-400/50'
+                        : 'bg-slate-950/40 border-slate-800/60 opacity-45 cursor-not-allowed'
+                  }`}
+                >
+                  <span className="text-[11px] font-black text-white truncate">
+                    {cs.icon} {cs.name}
+                  </span>
+                  {isSelected ? (
+                    <Check className="w-3 h-3 text-emerald-400 shrink-0" />
+                  ) : !unlocked ? (
+                    <Lock className="w-3 h-3 text-slate-500 shrink-0" />
+                  ) : null}
                 </button>
               );
             })}

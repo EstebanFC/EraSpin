@@ -133,11 +133,14 @@ export interface UserProfile {
   equippedVinyl?: string | null;
   equippedNameStyle?: string | null;
   equippedConfetti?: string | null;
+  equippedSfxPack?: string | null;
+  equippedCardSkin?: string | null;
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins?: number;
   loginStreak?: number;
   lastDailyClaimDate?: string | null;
+  lastWheelSpinDate?: string | null;
   referralsCount?: number;
   entitlements?: string[];
   isAdmin?: boolean;

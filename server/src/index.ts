@@ -9,6 +9,7 @@ import { authRouter } from './routes/auth.js';
 import { socialRouter } from './routes/social.js';
 import { adminRouter } from './routes/admin.js';
 import { storeRouter } from './routes/store.js';
+import { quizRouter } from './routes/quiz.js';
 import { setupGameSockets } from './sockets/gameSocket.js';
 
 dotenv.config();
@@ -37,6 +38,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/social', socialRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/store', storeRouter);
+app.use('/api/quiz', quizRouter);
 app.use('/api', apiRouter);
 
 // Health check

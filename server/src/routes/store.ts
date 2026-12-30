@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
 import { pool } from '../config/db.js';
 import {
@@ -134,7 +135,7 @@ export const ALLOWED_LOBBY_FRAMES = new Set([
 // --- SpinCoins Cosmetic Catalog ---
 export interface CosmeticStoreItem {
   key: string;
-  type: 'avatar' | 'frame' | 'vinyl' | 'title' | 'name_style' | 'confetti';
+  type: 'avatar' | 'frame' | 'vinyl' | 'title' | 'name_style' | 'confetti' | 'sfx_pack' | 'card_skin';
   name: string;
   icon: string;
   priceCoins: number;
@@ -160,6 +161,8 @@ export interface CosmeticStoreItem {
   titleLabel?: string;
   nameStyleId?: string;
   confettiId?: string;
+  sfxPackId?: string;
+  cardSkinId?: string;
 }
 
 export interface SpinCoinPack {
@@ -767,6 +770,88 @@ export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
     description: 'Lluvia arcoíris completa con impulso extra de fiesta.',
     confettiId: 'rainbow_mega',
   },
+  // Sound FX Packs (Web Audio Synthesized, 0 KB overhead)
+  {
+    key: 'cos_sfx_arcade',
+    type: 'sfx_pack',
+    name: 'Sonidos 8-Bit Arcade',
+    icon: '🕹️',
+    priceCoins: 850,
+    rarity: 'comun',
+    description: 'Efectos retro chiptune de consola clásica al acertar, fallar y ganar.',
+    sfxPackId: 'arcade',
+  },
+  {
+    key: 'cos_sfx_synthwave',
+    type: 'sfx_pack',
+    name: 'Sonidos Synthwave 80s',
+    icon: '🌆',
+    priceCoins: 1150,
+    rarity: 'epico',
+    description: 'Acordes analógicos neón ochenteros para tus partidas.',
+    sfxPackId: 'synthwave',
+  },
+  {
+    key: 'cos_sfx_airhorn',
+    type: 'sfx_pack',
+    name: 'DJ Airhorn Fiesta',
+    icon: '🎺',
+    priceCoins: 1350,
+    rarity: 'epico',
+    description: 'Clásica bocina DJ de fiesta y drops épicos al acertar y ganar.',
+    sfxPackId: 'airhorn',
+  },
+  {
+    key: 'cos_sfx_stadium',
+    type: 'sfx_pack',
+    name: 'Ovación de Estadio',
+    icon: '🏟️',
+    priceCoins: 1650,
+    rarity: 'legendario',
+    description: 'Fanfarria de trompetas triunfales + aura de ovación al ganar.',
+    sfxPackId: 'stadium',
+  },
+  // Timeline Revealed Card Skins
+  {
+    key: 'cos_card_cyber',
+    type: 'card_skin',
+    name: 'Tarjetas Neón Cyber',
+    icon: '⚡',
+    priceCoins: 950,
+    rarity: 'comun',
+    description: 'Viste todas tus tarjetas reveladas del timeline con borde rosa-cian.',
+    cardSkinId: 'card_cyber',
+  },
+  {
+    key: 'cos_card_cassette',
+    type: 'card_skin',
+    name: 'Tarjetas Cassette 90s',
+    icon: '📼',
+    priceCoins: 1200,
+    rarity: 'epico',
+    description: 'Estilo retro noventero violeta y atardecer en toda tu línea.',
+    cardSkinId: 'card_cassette',
+  },
+  {
+    key: 'cos_card_ice',
+    type: 'card_skin',
+    name: 'Tarjetas Cristal Ártico',
+    icon: '❄️',
+    priceCoins: 1350,
+    rarity: 'epico',
+    description: 'Acabado azul cristalino brillante con placa de año helada.',
+    cardSkinId: 'card_ice',
+  },
+  {
+    key: 'cos_card_gold_vip',
+    type: 'card_skin',
+    name: 'Tarjetas Oro VIP',
+    icon: '👑',
+    priceCoins: 1900,
+    rarity: 'legendario',
+    description: 'Tarjetas doradas de lujo con placa metálica resplandeciente.',
+    cardSkinId: 'card_gold_vip',
+  },
 ];
 
 type MissionCadence = 'daily' | 'weekly' | 'monthly' | 'milestone';
@@ -1195,6 +1280,92 @@ storeRouter.post('/daily-bonus/claim', requireAuth, async (req: AuthenticatedReq
   } catch (err: any) {
     console.error('[store/daily-bonus/claim error]:', err.message);
     return res.status(500).json({ success: false, error: 'No se pudo reclamar el bono diario.' });
+  }
+});
+
+// --- Daily SpinCoins Wheel (1 free spin per day) ---
+const WHEEL_SEGMENTS = [
+  { label: '+25 🪙', coins: 25, weight: 28, color: '#0ea5e9' },
+  { label: '+40 🪙', coins: 40, weight: 22, color: '#8b5cf6' },
+  { label: '+60 🪙', coins: 60, weight: 18, color: '#ec4899' },
+  { label: '+80 🪙', coins: 80, weight: 13, color: '#10b981' },
+  { label: '+120 🪙', coins: 120, weight: 9, color: '#f97316' },
+  { label: '+200 🪙', coins: 200, weight: 6, color: '#06b6d4' },
+  { label: '+350 🪙', coins: 350, weight: 3, color: '#a855f7' },
+  { label: '500 👑', coins: 500, weight: 1, color: '#eab308' },
+];
+
+function rollWheelSegment(): number {
+  const totalWeight = WHEEL_SEGMENTS.reduce((sum, s) => sum + s.weight, 0);
+  let r = crypto.randomInt(0, totalWeight);
+  for (let i = 0; i < WHEEL_SEGMENTS.length; i++) {
+    r -= WHEEL_SEGMENTS[i].weight;
+    if (r < 0) return i;
+  }
+  return 0;
+}
+
+// GET /api/store/wheel/status
+storeRouter.get('/wheel/status', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const [[row]]: any = await pool.query(
+      'SELECT coins, last_wheel_spin_date FROM users WHERE id = ? LIMIT 1',
+      [userId]
+    );
+    const today = getMexicoDateString(0);
+    const spunToday = Boolean(row?.last_wheel_spin_date && String(row.last_wheel_spin_date) === today);
+    return res.json({
+      success: true,
+      canSpin: !spunToday,
+      spunToday,
+      coins: Number(row?.coins || 0),
+      segments: WHEEL_SEGMENTS.map(({ label, coins, color }) => ({ label, coins, color })),
+    });
+  } catch (err: any) {
+    console.error('[store/wheel/status error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo consultar la ruleta.' });
+  }
+});
+
+// POST /api/store/wheel/spin
+storeRouter.post('/wheel/spin', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const today = getMexicoDateString(0);
+    const segmentIndex = rollWheelSegment();
+    const segment = WHEEL_SEGMENTS[segmentIndex];
+
+    const [upd]: any = await pool.query(
+      `UPDATE users
+       SET coins = coins + ?, last_wheel_spin_date = ?
+       WHERE id = ? AND (last_wheel_spin_date IS NULL OR last_wheel_spin_date != ?)`,
+      [segment.coins, today, userId, today]
+    );
+
+    if (!upd || upd.affectedRows === 0) {
+      return res.status(409).json({
+        success: false,
+        error: 'Ya usaste tu giro gratis de hoy. ¡Vuelve mañana!',
+      });
+    }
+
+    const [[updated]]: any = await pool.query('SELECT coins FROM users WHERE id = ?', [userId]);
+    return res.status(201).json({
+      success: true,
+      segmentIndex,
+      rewardCoins: segment.coins,
+      label: segment.label,
+      isJackpot: segment.coins >= 350,
+      coins: Number(updated?.coins || 0),
+      message:
+        segment.coins >= 500
+          ? `👑 ¡JACKPOT! Ganaste +${segment.coins} SpinCoins! 🪙`
+          : `🎡 ¡Ganaste +${segment.coins} SpinCoins en la ruleta! 🪙`,
+    });
+  } catch (err: any) {
+    console.error('[store/wheel/spin error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo girar la ruleta.' });
   }
 });
 

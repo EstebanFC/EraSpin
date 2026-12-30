@@ -47,6 +47,10 @@ export type ConfettiStyleId =
   | 'galaxy_stars'
   | 'rainbow_mega';
 
+export type SfxPackCosmeticId = 'default' | 'arcade' | 'synthwave' | 'airhorn' | 'stadium';
+
+export type CardSkinId = 'default' | 'card_cyber' | 'card_cassette' | 'card_ice' | 'card_gold_vip';
+
 export interface LobbyFrameDef {
   id: LobbyFrameId;
   name: string;
@@ -429,6 +433,90 @@ export const CONFETTI_STYLES: ConfettiStyleDef[] = [
   { id: 'galaxy_stars', requiresKey: 'cos_conf_galaxy_stars', name: 'Polvo Estelar', icon: '🌌', swatches: ['#c084fc', '#818cf8', '#38bdf8', '#f8fafc'] },
   { id: 'rainbow_mega', requiresKey: 'cos_conf_rainbow_mega', name: 'Arcoíris Mega', icon: '🎉', swatches: ['#ff2a85', '#facc15', '#4ade80', '#22d3ee', '#a855f7'] },
 ];
+
+export interface SfxPackDef {
+  id: SfxPackCosmeticId;
+  requiresKey?: string;
+  name: string;
+  icon: string;
+  tagline: string;
+}
+
+export const SFX_PACKS: SfxPackDef[] = [
+  { id: 'default', name: 'Clásico EraSpin', icon: '🎵', tagline: 'Arpegios neón originales' },
+  { id: 'arcade', requiresKey: 'cos_sfx_arcade', name: '8-Bit Arcade', icon: '🕹️', tagline: 'Chiptune consola retro' },
+  { id: 'synthwave', requiresKey: 'cos_sfx_synthwave', name: 'Synthwave 80s', icon: '🌆', tagline: 'Acordes analógicos 80s' },
+  { id: 'airhorn', requiresKey: 'cos_sfx_airhorn', name: 'DJ Airhorn', icon: '🎺', tagline: 'Bocina DJ de fiesta' },
+  { id: 'stadium', requiresKey: 'cos_sfx_stadium', name: 'Estadio', icon: '🏟️', tagline: 'Fanfarria + ovación' },
+];
+
+export interface CardSkinDef {
+  id: CardSkinId;
+  requiresKey?: string;
+  name: string;
+  icon: string;
+  backCardClass: string;
+  yearLabelClass: string;
+  yearBadgeClass: string;
+  coverBorderClass: string;
+}
+
+export const CARD_SKINS: CardSkinDef[] = [
+  {
+    id: 'default',
+    name: 'Clásico Ámbar',
+    icon: '🃏',
+    backCardClass: 'border-amber-500/60 bg-gradient-to-b from-slate-900 via-slate-950 to-amber-950/30 glow-amber',
+    yearLabelClass: 'text-amber-400/90',
+    yearBadgeClass: 'bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950',
+    coverBorderClass: 'border-slate-700/60',
+  },
+  {
+    id: 'card_cyber',
+    requiresKey: 'cos_card_cyber',
+    name: 'Neón Cyber',
+    icon: '⚡',
+    backCardClass: 'border-pink-400/80 bg-gradient-to-b from-fuchsia-950/80 via-slate-950 to-cyan-950/65 glow-pink',
+    yearLabelClass: 'text-cyan-300',
+    yearBadgeClass: 'bg-gradient-to-r from-pink-500 to-cyan-400 text-slate-950',
+    coverBorderClass: 'border-pink-400/50',
+  },
+  {
+    id: 'card_cassette',
+    requiresKey: 'cos_card_cassette',
+    name: 'Cassette 90s',
+    icon: '📼',
+    backCardClass: 'border-orange-400/80 bg-gradient-to-b from-purple-950/85 via-slate-950 to-orange-950/60 frame-anim-sunset',
+    yearLabelClass: 'text-orange-300',
+    yearBadgeClass: 'bg-gradient-to-r from-orange-400 via-pink-500 to-purple-500 text-white',
+    coverBorderClass: 'border-orange-400/45',
+  },
+  {
+    id: 'card_ice',
+    requiresKey: 'cos_card_ice',
+    name: 'Cristal Ártico',
+    icon: '❄️',
+    backCardClass: 'border-sky-300/85 bg-gradient-to-b from-sky-950/85 via-slate-950 to-cyan-950/70 frame-anim-ice',
+    yearLabelClass: 'text-sky-200',
+    yearBadgeClass: 'bg-gradient-to-r from-sky-200 to-cyan-400 text-slate-950',
+    coverBorderClass: 'border-sky-300/55',
+  },
+  {
+    id: 'card_gold_vip',
+    requiresKey: 'cos_card_gold_vip',
+    name: 'Oro VIP',
+    icon: '👑',
+    backCardClass: 'border-yellow-300/90 bg-gradient-to-b from-amber-950/90 via-slate-950 to-yellow-950/70 shadow-[0_0_22px_rgba(250,204,21,0.45)]',
+    yearLabelClass: 'text-yellow-300',
+    yearBadgeClass: 'bg-gradient-to-r from-yellow-200 via-amber-400 to-yellow-500 text-slate-950',
+    coverBorderClass: 'border-yellow-400/70',
+  },
+];
+
+export function getCardSkin(skinId?: string | null): CardSkinDef {
+  if (!skinId) return CARD_SKINS[0];
+  return CARD_SKINS.find((c) => c.id === skinId) || CARD_SKINS[0];
+}
 
 export function getLobbyFrame(frameId?: string | null): LobbyFrameDef {
   if (!frameId) return LOBBY_FRAMES[LOBBY_FRAMES.length - 1];

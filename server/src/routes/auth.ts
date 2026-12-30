@@ -444,6 +444,8 @@ const ALLOWED_CONFETTI_SET = new Set([
   'galaxy_stars',
   'rainbow_mega',
 ]);
+const ALLOWED_SFX_PACKS_SET = new Set(['arcade', 'synthwave', 'airhorn', 'stadium']);
+const ALLOWED_CARD_SKINS_SET = new Set(['card_cyber', 'card_cassette', 'card_ice', 'card_gold_vip']);
 
 authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -457,6 +459,8 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
     const hasVinylField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedVinyl');
     const hasNameStyleField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedNameStyle');
     const hasConfettiField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedConfetti');
+    const hasSfxPackField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedSfxPack');
+    const hasCardSkinField = Object.prototype.hasOwnProperty.call(req.body || {}, 'equippedCardSkin');
 
     const nextDisplayName = displayName.length >= 2 ? displayName : req.user!.displayName;
     const nextAvatar = ALLOWED_AVATARS.includes(avatar) ? avatar : req.user!.avatar;
@@ -533,8 +537,32 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
       }
     }
 
+    let nextSfxPack = req.user!.equippedSfxPack ?? null;
+    if (hasSfxPackField) {
+      if (!req.body.equippedSfxPack) {
+        nextSfxPack = null;
+      } else {
+        const candSfx = sanitizeString(req.body.equippedSfxPack, 24);
+        if (ALLOWED_SFX_PACKS_SET.has(candSfx)) {
+          nextSfxPack = candSfx;
+        }
+      }
+    }
+
+    let nextCardSkin = req.user!.equippedCardSkin ?? null;
+    if (hasCardSkinField) {
+      if (!req.body.equippedCardSkin) {
+        nextCardSkin = null;
+      } else {
+        const candCard = sanitizeString(req.body.equippedCardSkin, 24);
+        if (ALLOWED_CARD_SKINS_SET.has(candCard)) {
+          nextCardSkin = candCard;
+        }
+      }
+    }
+
     await pool.query(
-      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ?, equipped_vinyl = ?, equipped_name_style = ?, equipped_confetti = ?, avatar_effect = ? WHERE id = ?',
+      'UPDATE users SET display_name = ?, avatar = ?, accept_friend_requests = ?, equipped_title = ?, equipped_frame = ?, equipped_vinyl = ?, equipped_name_style = ?, equipped_confetti = ?, equipped_sfx_pack = ?, equipped_card_skin = ?, avatar_effect = ? WHERE id = ?',
       [
         nextDisplayName,
         nextAvatar,
@@ -544,6 +572,8 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
         nextVinyl,
         nextNameStyle,
         nextConfetti,
+        nextSfxPack,
+        nextCardSkin,
         nextAvatarEffect,
         userId,
       ]

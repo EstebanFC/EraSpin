@@ -23,6 +23,7 @@ import { MobileContainer } from '../components/MobileContainer';
 import { AudioBar } from '../components/AudioBar';
 import { VinylCard } from '../components/VinylCard';
 import { TimelineTrack } from '../components/TimelineTrack';
+import { ShareResultImageButton } from '../components/ShareResultImageButton';
 import { ReportSongButton } from '../components/ReportSongButton';
 import { FavoriteSongButton } from '../components/FavoriteSongButton';
 import { useAuth } from '../context/AuthContext';
@@ -989,6 +990,26 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
             {shareFeedback ? <Check className="w-4 h-4" /> : <Share2 className="w-4 h-4" />}
             <span>{shareFeedback || 'Compartir Marcador'}</span>
           </button>
+
+          <ShareResultImageButton
+            className="w-full"
+            filename="eraspin-duelo-1v1.png"
+            options={{
+              modeBadge: 'Duelo 1 vs 1 ⚔️',
+              headline: won ? '¡VICTORIA!' : tied ? '¡EMPATE!' : `${verdict.challenger.score} - ${verdict.creator.score}`,
+              subline: `${verdict.challenger.name} (${verdict.challenger.score}/5) vs ${verdict.creator.name} (${verdict.creator.score}/5)`,
+              playerName: verdict.challenger.name,
+              playerAvatar: verdict.challenger.avatar,
+              playerLevel: user?.level,
+              stats: [
+                { label: 'Tu Puntaje', value: `${verdict.challenger.score}/5` },
+                { label: 'Rival', value: `${verdict.creator.score}/5` },
+                { label: 'Tiempo', value: fmtSec(verdict.challenger.timeMs) },
+              ],
+              accentFrom: '#f59e0b',
+              accentTo: '#06b6d4',
+            }}
+          />
 
           <button
             type="button"

@@ -2,7 +2,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Disc3, Music2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { getVinylSkin, VinylSkinId } from '../lib/lobbyFrames';
+import { getVinylSkin, getCardSkin, VinylSkinId, CardSkinId } from '../lib/lobbyFrames';
 
 interface VinylCardProps {
   title?: string;
@@ -14,6 +14,7 @@ interface VinylCardProps {
   size?: 'normal' | 'compact';
   isSelected?: boolean;
   vinylSkinId?: VinylSkinId | null;
+  cardSkinId?: CardSkinId | null;
   onClick?: () => void;
   className?: string;
 }
@@ -28,12 +29,14 @@ export const VinylCard: React.FC<VinylCardProps> = ({
   size = 'normal',
   isSelected = false,
   vinylSkinId,
+  cardSkinId,
   onClick,
   className = '',
 }) => {
   const isCompact = size === 'compact';
   const { user } = useAuth();
   const skin = getVinylSkin(vinylSkinId !== undefined ? vinylSkinId : user?.equippedVinyl);
+  const cardSkin = getCardSkin(cardSkinId !== undefined ? cardSkinId : user?.equippedCardSkin);
 
   return (
     <div
@@ -110,22 +113,22 @@ export const VinylCard: React.FC<VinylCardProps> = ({
           </div>
         </div>
 
-        {/* BACK: Revealed Card (Artwork, Title, Artist & Year) */}
+        {/* BACK: Revealed Card (Artwork, Title, Artist & Year with Equipped Card Skin) */}
         <div
-          className={`absolute inset-0 backface-hidden rotate-y-180 rounded-2xl p-2 flex flex-col justify-between border border-amber-500/60 bg-gradient-to-b from-slate-900 via-slate-950 to-amber-950/30 shadow-2xl overflow-hidden glow-amber`}
+          className={`absolute inset-0 backface-hidden rotate-y-180 rounded-2xl p-2 flex flex-col justify-between border shadow-2xl overflow-hidden ${cardSkin.backCardClass}`}
         >
           {/* Top Year Badge */}
           <div className="w-full flex items-center justify-between pb-1">
-            <span className="text-[11px] font-bold text-amber-400/90 tracking-widest uppercase">
+            <span className={`text-[11px] font-bold tracking-widest uppercase ${cardSkin.yearLabelClass}`}>
               Año
             </span>
-            <span className="bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-base px-2.5 py-0.5 rounded-md shadow-md tracking-wider">
+            <span className={`${cardSkin.yearBadgeClass} font-black text-base px-2.5 py-0.5 rounded-md shadow-md tracking-wider`}>
               {displayYear !== undefined ? displayYear : (year || '????')}
             </span>
           </div>
 
           {/* Cover Art with EraSpin Logo Fallback */}
-          <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-slate-900 border border-slate-700/60 my-auto shadow-md">
+          <div className={`relative w-full aspect-square rounded-xl overflow-hidden bg-slate-900 border ${cardSkin.coverBorderClass} my-auto shadow-md`}>
             <img
               src={coverUrl || '/eraspin-logo.svg'}
               alt={title}
