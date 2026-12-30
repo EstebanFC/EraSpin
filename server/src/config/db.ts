@@ -351,11 +351,25 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         token VARCHAR(255) NOT NULL,
         platform ENUM('android', 'ios', 'web') NOT NULL DEFAULT 'android',
         app_version VARCHAR(20) NULL DEFAULT NULL,
+        last_notified_version VARCHAR(20) NULL DEFAULT NULL,
         updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         UNIQUE KEY uniq_push_token (token),
         KEY idx_push_user (user_id),
         CONSTRAINT fk_push_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS scheduled_update_pushes (
+        id INT NOT NULL AUTO_INCREMENT,
+        target_version VARCHAR(20) NOT NULL,
+        custom_message VARCHAR(180) NULL DEFAULT NULL,
+        status ENUM('pending', 'sent', 'cancelled') NOT NULL DEFAULT 'pending',
+        created_by_user_id INT NULL DEFAULT NULL,
+        sent_count INT NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+        sent_at TIMESTAMP NULL DEFAULT NULL,
+        PRIMARY KEY (id),
+        KEY idx_sched_status (status)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
 
@@ -557,6 +571,14 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
     if (testBackfill?.affectedRows > 0) {
       console.log(`✅ Flagged ${testBackfill.affectedRows} existing test account(s) (hidden from leaderboard & friend requests off).`);
     }
+    const [notifVerCols]: any = await conn.query("SHOW COLUMNS FROM user_push_tokens LIKE 'last_notified_version'");
+    if (!notifVerCols || notifVerCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE user_push_tokens ADD COLUMN last_notified_version VARCHAR(20) NULL DEFAULT NULL AFTER app_version'
+      );
+      console.log('✅ Added last_notified_version column to user_push_tokens table.');
+    }
+
     console.log('✅ Auth & social tables verified.');
   } catch (err) {
     console.error('⚠️ Auto-migration check warning:', err);

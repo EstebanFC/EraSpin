@@ -28,7 +28,20 @@ interface AdminOverviewData {
     pushDevices?: number;
     pushConfigured?: boolean;
     latestAppVersion?: string;
+    quietHours?: {
+      timezone: string;
+      activeStartHour: number;
+      activeEndHour: number;
+      currentHour: number;
+      isQuietHoursNow: boolean;
+    };
   };
+  pendingScheduledPushes?: Array<{
+    id: number;
+    target_version: string;
+    custom_message: string | null;
+    created_at: string;
+  }>;
   recentUsers: Array<{
     id: number;
     username: string;
@@ -89,6 +102,7 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
   const [busyId, setBusyId] = useState<number | null>(null);
   const [notifyVer, setNotifyVer] = useState('');
   const [notifyMsg, setNotifyMsg] = useState('');
+  const [respectQuietHours, setRespectQuietHours] = useState(true);
   const [notifying, setNotifying] = useState(false);
   const [notifyFeedback, setNotifyFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -173,12 +187,14 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
         body: JSON.stringify({
           version: notifyVer.trim() || data?.stats.latestAppVersion || '1.1.6',
           message: notifyMsg.trim() || undefined,
+          respectQuietHours,
         }),
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
         setNotifyFeedback({ ok: true, text: json.message || 'Notificación enviada.' });
         setNotifyMsg('');
+        await loadData();
       } else {
         setNotifyFeedback({ ok: false, text: json?.error || 'No se pudo enviar la notificación.' });
       }
@@ -186,6 +202,18 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
       setNotifyFeedback({ ok: false, text: 'Error de red enviando notificación.' });
     } finally {
       setNotifying(false);
+    }
+  };
+
+  const handleCancelScheduledPush = async (jobId: number) => {
+    try {
+      const res = await authFetch(`/api/admin/notify-update/${jobId}`, { method: 'DELETE' });
+      if (res.ok) {
+        setNotifyFeedback({ ok: true, text: 'Envío programado cancelado.' });
+        await loadData();
+      }
+    } catch {
+      // ignore
     }
   };
 
@@ -326,6 +354,24 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
                           className="col-span-2 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white"
                         />
                       </div>
+                      <label className="flex items-center justify-between gap-2 text-[11px] text-slate-300 cursor-pointer select-none px-0.5">
+                        <span className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={respectQuietHours}
+                            onChange={(e) => setRespectQuietHours(e.target.checked)}
+                            className="accent-cyan-400 rounded"
+                          />
+                          <span>
+                            Respetar horario (9:00 AM – 9:00 PM MX)
+                          </span>
+                        </span>
+                        {data.stats.quietHours?.isQuietHoursNow && (
+                          <span className="text-[10px] font-bold text-amber-300">
+                            🌙 Horario nocturno
+                          </span>
+                        )}
+                      </label>
                       <button
                         type="button"
                         onClick={handleSendUpdatePush}
@@ -333,8 +379,39 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
                         className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 disabled:opacity-50 text-white font-black text-xs flex items-center justify-center gap-1.5"
                       >
                         <Send className="w-3.5 h-3.5" />
-                        {notifying ? 'Enviando Push...' : 'Enviar Alerta de Actualización a Desactualizados'}
+                        {notifying
+                          ? 'Procesando...'
+                          : respectQuietHours && data.stats.quietHours?.isQuietHoursNow
+                            ? '⏰ Programar Alerta para las 9:00 AM'
+                            : 'Enviar Alerta Ahora a Desactualizados'}
                       </button>
+                      {data.pendingScheduledPushes && data.pendingScheduledPushes.length > 0 && (
+                        <div className="space-y-1 pt-1 border-t border-slate-800/80">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                            Programados para las 9:00 AM ({data.pendingScheduledPushes.length})
+                          </div>
+                          {data.pendingScheduledPushes.map((job) => (
+                            <div
+                              key={job.id}
+                              className="flex items-center justify-between gap-2 bg-slate-900/90 border border-amber-500/30 rounded-xl px-2.5 py-1.5 text-[11px]"
+                            >
+                              <div className="min-w-0">
+                                <span className="font-mono font-bold text-amber-200">v{job.target_version}</span>
+                                {job.custom_message && (
+                                  <span className="text-slate-400 ml-1.5 truncate">— {job.custom_message}</span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleCancelScheduledPush(job.id)}
+                                className="text-[10px] font-bold text-rose-300 hover:text-rose-200 shrink-0 px-2 py-0.5 rounded-lg bg-rose-500/10 border border-rose-500/30"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {notifyFeedback && (
                         <div
                           className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border ${

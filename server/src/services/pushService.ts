@@ -1,5 +1,6 @@
 import { GoogleAuth } from 'google-auth-library';
 import { pool } from '../config/db.js';
+import { compareSemver } from '../config/version.js';
 
 interface FirebaseServiceAccount {
   project_id: string;
@@ -276,4 +277,90 @@ export async function sendPushToAllUsers(
   }
 
   return { configured: true, sent, failed, totalTokens: rows.length };
+}
+
+/**
+ * Sends an app-update push notification strictly to native devices running an OLDER semver
+ * than targetVersion that have NOT already been notified for targetVersion (unless forceResend).
+ */
+export async function sendUpdatePushToOutdatedUsers(options: {
+  targetVersion: string;
+  customMessage?: string | null;
+  forceResend?: boolean;
+}): Promise<{ configured: boolean; sent: number; failed: number; totalTokens: number }> {
+  const sa = loadServiceAccount();
+  if (!sa) return { configured: false, sent: 0, failed: 0, totalTokens: 0 };
+
+  const cleanVersion = options.targetVersion.replace(/^v/i, '').trim();
+  const [rows]: any = await pool.query(
+    `SELECT token, app_version, last_notified_version
+     FROM user_push_tokens
+     WHERE platform IN ('android', 'ios')`
+  );
+
+  const eligible = (Array.isArray(rows) ? rows : []).filter((row: any) => {
+    const devVer = row.app_version ? String(row.app_version).trim() : null;
+    if (devVer && compareSemver(devVer, cleanVersion) >= 0) {
+      return false; // Already on targetVersion or newer
+    }
+    if (!options.forceResend && row.last_notified_version && String(row.last_notified_version).trim() === cleanVersion) {
+      return false; // Already notified about this exact version
+    }
+    return true;
+  });
+
+  if (eligible.length === 0) {
+    return { configured: true, sent: 0, failed: 0, totalTokens: 0 };
+  }
+
+  const accessToken = await getFcmAccessToken(sa);
+  if (!accessToken) {
+    return { configured: true, sent: 0, failed: eligible.length, totalTokens: eligible.length };
+  }
+
+  const payload: PushMessagePayload = {
+    title: `🚀 ¡EraSpin v${cleanVersion} disponible!`,
+    body:
+      options.customMessage?.trim() ||
+      'Toca aquí para descargar la nueva versión directo dentro de la app.',
+    channelId: 'eraspin_updates',
+    data: {
+      type: 'app_update',
+      version: cleanVersion,
+    },
+  };
+
+  let sent = 0;
+  let failed = 0;
+  const staleTokens: string[] = [];
+  const notifiedTokens: string[] = [];
+
+  for (const row of eligible) {
+    const tok = String(row.token);
+    const outcome = await sendToToken(sa, accessToken, tok, payload);
+    if (outcome === 'ok') {
+      sent += 1;
+      notifiedTokens.push(tok);
+    } else {
+      failed += 1;
+      if (outcome === 'invalid') staleTokens.push(tok);
+    }
+  }
+
+  if (notifiedTokens.length > 0) {
+    await pool
+      .query('UPDATE user_push_tokens SET last_notified_version = ? WHERE token IN (?)', [
+        cleanVersion,
+        notifiedTokens,
+      ])
+      .catch(() => {});
+  }
+  if (staleTokens.length > 0) {
+    await pool.query('DELETE FROM user_push_tokens WHERE token IN (?)', [staleTokens]).catch(() => {});
+  }
+
+  console.log(
+    `[pushService] Update push v${cleanVersion}: sent=${sent}, failed=${failed}, eligible=${eligible.length}`
+  );
+  return { configured: true, sent, failed, totalTokens: eligible.length };
 }

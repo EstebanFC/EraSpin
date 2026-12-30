@@ -11,6 +11,7 @@ import { adminRouter } from './routes/admin.js';
 import { storeRouter } from './routes/store.js';
 import { quizRouter } from './routes/quiz.js';
 import { setupGameSockets } from './sockets/gameSocket.js';
+import { startPushScheduler } from './services/pushScheduler.js';
 
 dotenv.config();
 
@@ -88,6 +89,7 @@ setupGameSockets(io);
 
 async function start() {
   await testConnection();
+  startPushScheduler();
   server.listen(PORT, () => {
     console.log(`🎵 EraSpin Server running on http://localhost:${PORT}`);
     console.log(`🔌 WebSockets listening on port ${PORT}`);

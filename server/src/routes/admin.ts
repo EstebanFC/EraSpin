@@ -6,7 +6,13 @@ import {
   requireAuth,
   sanitizeString,
 } from '../services/authService.js';
-import { isPushConfigured, sendPushToAllUsers } from '../services/pushService.js';
+import { isPushConfigured, sendUpdatePushToOutdatedUsers } from '../services/pushService.js';
+import {
+  cancelScheduledPushJob,
+  getPendingScheduledPushes,
+  getQuietHoursSummary,
+  scheduleUpdatePushJob,
+} from '../services/pushScheduler.js';
 import { getLatestAppVersion } from '../config/version.js';
 
 export const adminRouter = Router();
@@ -42,6 +48,8 @@ adminRouter.get('/overview', async (_req: AuthenticatedRequest, res: Response) =
     const [[pushStats]]: any = await pool.query(
       'SELECT COUNT(*) AS pushDevices FROM user_push_tokens'
     );
+    const pendingScheduledPushes = await getPendingScheduledPushes();
+    const quietHours = getQuietHoursSummary();
 
     const [recentUsers]: any = await pool.query(`
       SELECT id, username, tag_code, display_name, email, avatar, level, xp, games_played, games_won,
@@ -82,7 +90,9 @@ adminRouter.get('/overview', async (_req: AuthenticatedRequest, res: Response) =
         pushDevices: Number(pushStats?.pushDevices || 0),
         pushConfigured: isPushConfigured(),
         latestAppVersion: getLatestAppVersion(),
+        quietHours,
       },
+      pendingScheduledPushes,
       recentUsers,
       betaTesters,
       songReports,
@@ -184,45 +194,73 @@ adminRouter.delete('/users/:id', async (req: AuthenticatedRequest, res: Response
   }
 });
 
-// POST /api/admin/notify-update — Send push notification to users about a new app release
+// POST /api/admin/notify-update — Send now or schedule for 9:00 AM Mexico time during quiet hours
 adminRouter.post('/notify-update', async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const version = sanitizeString(req.body?.version, 20) || getLatestAppVersion();
+    const version = (sanitizeString(req.body?.version, 20) || getLatestAppVersion()).replace(/^v/i, '').trim();
     const customBody = sanitizeString(req.body?.message, 160);
-    const excludeCurrent = req.body?.excludeUpdated !== false;
+    const respectQuietHours = req.body?.respectQuietHours !== false;
+    const forceSchedule = Boolean(req.body?.scheduleForMorning);
+    const forceResend = Boolean(req.body?.forceResend);
 
-    const result = await sendPushToAllUsers({
-      title: `🚀 ¡EraSpin v${version} disponible!`,
-      body:
-        customBody ||
-        'Toca aquí para descargar la nueva versión directo dentro de la app.',
-      channelId: 'eraspin_updates',
-      onlyNative: true,
-      excludeVersion: excludeCurrent ? version : null,
-      data: {
-        type: 'app_update',
-        version,
-      },
-    });
-
-    if (!result.configured) {
+    if (!isPushConfigured()) {
       return res.status(503).json({
         success: false,
         error:
-          'Firebase Push aún no está configurado en Railway (falta FIREBASE_SERVICE_ACCOUNT_JSON).',
+          'Firebase Push aún no está configurado en Railway (falta FIREBASE_SERVICE_ACCOUNT_BASE64).',
       });
     }
 
+    const qh = getQuietHoursSummary();
+    if (forceSchedule || (respectQuietHours && qh.isQuietHoursNow)) {
+      const jobId = await scheduleUpdatePushJob({
+        targetVersion: version,
+        customMessage: customBody || null,
+        createdByUserId: req.user!.id,
+      });
+      return res.status(202).json({
+        success: true,
+        scheduled: true,
+        jobId,
+        message: `⏰ Programado para las ${String(qh.activeStartHour).padStart(2, '0')}:00 AM (hora México) para no despertar a nadie. Solo llegará a quienes sigan sin actualizar a v${version}.`,
+      });
+    }
+
+    const result = await sendUpdatePushToOutdatedUsers({
+      targetVersion: version,
+      customMessage: customBody || null,
+      forceResend,
+    });
+
     return res.json({
       success: true,
+      scheduled: false,
       ...result,
       message:
         result.totalTokens === 0
-          ? 'No hay dispositivos pendientes por actualizar con notificaciones activas.'
-          : `Notificación enviada a ${result.sent} de ${result.totalTokens} dispositivo(s).`,
+          ? `Todos los dispositivos registrados ya tienen v${version} (o ya fueron notificados).`
+          : `🚀 Notificación enviada a ${result.sent} de ${result.totalTokens} dispositivo(s) desactualizado(s).`,
     });
   } catch (err: any) {
     console.error('[admin/notify-update error]:', err.message);
     return res.status(500).json({ success: false, error: 'Error enviando notificación push.' });
+  }
+});
+
+// DELETE /api/admin/notify-update/:id — Cancel a pending scheduled update push
+adminRouter.delete('/notify-update/:id', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const jobId = Number(req.params.id);
+    if (!Number.isInteger(jobId) || jobId <= 0) {
+      return res.status(400).json({ success: false, error: 'ID inválido.' });
+    }
+    const ok = await cancelScheduledPushJob(jobId);
+    if (!ok) {
+      return res.status(404).json({ success: false, error: 'Envío programado no encontrado.' });
+    }
+    return res.json({ success: true, message: 'Envío programado cancelado.' });
+  } catch (err: any) {
+    console.error('[admin/notify-update delete error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo cancelar el envío.' });
   }
 });
