@@ -52,11 +52,31 @@ adminRouter.get('/overview', async (_req: AuthenticatedRequest, res: Response) =
     const quietHours = getQuietHoursSummary();
 
     const [recentUsers]: any = await pool.query(`
-      SELECT id, username, tag_code, display_name, email, avatar, level, xp, games_played, games_won,
-             solo_best_score, last_connection, created_at
-      FROM users
-      ORDER BY COALESCE(last_connection, created_at) DESC
-      LIMIT 40
+      SELECT u.id, u.username, u.tag_code, u.display_name, u.email, u.avatar, u.level, u.xp,
+             u.games_played, u.games_won, u.solo_best_score, u.last_connection, u.created_at,
+             u.is_test_account,
+             COALESCE(pt.native_platform, u.last_platform) AS platform,
+             COALESCE(pt.native_app_version, u.last_app_version) AS app_version,
+             IF(pt.push_count > 0, 1, 0) AS has_push,
+             IF(pt.native_platform IS NOT NULL OR u.last_platform IN ('android', 'ios'), 1, 0) AS has_mobile_app
+      FROM users u
+      LEFT JOIN (
+        SELECT user_id,
+               COUNT(*) AS push_count,
+               MAX(CASE WHEN platform IN ('android', 'ios') THEN platform ELSE NULL END) AS native_platform,
+               MAX(CASE WHEN platform IN ('android', 'ios') THEN app_version ELSE NULL END) AS native_app_version
+        FROM user_push_tokens
+        GROUP BY user_id
+      ) pt ON pt.user_id = u.id
+      ORDER BY COALESCE(u.last_connection, u.created_at) DESC
+      LIMIT 100
+    `);
+
+    const [[mobileAppStats]]: any = await pool.query(`
+      SELECT COUNT(DISTINCT u.id) AS mobileAppUsers
+      FROM users u
+      LEFT JOIN user_push_tokens pt ON pt.user_id = u.id AND pt.platform IN ('android', 'ios')
+      WHERE u.last_platform IN ('android', 'ios') OR pt.id IS NOT NULL
     `);
 
     const [betaTesters]: any = await pool.query(`
@@ -88,6 +108,7 @@ adminRouter.get('/overview', async (_req: AuthenticatedRequest, res: Response) =
         totalBetaTesters: betaTesters.length,
         pendingReports: songReports.length,
         pushDevices: Number(pushStats?.pushDevices || 0),
+        mobileAppUsers: Number(mobileAppStats?.mobileAppUsers || 0),
         pushConfigured: isPushConfigured(),
         latestAppVersion: getLatestAppVersion(),
         quietHours,

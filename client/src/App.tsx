@@ -9,6 +9,7 @@ import { AuthScreen, InitialResetParams } from './pages/AuthScreen';
 import { FriendsScreen } from './pages/FriendsScreen';
 import { ProfileScreen } from './pages/ProfileScreen';
 import { StoreScreen } from './pages/StoreScreen';
+import { AdminScreen } from './pages/AdminScreen';
 import { DailyChallengeScreen } from './pages/DailyChallengeScreen';
 import { SoloEndlessScreen } from './pages/SoloEndlessScreen';
 import { DuelScreen } from './pages/DuelScreen';
@@ -37,6 +38,7 @@ type AppScreen =
   | 'store'
   | 'friends'
   | 'profile'
+  | 'admin'
   | 'daily_challenge'
   | 'solo_endless'
   | 'duel'
@@ -538,7 +540,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
   }
 
   const isHubScreen =
-    screen === 'home' || screen === 'store' || screen === 'friends' || screen === 'profile';
+    screen === 'home' || screen === 'store' || screen === 'friends' || screen === 'profile' || screen === 'admin';
 
   return (
     <div className="w-full min-h-[100dvh]">
@@ -703,6 +705,8 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
         />
       )}
 
+      {screen === 'admin' && user?.isAdmin && <AdminScreen />}
+
       {screen === 'daily_challenge' && isAuthenticated && (
         <DailyChallengeScreen onBackToHome={() => setScreen('home')} />
       )}
@@ -770,6 +774,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
           incomingRequestsCount={incomingFriendsCount}
           userAvatar={user?.avatar}
           userAvatarEffect={user?.avatarEffect}
+          isAdmin={Boolean(user?.isAdmin)}
         />
       )}
 

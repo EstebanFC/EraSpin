@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Socket } from 'socket.io-client';
 import { getApiUrl } from '../config/api';
+import { APP_VERSION } from '../config/version';
 import { initGoogleSignIn, requestGoogleIdToken, signOutGoogleBestEffort } from '../lib/googleAuth';
 import { setActiveConfettiStyle } from '../lib/confetti';
 import { setActiveSfxPack } from '../lib/soundFx';
@@ -61,6 +63,16 @@ interface AuthContextValue {
   authFetch: (path: string, init?: RequestInit) => Promise<Response>;
 }
 
+function getClientPlatformHeader(): 'android' | 'ios' | 'tv' | 'web' {
+  if (import.meta.env.VITE_APP_VARIANT === 'tv') return 'tv';
+  if (Capacitor.isNativePlatform()) {
+    const p = Capacitor.getPlatform();
+    if (p === 'ios') return 'ios';
+    if (p === 'android') return 'android';
+  }
+  return 'web';
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: boolean; children: React.ReactNode }> = ({
@@ -102,6 +114,8 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
     if (!headers.has('Content-Type') && init.body) {
       headers.set('Content-Type', 'application/json');
     }
+    headers.set('X-App-Platform', getClientPlatformHeader());
+    headers.set('X-App-Version', APP_VERSION);
     const currentToken = tokenRef.current;
     if (currentToken) {
       headers.set('Authorization', `Bearer ${currentToken}`);
@@ -122,7 +136,11 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
     }
     try {
       const res = await fetch(getApiUrl('/api/auth/me'), {
-        headers: { Authorization: `Bearer ${currentToken}` },
+        headers: {
+          Authorization: `Bearer ${currentToken}`,
+          'X-App-Platform': getClientPlatformHeader(),
+          'X-App-Version': APP_VERSION,
+        },
       });
       if (!res.ok) {
         purgeStoredSession();

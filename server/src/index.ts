@@ -66,7 +66,7 @@ app.use(
       return cb(new Error('Origen no permitido por CORS'));
     },
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'X-App-Platform'],
   })
 );
 app.use(express.json({ limit: '512kb' }));

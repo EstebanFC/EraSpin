@@ -177,6 +177,8 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         best_streak INT NOT NULL DEFAULT 0,
         solo_best_score INT NOT NULL DEFAULT 0,
         last_connection TIMESTAMP NULL DEFAULT NULL,
+        last_platform VARCHAR(16) NULL DEFAULT NULL,
+        last_app_version VARCHAR(20) NULL DEFAULT NULL,
         created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (id),
         UNIQUE KEY uniq_username (username),
@@ -578,6 +580,39 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
       );
       console.log('✅ Added last_notified_version column to user_push_tokens table.');
     }
+
+    const [lastPlatCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'last_platform'");
+    if (!lastPlatCols || lastPlatCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN last_platform VARCHAR(16) NULL DEFAULT NULL AFTER last_connection'
+      );
+      console.log('✅ Added last_platform column to users table.');
+    }
+
+    const [lastAppVerCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'last_app_version'");
+    if (!lastAppVerCols || lastAppVerCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN last_app_version VARCHAR(20) NULL DEFAULT NULL AFTER last_platform'
+      );
+      console.log('✅ Added last_app_version column to users table.');
+    }
+
+    // Backfill last_platform / last_app_version from existing native push tokens
+    await conn
+      .query(`
+        UPDATE users u
+        INNER JOIN (
+          SELECT user_id,
+                 MAX(platform) AS plat,
+                 MAX(app_version) AS ver
+          FROM user_push_tokens
+          WHERE platform IN ('android', 'ios')
+          GROUP BY user_id
+        ) pt ON pt.user_id = u.id
+        SET u.last_platform = COALESCE(u.last_platform, pt.plat),
+            u.last_app_version = COALESCE(u.last_app_version, pt.ver)
+      `)
+      .catch(() => {});
 
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

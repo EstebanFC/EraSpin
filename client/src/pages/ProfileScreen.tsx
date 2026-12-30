@@ -34,7 +34,6 @@ import {
 import { MobileContainer } from '../components/MobileContainer';
 import { AchievementsShowcase } from '../components/AchievementsShowcase';
 import { FavoriteSongsCard } from '../components/FavoriteSongsCard';
-import { AdminDashboardModal } from '../components/AdminDashboardModal';
 import { ShareFriendCardModal, shareFriendInviteLink } from '../components/ShareFriendCardModal';
 import { AvatarVisual } from '../components/AvatarVisual';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
@@ -108,7 +107,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
 
   // Delete Account modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [showAdminModal, setShowAdminModal] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [shareLinkMsg, setShareLinkMsg] = useState<string | null>(null);
   const [deletePassword, setDeletePassword] = useState('');
@@ -896,18 +894,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           Cuenta, Seguridad y Privacidad
         </h2>
 
-        {/* Private Admin Dashboard Button (Strictly visible ONLY to admin account) */}
-        {user.isAdmin && (
-          <button
-            type="button"
-            onClick={() => setShowAdminModal(true)}
-            className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600/30 to-indigo-600/30 hover:from-purple-600/45 hover:to-indigo-600/45 border border-purple-400/50 text-purple-100 font-black text-xs flex items-center justify-center gap-2 shadow-md transition active:scale-[0.98]"
-          >
-            <Shield className="w-4 h-4 text-purple-300" />
-            Panel Admin (Usuarios, Alpha y Reportes)
-          </button>
-        )}
-
         {/* Accept Friend Requests Privacy Toggle */}
         <div className="w-full py-3 px-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
@@ -1188,14 +1174,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           </div>
         </div>
       )}
-      {/* Admin Private Dashboard Modal */}
-      {user.isAdmin && (
-        <AdminDashboardModal
-          isOpen={showAdminModal}
-          onClose={() => setShowAdminModal(false)}
-        />
-      )}
-
       {/* Share Friend QR Modal */}
       <ShareFriendCardModal
         user={user}

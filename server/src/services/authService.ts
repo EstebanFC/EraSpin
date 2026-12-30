@@ -294,22 +294,45 @@ export async function verifyActiveSession(token: string): Promise<{ user: Public
   return { user, jti: decoded.jti };
 }
 
-// --- Last Connection Tracking (throttled to avoid excessive DB writes) ---
+// --- Last Connection & Client Platform Tracking (throttled to avoid excessive DB writes) ---
 const lastConnectionTouchMap = new Map<number, number>();
 const LAST_CONNECTION_THROTTLE_MS = 60 * 1000;
+const ALLOWED_PLATFORMS = new Set(['android', 'ios', 'web', 'tv']);
 
-export function touchUserLastConnection(userId: number, force = false): void {
+export function touchUserLastConnection(
+  userId: number,
+  force = false,
+  meta?: { platform?: string | null; appVersion?: string | null }
+): void {
   const now = Date.now();
   const prev = lastConnectionTouchMap.get(userId) || 0;
+  const cleanPlat =
+    meta?.platform && ALLOWED_PLATFORMS.has(meta.platform.trim().toLowerCase())
+      ? meta.platform.trim().toLowerCase()
+      : null;
+  const cleanVer = meta?.appVersion ? sanitizeString(meta.appVersion, 20) || null : null;
+
   if (!force && now - prev < LAST_CONNECTION_THROTTLE_MS) {
     return;
   }
   lastConnectionTouchMap.set(userId, now);
-  pool
-    .query('UPDATE users SET last_connection = NOW() WHERE id = ?', [userId])
-    .catch((err: any) => {
-      console.error('[last_connection update warning]:', err?.message);
-    });
+
+  if (cleanPlat || cleanVer) {
+    pool
+      .query(
+        'UPDATE users SET last_connection = NOW(), last_platform = COALESCE(?, last_platform), last_app_version = COALESCE(?, last_app_version) WHERE id = ?',
+        [cleanPlat, cleanVer, userId]
+      )
+      .catch((err: any) => {
+        console.error('[last_connection update warning]:', err?.message);
+      });
+  } else {
+    pool
+      .query('UPDATE users SET last_connection = NOW() WHERE id = ?', [userId])
+      .catch((err: any) => {
+        console.error('[last_connection update warning]:', err?.message);
+      });
+  }
 }
 
 // --- Brute-Force Rate Limiting & Progressive Cooldown ---
@@ -426,7 +449,9 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
 
     req.user = verified.user;
     req.sessionJti = verified.jti;
-    touchUserLastConnection(verified.user.id);
+    const rawPlat = typeof req.headers['x-app-platform'] === 'string' ? req.headers['x-app-platform'] : null;
+    const rawVer = typeof req.headers['x-app-version'] === 'string' ? req.headers['x-app-version'] : null;
+    touchUserLastConnection(verified.user.id, false, { platform: rawPlat, appVersion: rawVer });
     return next();
   } catch {
     return res.status(401).json({ success: false, error: 'No autorizado' });
