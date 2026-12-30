@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Download, RefreshCw, ShieldAlert, Sparkles, X, Tv, Smartphone, Globe, ExternalLink } from 'lucide-react';
 import { APP_VERSION, AppVersionInfo, getStoreChannel } from '../config/version';
+import { triggerNativeInAppUpdate } from '../lib/inAppUpdate';
 
 interface UpdateRequiredScreenProps {
   versionInfo: AppVersionInfo;
@@ -36,9 +37,10 @@ function resolveUpdateTarget(versionInfo: AppVersionInfo, isTv: boolean): { url:
     };
   }
   if (channel === 'play') {
+    const verLabel = versionInfo.latestVersion === 'nueva' ? '' : ` (v${versionInfo.latestVersion})`;
     return {
       url: versionInfo.downloads.playStore || 'https://play.google.com/store/apps/details?id=com.eraspin.mobile',
-      label: `Actualizar en Google Play (v${versionInfo.latestVersion})`,
+      label: `Actualizar ahora${verLabel}`,
       isStore: true,
     };
   }
@@ -70,6 +72,12 @@ export const UpdateRequiredScreen: React.FC<UpdateRequiredScreenProps> = ({
     if (channel === 'web') {
       setUpdatingWeb(true);
       await performWebHardRefresh();
+      return;
+    }
+    if (channel === 'play' || channel === 'ios') {
+      setUpdatingWeb(true);
+      await triggerNativeInAppUpdate('immediate', target.url);
+      setUpdatingWeb(false);
       return;
     }
     window.open(target.url, '_blank', 'noopener,noreferrer');
@@ -194,24 +202,48 @@ export const UpdateRequiredScreen: React.FC<UpdateRequiredScreenProps> = ({
 interface OptionalUpdateBannerProps {
   versionInfo: AppVersionInfo;
   isTv: boolean;
+  nativeDownloading?: boolean;
+  nativeDownloadPercent?: number | null;
+  nativeUpdateReady?: boolean;
+  onCompleteDownloadedUpdate?: () => void;
   onDismiss: () => void;
 }
 
 export const OptionalUpdateBanner: React.FC<OptionalUpdateBannerProps> = ({
   versionInfo,
   isTv,
+  nativeDownloading = false,
+  nativeDownloadPercent = null,
+  nativeUpdateReady = false,
+  onCompleteDownloadedUpdate,
   onDismiss,
 }) => {
+  const [busy, setBusy] = useState(false);
   const channel = getStoreChannel();
   const target = resolveUpdateTarget(versionInfo, isTv);
 
   const handleUpdate = async () => {
+    if (nativeUpdateReady && onCompleteDownloadedUpdate) {
+      onCompleteDownloadedUpdate();
+      return;
+    }
     if (channel === 'web') {
       await performWebHardRefresh();
       return;
     }
+    if (channel === 'play' || channel === 'ios') {
+      setBusy(true);
+      await triggerNativeInAppUpdate('flexible', target.url);
+      setBusy(false);
+      return;
+    }
     window.open(target.url, '_blank', 'noopener,noreferrer');
   };
+
+  const versionBadge =
+    versionInfo.latestVersion === 'nueva'
+      ? 'Nueva actualización'
+      : `Nueva versión v${versionInfo.latestVersion}`;
 
   return (
     <div className="fixed top-3 left-0 right-0 z-[65] px-3 flex justify-center pointer-events-none">
@@ -219,15 +251,30 @@ export const OptionalUpdateBanner: React.FC<OptionalUpdateBannerProps> = ({
         <div className="flex items-center gap-2 min-w-0">
           <Sparkles className="w-4 h-4 text-emerald-400 shrink-0" />
           <div className="text-xs text-slate-200 truncate">
-            Nueva versión <strong className="text-emerald-300">v{versionInfo.latestVersion}</strong> disponible
+            {nativeUpdateReady ? (
+              <strong className="text-emerald-300">¡Actualización lista! Toca para instalar</strong>
+            ) : nativeDownloading ? (
+              <span className="text-cyan-200 font-semibold">
+                Descargando actualización{nativeDownloadPercent !== null ? ` (${nativeDownloadPercent}%)` : '...'}
+              </span>
+            ) : (
+              <>
+                <strong className="text-emerald-300">{versionBadge}</strong> disponible
+              </>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             onClick={handleUpdate}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black px-2.5 py-1 rounded-lg transition"
+            disabled={busy || nativeDownloading}
+            className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-[11px] font-black px-2.5 py-1 rounded-lg transition"
           >
-            Actualizar
+            {nativeUpdateReady
+              ? 'Instalar ahora'
+              : nativeDownloading || busy
+                ? 'Descargando...'
+                : 'Actualizar'}
           </button>
           <button
             onClick={onDismiss}

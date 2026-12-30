@@ -6,6 +6,8 @@ import {
   requireAuth,
   sanitizeString,
 } from '../services/authService.js';
+import { isPushConfigured, sendPushToAllUsers } from '../services/pushService.js';
+import { getLatestAppVersion } from '../config/version.js';
 
 export const adminRouter = Router();
 
@@ -35,6 +37,10 @@ adminRouter.get('/overview', async (_req: AuthenticatedRequest, res: Response) =
 
     const [[dailyStats]]: any = await pool.query(
       'SELECT COUNT(*) AS totalDailyRuns FROM daily_challenge_results'
+    );
+
+    const [[pushStats]]: any = await pool.query(
+      'SELECT COUNT(*) AS pushDevices FROM user_push_tokens'
     );
 
     const [recentUsers]: any = await pool.query(`
@@ -73,6 +79,9 @@ adminRouter.get('/overview', async (_req: AuthenticatedRequest, res: Response) =
         totalDailyRuns: Number(dailyStats?.totalDailyRuns || 0),
         totalBetaTesters: betaTesters.length,
         pendingReports: songReports.length,
+        pushDevices: Number(pushStats?.pushDevices || 0),
+        pushConfigured: isPushConfigured(),
+        latestAppVersion: getLatestAppVersion(),
       },
       recentUsers,
       betaTesters,
@@ -172,5 +181,48 @@ adminRouter.delete('/users/:id', async (req: AuthenticatedRequest, res: Response
   } catch (err: any) {
     console.error('[admin/users delete error]:', err.message);
     return res.status(500).json({ success: false, error: 'No se pudo eliminar el usuario.' });
+  }
+});
+
+// POST /api/admin/notify-update — Send push notification to users about a new app release
+adminRouter.post('/notify-update', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const version = sanitizeString(req.body?.version, 20) || getLatestAppVersion();
+    const customBody = sanitizeString(req.body?.message, 160);
+    const excludeCurrent = req.body?.excludeUpdated !== false;
+
+    const result = await sendPushToAllUsers({
+      title: `🚀 ¡EraSpin v${version} disponible!`,
+      body:
+        customBody ||
+        'Toca aquí para descargar la nueva versión directo dentro de la app.',
+      channelId: 'eraspin_updates',
+      onlyNative: true,
+      excludeVersion: excludeCurrent ? version : null,
+      data: {
+        type: 'app_update',
+        version,
+      },
+    });
+
+    if (!result.configured) {
+      return res.status(503).json({
+        success: false,
+        error:
+          'Firebase Push aún no está configurado en Railway (falta FIREBASE_SERVICE_ACCOUNT_JSON).',
+      });
+    }
+
+    return res.json({
+      success: true,
+      ...result,
+      message:
+        result.totalTokens === 0
+          ? 'No hay dispositivos pendientes por actualizar con notificaciones activas.'
+          : `Notificación enviada a ${result.sent} de ${result.totalTokens} dispositivo(s).`,
+    });
+  } catch (err: any) {
+    console.error('[admin/notify-update error]:', err.message);
+    return res.status(500).json({ success: false, error: 'Error enviando notificación push.' });
   }
 });

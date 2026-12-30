@@ -21,6 +21,8 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { FloatingSupportButton } from './components/FloatingSupportButton';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { savePendingReferralTag } from './lib/referral';
+import { initNativePushNotifications, showWebBackgroundNotification } from './lib/pushNotifications';
+import { triggerNativeInAppUpdate } from './lib/inAppUpdate';
 import { useSocket } from './hooks/useSocket';
 import { useAppVersion } from './hooks/useAppVersion';
 import { Capacitor } from '@capacitor/core';
@@ -98,7 +100,16 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
   isSocketConnected,
 }) => {
   const { user, isAuthenticated, isGuest, isLoading, authFetch } = useAuth();
-  const { status: versionStatus, versionInfo, checking: checkingVersion, recheck: recheckVersion } = useAppVersion(socket);
+  const {
+    status: versionStatus,
+    versionInfo,
+    checking: checkingVersion,
+    nativeDownloading,
+    nativeDownloadPercent,
+    nativeUpdateReady,
+    completeDownloadedUpdate,
+    recheck: recheckVersion,
+  } = useAppVersion(socket);
   const [optionalUpdateDismissed, setOptionalUpdateDismissed] = useState(false);
   const [pendingResetParams, setPendingResetParams] = useState<InitialResetParams | null>(() =>
     getInitialResetParams()
@@ -258,16 +269,56 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
     refreshSocialBadges();
   }, [refreshSocialBadges]);
 
+  // Register native push notifications (FCM / APNs) once signed in & handle notification taps
+  useEffect(() => {
+    if (!isAuthenticated || !user) return;
+    void initNativePushNotifications(authFetch, (action) => {
+      if (action.type === 'match_invite' && action.roomCode) {
+        if (action.inviteId && socket) {
+          socket.emit('respond_match_invite', { inviteId: action.inviteId, action: 'accept' });
+        }
+        setActiveInvite(null);
+        setJoinCode(action.roomCode.toUpperCase());
+        setAutoJoinInvite(true);
+        setScreen('royal_rumble_player');
+      } else if (action.type === 'friend_request') {
+        setScreen('friends');
+      } else if (action.type === 'app_update') {
+        setOptionalUpdateDismissed(false);
+        void recheckVersion();
+        void triggerNativeInAppUpdate(
+          'flexible',
+          'https://play.google.com/store/apps/details?id=com.eraspin.mobile'
+        );
+      }
+    });
+  }, [isAuthenticated, user?.id, authFetch, socket, recheckVersion]);
+
   // Listen to real-time match invites & friend requests on Socket.io
   useEffect(() => {
     if (!socket || !isAuthenticated) return;
 
     const onInviteReceived = (invite: MatchInvite) => {
       setActiveInvite(invite);
+      showWebBackgroundNotification(
+        '🎮 ¡Te invitaron a EraSpin Live!',
+        `${invite.sender.displayName} te invitó a la sala ${invite.roomCode}. Haz clic para entrar.`,
+        () => {
+          setActiveInvite(null);
+          setJoinCode(invite.roomCode.toUpperCase());
+          setAutoJoinInvite(true);
+          setScreen('royal_rumble_player');
+        }
+      );
     };
 
     const onFriendRequestReceived = () => {
       setIncomingFriendsCount((prev) => prev + 1);
+      showWebBackgroundNotification(
+        '👋 Nueva solicitud de amistad',
+        'Alguien quiere agregarte en EraSpin.',
+        () => setScreen('friends')
+      );
     };
 
     socket.on('match_invite_received', onInviteReceived);
@@ -467,11 +518,15 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
       {/* Real-time Offline / Reconnecting status pill */}
       <ConnectionBanner isSocketConnected={isSocketConnected} />
 
-      {/* Optional soft update banner (when latestVersion > APP_VERSION >= minSupportedVersion) */}
-      {versionStatus === 'optional_update' && versionInfo && !optionalUpdateDismissed && (
+      {/* Optional soft update banner (when latestVersion > APP_VERSION >= minSupportedVersion or Play update ready) */}
+      {(versionStatus === 'optional_update' || nativeUpdateReady) && versionInfo && !optionalUpdateDismissed && (
         <OptionalUpdateBanner
           versionInfo={versionInfo}
           isTv={screen === 'tv' || isTvEnvironment()}
+          nativeDownloading={nativeDownloading}
+          nativeDownloadPercent={nativeDownloadPercent}
+          nativeUpdateReady={nativeUpdateReady}
+          onCompleteDownloadedUpdate={completeDownloadedUpdate}
           onDismiss={() => setOptionalUpdateDismissed(true)}
         />
       )}

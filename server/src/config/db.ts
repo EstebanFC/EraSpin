@@ -344,6 +344,19 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         PRIMARY KEY (user_id, period_key, metric_key),
         CONSTRAINT fk_mprog_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+      CREATE TABLE IF NOT EXISTS user_push_tokens (
+        id INT NOT NULL AUTO_INCREMENT,
+        user_id INT NOT NULL,
+        token VARCHAR(255) NOT NULL,
+        platform ENUM('android', 'ios', 'web') NOT NULL DEFAULT 'android',
+        app_version VARCHAR(20) NULL DEFAULT NULL,
+        updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        PRIMARY KEY (id),
+        UNIQUE KEY uniq_push_token (token),
+        KEY idx_push_user (user_id),
+        CONSTRAINT fk_push_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
     `);
 
     // Idempotent column migrations for existing databases (MySQL 8 compatible)

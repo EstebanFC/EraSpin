@@ -11,6 +11,8 @@ import {
   Trash2,
   Save,
   Loader2,
+  Bell,
+  Send,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -23,6 +25,9 @@ interface AdminOverviewData {
     totalDailyRuns: number;
     totalBetaTesters: number;
     pendingReports: number;
+    pushDevices?: number;
+    pushConfigured?: boolean;
+    latestAppVersion?: string;
   };
   recentUsers: Array<{
     id: number;
@@ -82,6 +87,10 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
   const [copiedEmails, setCopiedEmails] = useState(false);
   const [editYears, setEditYears] = useState<Record<number, string>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [notifyVer, setNotifyVer] = useState('');
+  const [notifyMsg, setNotifyMsg] = useState('');
+  const [notifying, setNotifying] = useState(false);
+  const [notifyFeedback, setNotifyFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -93,6 +102,9 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
         setError(json?.error || 'No se pudo cargar el panel admin.');
       } else {
         setData(json);
+        if (json.stats?.latestAppVersion) {
+          setNotifyVer((prev) => prev || json.stats.latestAppVersion);
+        }
       }
     } catch {
       setError('Error de conexión.');
@@ -148,6 +160,32 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
       }
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleSendUpdatePush = async () => {
+    if (notifying) return;
+    setNotifying(true);
+    setNotifyFeedback(null);
+    try {
+      const res = await authFetch('/api/admin/notify-update', {
+        method: 'POST',
+        body: JSON.stringify({
+          version: notifyVer.trim() || data?.stats.latestAppVersion || '1.1.6',
+          message: notifyMsg.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        setNotifyFeedback({ ok: true, text: json.message || 'Notificación enviada.' });
+        setNotifyMsg('');
+      } else {
+        setNotifyFeedback({ ok: false, text: json?.error || 'No se pudo enviar la notificación.' });
+      }
+    } catch {
+      setNotifyFeedback({ ok: false, text: 'Error de red enviando notificación.' });
+    } finally {
+      setNotifying(false);
     }
   };
 
@@ -253,6 +291,61 @@ export const AdminDashboardModal: React.FC<{ isOpen: boolean; onClose: () => voi
                         <div className="text-lg font-black text-cyan-300">{data.stats.activeSongs}</div>
                         <div className="text-[10px] text-slate-400">Canciones</div>
                       </div>
+                    </div>
+
+                    {/* Push Update Broadcast Card */}
+                    <div className="bg-slate-950/85 border border-cyan-500/35 rounded-2xl p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="text-xs font-black text-cyan-200 flex items-center gap-1.5">
+                          <Bell className="w-3.5 h-3.5 text-cyan-400" />
+                          Notificar Actualización Push ({data.stats.pushDevices ?? 0} disp.)
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            data.stats.pushConfigured
+                              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                              : 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                          }`}
+                        >
+                          {data.stats.pushConfigured ? 'FCM Activo' : 'Falta Firebase JSON'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={notifyVer}
+                          onChange={(e) => setNotifyVer(e.target.value)}
+                          placeholder="1.1.6"
+                          className="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-mono text-white"
+                        />
+                        <input
+                          type="text"
+                          value={notifyMsg}
+                          onChange={(e) => setNotifyMsg(e.target.value)}
+                          placeholder="Mensaje opcional..."
+                          className="col-span-2 bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-white"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSendUpdatePush}
+                        disabled={notifying}
+                        className="w-full py-2 rounded-xl bg-gradient-to-r from-cyan-600 to-purple-600 hover:from-cyan-500 hover:to-purple-500 disabled:opacity-50 text-white font-black text-xs flex items-center justify-center gap-1.5"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        {notifying ? 'Enviando Push...' : 'Enviar Alerta de Actualización a Desactualizados'}
+                      </button>
+                      {notifyFeedback && (
+                        <div
+                          className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border ${
+                            notifyFeedback.ok
+                              ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200'
+                              : 'bg-rose-500/15 border-rose-400/40 text-rose-200'
+                          }`}
+                        >
+                          {notifyFeedback.text}
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">

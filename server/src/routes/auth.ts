@@ -25,6 +25,7 @@ import {
   verifyResetCodeTimingSafe,
 } from '../services/authService.js';
 import { isEmailProviderConfigured, sendPasswordResetEmail } from '../services/emailService.js';
+import { registerPushToken, unregisterPushToken } from '../services/pushService.js';
 import { COSMETIC_CATALOG } from './store.js';
 
 export const authRouter = Router();
@@ -935,6 +936,40 @@ authRouter.post('/reset-password', async (req: Request, res: Response) => {
       success: false,
       error: 'No se pudo restablecer la contraseña. Intenta de nuevo.',
     });
+  }
+});
+
+// POST /api/auth/push-token — Register device push token (FCM/APNs) for offline invites & updates
+authRouter.post('/push-token', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const rawPlatform = typeof req.body?.platform === 'string' ? req.body.platform.toLowerCase() : 'android';
+    const platform: 'android' | 'ios' | 'web' =
+      rawPlatform === 'ios' ? 'ios' : rawPlatform === 'web' ? 'web' : 'android';
+    const appVersion = sanitizeString(req.body?.appVersion || req.headers['x-app-version'], 20);
+
+    if (!token || token.length < 20 || token.length > 255) {
+      return res.status(400).json({ success: false, error: 'Token de notificación inválido.' });
+    }
+
+    await registerPushToken(req.user!.id, token, platform, appVersion || null);
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error('[auth/push-token error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo registrar el token push.' });
+  }
+});
+
+// DELETE /api/auth/push-token — Unregister device push token on logout
+authRouter.delete('/push-token', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    if (token) {
+      await unregisterPushToken(req.user!.id, token);
+    }
+    return res.json({ success: true });
+  } catch {
+    return res.json({ success: true });
   }
 });
 

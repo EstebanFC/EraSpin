@@ -29,6 +29,9 @@ const config: CapacitorConfig = {
     allowMixedContent: true,
   },
   plugins: {
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
     SocialLogin: {
       providers: {
         google: true,

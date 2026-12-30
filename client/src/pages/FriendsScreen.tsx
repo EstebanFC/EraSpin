@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Socket } from 'socket.io-client';
-import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff, Trophy, Flame, Share2, QrCode, Globe, Gift } from 'lucide-react';
+import { Search, UserPlus, Check, X, Copy, Users, Gamepad2, Trash2, RefreshCw, LogIn, Clock, Ban, ShieldOff, Trophy, Flame, Share2, QrCode, Globe, Gift, Bell } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { ShareFriendCardModal, shareFriendInviteLink } from '../components/ShareFriendCardModal';
 import { AvatarVisual } from '../components/AvatarVisual';
 import { useAuth } from '../context/AuthContext';
 import { getLobbyFrame, getNameStyleClass } from '../lib/lobbyFrames';
 import { shareReferralInvite } from '../lib/referral';
+import { getWebNotificationPermission, requestWebNotificationPermission } from '../lib/pushNotifications';
 import { FriendProfile, SearchUserResult, PresenceStatus, UserProfile } from '../types';
 
 interface GlobalLeaderEntry extends UserProfile {
@@ -65,6 +66,9 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
   const [copiedTag, setCopiedTag] = useState(false);
   const [showQrModal, setShowQrModal] = useState(false);
   const [selectedInviteIds, setSelectedInviteIds] = useState<number[]>([]);
+  const [webNotifPerm, setWebNotifPerm] = useState<NotificationPermission | 'unsupported'>(() =>
+    getWebNotificationPermission()
+  );
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const toggleInviteFriend = (friendId: number) => {
@@ -459,6 +463,30 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
         isOpen={showQrModal}
         onClose={() => setShowQrModal(false)}
       />
+
+      {/* Web Browser Notification Prompt (only shown on Web when permission not yet granted/denied) */}
+      {webNotifPerm === 'default' && (
+        <div className="w-full bg-cyan-950/50 border border-cyan-500/40 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Bell className="w-4 h-4 text-cyan-400 shrink-0" />
+            <div className="text-[11px] text-cyan-100 leading-tight">
+              <strong className="block">Activa alertas de invitación</strong>
+              <span className="text-slate-400">Te avisaremos aunque estés en otra pestaña</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const p = await requestWebNotificationPermission();
+              setWebNotifPerm(p);
+              if (p === 'granted') showFeedback('ok', '🔔 ¡Notificaciones activadas en este navegador!');
+            }}
+            className="shrink-0 px-3 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-[11px] active:scale-95 transition"
+          >
+            Activar
+          </button>
+        </div>
+      )}
 
       {/* Quick Friend-Request Privacy Switch */}
       <div className="w-full bg-slate-900/80 border border-slate-800 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">

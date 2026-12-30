@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { pool } from '../config/db.js';
 import { AuthenticatedRequest, mapUserRow, requireAuth, sanitizeString } from '../services/authService.js';
 import { presenceStore } from '../services/presenceStore.js';
+import { sendPushToUser } from '../services/pushService.js';
 
 export const socialRouter = Router();
 
@@ -231,10 +232,16 @@ socialRouter.post('/friends/request', async (req: AuthenticatedRequest, res: Res
       [myId, targetUserId]
     );
 
-    // Real-time alert to target user if online!
+    // Real-time alert to target user if online + offline push notification!
     presenceStore.emitToUser(targetUserId, 'friend_request_received', {
       friendshipId: ins.insertId,
       from: req.user,
+    });
+    void sendPushToUser(targetUserId, {
+      title: '👋 Nueva solicitud de amistad',
+      body: `${req.user!.displayName} quiere agregarte en EraSpin.`,
+      channelId: 'eraspin_invites',
+      data: { type: 'friend_request' },
     });
 
     return res.status(201).json({ success: true, status: 'pending', message: 'Solicitud de amistad enviada.' });

@@ -5,6 +5,7 @@ import { initGoogleSignIn, requestGoogleIdToken, signOutGoogleBestEffort } from 
 import { setActiveConfettiStyle } from '../lib/confetti';
 import { setActiveSfxPack } from '../lib/soundFx';
 import { clearPendingReferralTag, getPendingReferralTag } from '../lib/referral';
+import { unregisterCurrentPushToken } from '../lib/pushNotifications';
 import { UserProfile } from '../types';
 
 const TOKEN_STORAGE_KEY = 'eraspin_auth_token_v1';
@@ -303,6 +304,7 @@ export const AuthProvider: React.FC<{ socket: Socket | null; isSocketConnected: 
       socket.emit('logout_socket');
     }
     if (currentToken) {
+      await unregisterCurrentPushToken(currentToken);
       try {
         await fetch(getApiUrl('/api/auth/logout'), {
           method: 'POST',

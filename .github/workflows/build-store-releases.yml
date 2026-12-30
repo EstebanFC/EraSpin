@@ -83,6 +83,17 @@ jobs:
           echo "version_code=${VERSION_CODE}" >> $GITHUB_OUTPUT
           echo "aab_name=EraSpin-PlayStore-v${VERSION_CLEAN}.aab" >> $GITHUB_OUTPUT
 
+      - name: Inject Firebase google-services.json (if configured)
+        env:
+          FIREBASE_GS_B64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "$FIREBASE_GS_B64" ]; then
+            echo "$FIREBASE_GS_B64" | base64 --decode > client/android/app/google-services.json
+            echo "✅ Injected google-services.json for Firebase Push Notifications (FCM)."
+          else
+            echo "::notice::FIREBASE_GOOGLE_SERVICES_JSON_BASE64 no está configurado aún; el AAB se compilará sin FCM hasta agregarlo en GitHub Secrets."
+          fi
+
       - name: Build Bundled Web App (Google Play Channel)
         env:
           VITE_APP_VARIANT: mobile
@@ -108,7 +119,7 @@ jobs:
             -PappVersionCode=${{ steps.version_meta.outputs.version_code }} \
             -PappVersionName=${{ steps.version_meta.outputs.version }}
           cp app/build/outputs/bundle/release/app-release.aab "../../${{ steps.version_meta.outputs.aab_name }}"
-          rm -f "$RUNNER_TEMP/eraspin-upload.jks"
+          rm -f "$RUNNER_TEMP/eraspin-upload.jks" app/google-services.json
 
       - name: Upload Google Play AAB Artifact
         uses: actions/upload-artifact@v4

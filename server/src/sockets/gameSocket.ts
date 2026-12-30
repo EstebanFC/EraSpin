@@ -7,6 +7,7 @@ import { verifyActiveSession, mapUserRow, touchUserLastConnection } from '../ser
 import { presenceStore, PresenceStatus } from '../services/presenceStore.js';
 import { incrementMissionMetrics } from '../services/missionTracker.js';
 import { getAppVersionPayload, isVersionSupported } from '../config/version.js';
+import { sendPushToUser } from '../services/pushService.js';
 
 async function notifyFriendsPresence(userId: number, status: PresenceStatus, roomCode?: string) {
   try {
@@ -301,6 +302,18 @@ export function setupGameSockets(io: Server) {
         };
 
         presenceStore.emitToUser(receiverId, 'match_invite_received', invitePayload);
+
+        // Also send an OS Push Notification so the friend gets alerted even if offline or app is closed!
+        void sendPushToUser(receiverId, {
+          title: '🎮 ¡Te invitaron a EraSpin Live!',
+          body: `${sender.display_name} te invitó a la sala ${roomCode}. Toca para unirte ahora.`,
+          channelId: 'eraspin_invites',
+          data: {
+            type: 'match_invite',
+            roomCode,
+            inviteId: String(insertRes.insertId),
+          },
+        });
 
         if (typeof callback === 'function') {
           callback({ success: true, invite: invitePayload });
