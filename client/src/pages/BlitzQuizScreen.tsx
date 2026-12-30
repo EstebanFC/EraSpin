@@ -73,8 +73,9 @@ export const BlitzQuizScreen: React.FC<BlitzQuizScreenProps> = ({ onBackToHome }
     fetch(getApiUrl('/api/genres'))
       .then((r) => r.json())
       .then((d) => {
-        if (d?.success && Array.isArray(d.genres)) {
-          setGenres(d.genres);
+        const list = Array.isArray(d?.data) ? d.data : Array.isArray(d?.genres) ? d.genres : [];
+        if (d?.success && list.length > 0) {
+          setGenres(list);
         }
       })
       .catch(() => {});

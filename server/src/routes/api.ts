@@ -1,7 +1,5 @@
 import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
-import fs from 'fs';
-import path from 'path';
 import { pool } from '../config/db.js';
 import { fetchTrackFromiTunes, resolveLiveAudioPreview, isAudioUrlAlive } from '../services/itunes.js';
 import { normalizeString } from '../services/gameEngine.js';
@@ -42,70 +40,8 @@ apiRouter.get('/app-version', (req: Request, res: Response) => {
   });
 });
 
-// Diagnostic endpoint
-apiRouter.get('/debug-db', async (req: Request, res: Response) => {
-  try {
-    const [tables]: any = await pool.query('SHOW TABLES');
-    res.json({
-      success: true,
-      tables,
-      env: {
-        hasMysqlUrl: !!process.env.MYSQL_URL,
-        hasDatabaseUrl: !!process.env.DATABASE_URL,
-        host: process.env.MYSQLHOST || process.env.DB_HOST || 'localhost',
-        db: process.env.MYSQLDATABASE || process.env.DB_DATABASE || 'eraspin',
-        port: process.env.MYSQLPORT || process.env.DB_PORT || 3306,
-        user: process.env.MYSQLUSER || process.env.DB_USERNAME || 'root',
-      }
-    });
-  } catch (err: any) {
-    res.status(500).json({
-      success: false,
-      error: err.message,
-      code: err.code,
-      env: {
-        hasMysqlUrl: !!process.env.MYSQL_URL,
-        hasDatabaseUrl: !!process.env.DATABASE_URL,
-        host: process.env.MYSQLHOST || process.env.DB_HOST || 'localhost',
-        db: process.env.MYSQLDATABASE || process.env.DB_DATABASE || 'eraspin',
-        port: process.env.MYSQLPORT || process.env.DB_PORT || 3306,
-        user: process.env.MYSQLUSER || process.env.DB_USERNAME || 'root',
-      }
-    });
-  }
-});
-
-// Seed endpoint to run migrations on demand
-apiRouter.get('/seed', async (req: Request, res: Response) => {
-  try {
-    const conn = await pool.getConnection();
-    const candidates = [
-      path.join(process.cwd(), 'schema.sql'),
-      path.join(process.cwd(), 'server', 'schema.sql'),
-      path.join(__dirname, '..', '..', 'schema.sql'),
-    ];
-    const schemaPath = candidates.find((p) => fs.existsSync(p));
-    if (!schemaPath) {
-      conn.release();
-      return res.status(404).json({ success: false, error: 'schema.sql not found', cwd: process.cwd() });
-    }
-    const sql = fs.readFileSync(schemaPath, 'utf8');
-    const statements = sql
-      .split(/;\s*[\r\n]+/)
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0);
-
-    for (const stmt of statements) {
-      await conn.query(stmt);
-    }
-    const [total]: any = await conn.query('SELECT COUNT(*) as count FROM songs');
-    conn.release();
-    res.json({ success: true, message: 'Database seeded successfully', songsCount: total[0].count });
-  } catch (err: any) {
-    console.error('Error during on-demand seed:', err);
-    res.status(500).json({ success: false, error: err.message, stack: err.stack });
-  }
-});
+// (Legacy unauthenticated /debug-db and /seed endpoints removed for production security;
+//  DB schema and patches are auto-applied safely on startup in config/db.ts.)
 
 // GET all active genres
 apiRouter.get('/genres', async (req: Request, res: Response) => {
@@ -272,28 +208,50 @@ apiRouter.get('/rooms/:code', async (req: Request, res: Response) => {
   }
 });
 
-// GET /api/songs/resolve-preview: On-demand live preview resolver for expired CDN links
+// GET /api/songs/resolve-preview: On-demand live preview resolver for expired CDN links (rate-limited & anti-poisoning)
 apiRouter.get('/songs/resolve-preview', async (req: Request, res: Response) => {
-  const title = String(req.query.title || '');
-  const artist = String(req.query.artist || '');
-  const id = req.query.id ? Number(req.query.id) : undefined;
-
-  if (!title || !artist) {
-    return res.status(400).json({ success: false, error: 'Title and artist are required' });
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const rate = checkAndRecordActionLimit(`resolve-preview:${ip}`, 40, 5 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({ success: false, error: 'Demasiadas peticiones de audio.' });
   }
 
+  let title = sanitizeString(req.query.title, 140);
+  let artist = sanitizeString(req.query.artist, 140);
+  const id = req.query.id ? Number(req.query.id) : undefined;
+
   try {
+    // Anti-poisoning: if a DB song id is supplied, always resolve using the canonical title/artist from DB!
+    let verifiedSongId: number | undefined;
+    if (id && Number.isInteger(id) && id > 0) {
+      const [[row]]: any = await pool.query(
+        'SELECT id, title, artist FROM songs WHERE id = ? AND is_active = TRUE LIMIT 1',
+        [id]
+      );
+      if (row) {
+        verifiedSongId = row.id;
+        title = String(row.title);
+        artist = String(row.artist);
+      }
+    }
+
+    if (!title || !artist) {
+      return res.status(400).json({ success: false, error: 'Title and artist are required' });
+    }
+
     const live = await resolveLiveAudioPreview(title, artist);
     if (live) {
-      if (id) {
-        pool.query('UPDATE songs SET preview_url = ? WHERE id = ?', [live.previewUrl, id]).catch(() => {});
+      if (verifiedSongId) {
+        pool
+          .query('UPDATE songs SET preview_url = ? WHERE id = ?', [live.previewUrl, verifiedSongId])
+          .catch(() => {});
       }
       return res.json({ success: true, data: live });
     }
     return res.status(404).json({ success: false, error: 'Live preview could not be resolved' });
   } catch (err: any) {
-    console.error('Error resolving live preview:', err);
-    res.status(500).json({ success: false, error: err.message });
+    console.error('Error resolving live preview:', err?.message);
+    return res.status(500).json({ success: false, error: 'No se pudo resolver la vista previa.' });
   }
 });
 
@@ -725,10 +683,18 @@ apiRouter.post('/beta-signup', async (req: Request, res: Response) => {
   }
 });
 
-// POST /api/solo/record — Save Solo Endless personal best and grant XP
+// POST /api/solo/record — Save Solo Endless personal best and grant XP (anti-farming throttled)
 apiRouter.post('/solo/record', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
+    const rate = checkAndRecordActionLimit(`solo-record:${userId}`, 20, 60 * 60 * 1000, 25 * 1000);
+    if (!rate.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Espera ${rate.retryAfterSeconds}s antes de registrar otra partida solitaria.`,
+      });
+    }
+
     const score = Math.max(0, Math.min(200, Math.floor(Number(req.body?.score) || 0)));
     const xpEarned = Math.min(200, score * 10);
     const coinsEarned = Math.min(60, score * 5);
@@ -1220,13 +1186,17 @@ apiRouter.post('/duels/:code/submit', async (req: Request, res: Response) => {
 
     const score = results.filter(Boolean).length;
 
-    // Save first challenger into DB (if not yet taken)
-    if (duel.challenger_score === null || duel.challenger_score === undefined) {
-      await pool.query(
+    // Atomically record first challenger only (prevents replay XP/coin farming on the same duel code)
+    let claimedFirstCompletion = false;
+    const isSelfDuel = Boolean(
+      challengerUserId && duel.creator_user_id && Number(duel.creator_user_id) === challengerUserId
+    );
+    if (!isSelfDuel && (duel.challenger_score === null || duel.challenger_score === undefined)) {
+      const [upd]: any = await pool.query(
         `UPDATE duels
          SET challenger_user_id = ?, challenger_name = ?, challenger_avatar = ?, challenger_title = ?,
              challenger_score = ?, challenger_results_json = ?, challenger_time_ms = ?, completed_at = NOW()
-         WHERE code = ?`,
+         WHERE code = ? AND challenger_score IS NULL`,
         [
           challengerUserId,
           challengerName,
@@ -1238,6 +1208,7 @@ apiRouter.post('/duels/:code/submit', async (req: Request, res: Response) => {
           code,
         ]
       );
+      claimedFirstCompletion = Boolean(upd && upd.affectedRows > 0);
     }
 
     // Winner: higher score, tie-break by lower timeMs
@@ -1248,7 +1219,7 @@ apiRouter.post('/duels/:code/submit', async (req: Request, res: Response) => {
     else if (timeMs > duel.creator_time_ms) outcome = 'creator';
 
     let xpEarned = 0;
-    if (challengerUserId) {
+    if (challengerUserId && claimedFirstCompletion && !isSelfDuel) {
       xpEarned = 15 + score * 10 + (outcome === 'challenger' ? 35 : 0);
       const coinsGain = 20 + (outcome === 'challenger' ? 20 : 0);
       await pool
@@ -1266,7 +1237,7 @@ apiRouter.post('/duels/:code/submit', async (req: Request, res: Response) => {
         ...(outcome === 'challenger' ? { games_won: 1 } : {}),
       });
     }
-    if (outcome === 'creator' && duel.creator_user_id) {
+    if (claimedFirstCompletion && outcome === 'creator' && duel.creator_user_id) {
       void incrementMissionMetrics(Number(duel.creator_user_id), { games_won: 1 });
     }
 

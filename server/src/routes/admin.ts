@@ -152,3 +152,25 @@ adminRouter.delete('/reports/:id', async (req: AuthenticatedRequest, res: Respon
     return res.status(500).json({ success: false, error: 'No se pudo eliminar el reporte.' });
   }
 });
+
+// DELETE /api/admin/users/:id — Safely remove test/bot accounts (never allows deleting an admin)
+adminRouter.delete('/users/:id', async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const targetId = Number(req.params.id);
+    if (!Number.isInteger(targetId) || targetId <= 0 || targetId === req.user!.id) {
+      return res.status(400).json({ success: false, error: 'Usuario inválido.' });
+    }
+    const [[row]]: any = await pool.query('SELECT id, email FROM users WHERE id = ? LIMIT 1', [targetId]);
+    if (!row) {
+      return res.status(404).json({ success: false, error: 'Usuario no encontrado.' });
+    }
+    if (isAdminEmail(row.email)) {
+      return res.status(403).json({ success: false, error: 'No se puede eliminar una cuenta de administrador.' });
+    }
+    await pool.query('DELETE FROM users WHERE id = ?', [targetId]);
+    return res.json({ success: true, message: 'Usuario eliminado correctamente.' });
+  } catch (err: any) {
+    console.error('[admin/users delete error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo eliminar el usuario.' });
+  }
+});

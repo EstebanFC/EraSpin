@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../config/db.js';
-import { verifyActiveSession } from '../services/authService.js';
+import { checkAndRecordActionLimit, verifyActiveSession } from '../services/authService.js';
 import { incrementMissionMetrics } from '../services/missionTracker.js';
 
 export const quizRouter = Router();
@@ -179,6 +179,14 @@ quizRouter.post('/complete', async (req: Request, res: Response) => {
     }
 
     const userId = verified.user.id;
+    const rate = checkAndRecordActionLimit(`quiz-complete:${userId}`, 15, 60 * 60 * 1000, 40 * 1000);
+    if (!rate.allowed) {
+      return res.status(429).json({
+        success: false,
+        error: `Espera ${rate.retryAfterSeconds}s antes de registrar otro Quiz Relámpago.`,
+      });
+    }
+
     const correctCount = Math.max(0, Math.min(10, Number(req.body?.correctCount) || 0));
     const score = Math.max(0, Math.min(3000, Number(req.body?.score) || 0));
 

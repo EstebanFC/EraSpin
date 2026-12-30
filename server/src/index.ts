@@ -15,23 +15,60 @@ import { setupGameSockets } from './sockets/gameSocket.js';
 dotenv.config();
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+const ALLOWED_CORS_ORIGINS = new Set([
+  'https://eraspin.app',
+  'https://www.eraspin.app',
+  'https://localhost',
+  'http://localhost',
+  'capacitor://localhost',
+  'ionic://localhost',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:5173',
+]);
+
+function isAllowedOrigin(origin?: string): boolean {
+  if (!origin) return true; // Native mobile / server-to-server / curl without Origin
+  if (ALLOWED_CORS_ORIGINS.has(origin)) return true;
+  if (/^https:\/\/[a-z0-9-]+\.eraspin\.app$/i.test(origin)) return true;
+  if (/^http:\/\/localhost:\d{2,5}$/i.test(origin)) return true;
+  return false;
+}
+
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST', 'PATCH', 'DELETE']
-  }
+    origin: (origin, cb) => cb(null, isAllowedOrigin(origin)),
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+  },
 });
 
 const PORT = process.env.PORT || 4000;
 
-app.use(cors({
-  origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version']
-}));
-app.use(express.json({ limit: '1mb' }));
+// Security headers for all HTTP responses
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  next();
+});
+
+app.use(
+  cors({
+    origin: (origin, cb) => {
+      if (isAllowedOrigin(origin)) return cb(null, true);
+      return cb(new Error('Origen no permitido por CORS'));
+    },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version'],
+  })
+);
+app.use(express.json({ limit: '512kb' }));
 
 // API Routes
 app.use('/api/auth', authRouter);

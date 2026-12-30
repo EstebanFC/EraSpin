@@ -24,6 +24,7 @@ import {
   verifyResetCodeTimingSafe,
 } from '../services/authService.js';
 import { isEmailProviderConfigured, sendPasswordResetEmail } from '../services/emailService.js';
+import { COSMETIC_CATALOG } from './store.js';
 
 export const authRouter = Router();
 
@@ -453,6 +454,17 @@ const ALLOWED_CARD_SKINS_SET = new Set(['card_cyber', 'card_cassette', 'card_ice
 authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.user!.id;
+    const ownedSet = new Set(await getUserEntitlements(userId));
+    const isAlphaFounder = req.user!.isAlphaFounder !== false;
+    const hasPackFrames = isAlphaFounder || ownedSet.has('pass_all_access') || ownedSet.has('pack_neon_frames');
+    const PACK_FRAMES = new Set(['beta_pulse', 'gold_vip', 'cyber_pink']);
+
+    const ownsCosmeticMatch = (pred: (c: (typeof COSMETIC_CATALOG)[number]) => boolean): boolean => {
+      const match = COSMETIC_CATALOG.find(pred);
+      if (!match) return false;
+      return ownedSet.has(match.key);
+    };
+
     const displayName = sanitizeString(req.body?.displayName, 24);
     const avatar = sanitizeString(req.body?.avatar, 8);
     const hasAcceptFlag = typeof req.body?.acceptFriendRequests === 'boolean';
@@ -474,11 +486,20 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
       : req.user!.acceptFriendRequests === false
         ? 0
         : 1;
-    const nextTitle = hasTitleField
-      ? req.body.equippedTitle
-        ? sanitizeString(req.body.equippedTitle, 38) || null
-        : null
-      : req.user!.equippedTitle ?? null;
+
+    // Verify shop titles require entitlement (achievement titles remain freely equippable)
+    let nextTitle = req.user!.equippedTitle ?? null;
+    if (hasTitleField) {
+      if (!req.body.equippedTitle) {
+        nextTitle = null;
+      } else {
+        const candTitle = sanitizeString(req.body.equippedTitle, 38) || null;
+        const shopTitleItem = COSMETIC_CATALOG.find((c) => c.type === 'title' && c.titleLabel === candTitle);
+        if (!shopTitleItem || ownedSet.has(shopTitleItem.key)) {
+          nextTitle = candTitle;
+        }
+      }
+    }
 
     let nextFrame = req.user!.equippedFrame ?? null;
     if (hasFrameField) {
@@ -487,7 +508,13 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
       } else {
         const candidate = sanitizeString(req.body.equippedFrame, 32);
         if (ALLOWED_FRAMES_SET.has(candidate)) {
-          nextFrame = candidate;
+          const allowed =
+            (candidate === 'alpha_neon' && isAlphaFounder) ||
+            (PACK_FRAMES.has(candidate) && hasPackFrames) ||
+            ownsCosmeticMatch((c) => c.type === 'frame' && c.frameId === candidate);
+          if (allowed) {
+            nextFrame = candidate;
+          }
         }
       }
     }
@@ -498,7 +525,10 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
         nextAvatarEffect = null;
       } else {
         const candEff = sanitizeString(req.body.avatarEffect, 24);
-        if (ALLOWED_AVATAR_EFFECTS.has(candEff)) {
+        if (
+          ALLOWED_AVATAR_EFFECTS.has(candEff) &&
+          ownsCosmeticMatch((c) => c.type === 'avatar' && c.avatarEffect === candEff && c.avatarChar === nextAvatar)
+        ) {
           nextAvatarEffect = candEff;
         }
       }
@@ -510,7 +540,10 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
         nextVinyl = null;
       } else {
         const candVinyl = sanitizeString(req.body.equippedVinyl, 24);
-        if (ALLOWED_VINYLS_SET.has(candVinyl)) {
+        if (
+          ALLOWED_VINYLS_SET.has(candVinyl) &&
+          ownsCosmeticMatch((c) => c.type === 'vinyl' && c.vinylId === candVinyl)
+        ) {
           nextVinyl = candVinyl;
         }
       }
@@ -522,7 +555,10 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
         nextNameStyle = null;
       } else {
         const candStyle = sanitizeString(req.body.equippedNameStyle, 24);
-        if (ALLOWED_NAME_STYLES_SET.has(candStyle)) {
+        if (
+          ALLOWED_NAME_STYLES_SET.has(candStyle) &&
+          ownsCosmeticMatch((c) => c.type === 'name_style' && c.nameStyleId === candStyle)
+        ) {
           nextNameStyle = candStyle;
         }
       }
@@ -534,7 +570,10 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
         nextConfetti = null;
       } else {
         const candConf = sanitizeString(req.body.equippedConfetti, 24);
-        if (ALLOWED_CONFETTI_SET.has(candConf)) {
+        if (
+          ALLOWED_CONFETTI_SET.has(candConf) &&
+          ownsCosmeticMatch((c) => c.type === 'confetti' && c.confettiId === candConf)
+        ) {
           nextConfetti = candConf;
         }
       }
@@ -546,7 +585,10 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
         nextSfxPack = null;
       } else {
         const candSfx = sanitizeString(req.body.equippedSfxPack, 24);
-        if (ALLOWED_SFX_PACKS_SET.has(candSfx)) {
+        if (
+          ALLOWED_SFX_PACKS_SET.has(candSfx) &&
+          ownsCosmeticMatch((c) => c.type === 'sfx_pack' && c.sfxPackId === candSfx)
+        ) {
           nextSfxPack = candSfx;
         }
       }
@@ -558,7 +600,10 @@ authRouter.patch('/profile', requireAuth, async (req: AuthenticatedRequest, res:
         nextCardSkin = null;
       } else {
         const candCard = sanitizeString(req.body.equippedCardSkin, 24);
-        if (ALLOWED_CARD_SKINS_SET.has(candCard)) {
+        if (
+          ALLOWED_CARD_SKINS_SET.has(candCard) &&
+          ownsCosmeticMatch((c) => c.type === 'card_skin' && c.cardSkinId === candCard)
+        ) {
           nextCardSkin = candCard;
         }
       }

@@ -397,6 +397,7 @@ socialRouter.get('/leaderboard/global', async (req: AuthenticatedRequest, res: R
               games_played, games_won, current_streak, best_streak, solo_best_score,
               equipped_title, equipped_frame, equipped_name_style, avatar_effect, is_alpha_founder
        FROM users
+       WHERE LOWER(email) NOT LIKE '%@example.com'
        ORDER BY xp DESC, games_won DESC, level DESC, id ASC
        LIMIT 20`
     );
