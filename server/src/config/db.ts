@@ -162,6 +162,7 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         avatar_effect VARCHAR(24) NULL DEFAULT NULL,
         is_alpha_founder TINYINT(1) NOT NULL DEFAULT 1,
         coins INT NOT NULL DEFAULT 150,
+        gems INT NOT NULL DEFAULT 10,
         login_streak INT NOT NULL DEFAULT 0,
         last_daily_claim_date VARCHAR(10) NULL DEFAULT NULL,
         last_wheel_spin_date VARCHAR(10) NULL DEFAULT NULL,
@@ -503,6 +504,14 @@ async function autoMigrateIfFresh(conn: mysql.PoolConnection) {
         'ALTER TABLE users ADD COLUMN last_wheel_spin_date VARCHAR(10) NULL DEFAULT NULL AFTER last_daily_claim_date'
       );
       console.log('✅ Added last_wheel_spin_date column to users table.');
+    }
+
+    const [gemsCols]: any = await conn.query("SHOW COLUMNS FROM users LIKE 'gems'");
+    if (!gemsCols || gemsCols.length === 0) {
+      await conn.query(
+        'ALTER TABLE users ADD COLUMN gems INT NOT NULL DEFAULT 10 AFTER coins'
+      );
+      console.log('✅ Added gems column to users table.');
     }
     console.log('✅ Auth & social tables verified.');
   } catch (err) {

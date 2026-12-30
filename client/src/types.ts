@@ -138,6 +138,7 @@ export interface UserProfile {
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins?: number;
+  gems?: number;
   loginStreak?: number;
   lastDailyClaimDate?: string | null;
   lastWheelSpinDate?: string | null;

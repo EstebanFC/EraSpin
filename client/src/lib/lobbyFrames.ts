@@ -11,6 +11,7 @@ export type LobbyFrameId =
   | 'galaxy_pulse'
   | 'prism_rgb'
   | 'diamond_royal'
+  | 'void_mythic'
   | 'none';
 
 export type AvatarEffectId =
@@ -26,6 +27,7 @@ export type AvatarEffectId =
   | 'svg_skull_disco'
   | 'svg_boombox'
   | 'svg_crown_plus'
+  | 'svg_dragon_mythic'
   | null;
 
 export type VinylSkinId = 'classic' | 'vinyl_gold' | 'vinyl_crystal' | 'vinyl_sakura' | 'vinyl_holo';
@@ -37,7 +39,8 @@ export type NameStyleId =
   | 'gold_shine'
   | 'fire_lava'
   | 'matrix_glitch'
-  | 'rainbow_flow';
+  | 'rainbow_flow'
+  | 'supernova_mythic';
 
 export type ConfettiStyleId =
   | 'default'
@@ -229,6 +232,20 @@ export const LOBBY_FRAMES: LobbyFrameDef[] = [
     description: 'Brillo platino-diamante destellante de colección.',
   },
   {
+    id: 'void_mythic',
+    name: 'Agujero Negro',
+    badgeText: '🌌 MÍTICO',
+    badgeClass: 'bg-gradient-to-r from-fuchsia-500/40 via-purple-500/40 to-cyan-400/40 border border-cyan-300/90 text-white',
+    cardClass:
+      'bg-gradient-to-r from-black via-purple-950/95 to-cyan-950/90 border-fuchsia-400 frame-anim-mythic',
+    chipClass:
+      'bg-gradient-to-r from-slate-950 via-purple-950 to-cyan-950 border-fuchsia-400 text-white frame-anim-mythic',
+    avatarRingClass: 'border-cyan-300 frame-anim-mythic',
+    requiresKey: 'cos_frame_void_mythic',
+    coinCosmetic: true,
+    description: 'Marco Mítico exclusivo de Cajas Misteriosas con aura gravitacional.',
+  },
+  {
     id: 'none',
     name: 'Clásico (Sin marco)',
     badgeText: null,
@@ -249,6 +266,8 @@ export interface AnimatedAvatarCosmetic {
 }
 
 export const ANIMATED_AVATAR_COSMETICS: AnimatedAvatarCosmetic[] = [
+  // Mythic Box-Exclusive SVG Plus
+  { key: 'cos_avatar_dragon_mythic', char: '🐉', name: 'Dragón Mítico', effect: 'svg_dragon_mythic', isSvgPlus: true },
   // Custom Animated SVG Plus Avatars
   { key: 'cos_avatar_alien_ufo', char: '🛸', name: 'Alien OVNI+', effect: 'ufo_abduct', isSvgPlus: true },
   { key: 'cos_avatar_cat_dj_plus', char: '🐱', name: 'Gato DJ+', effect: 'svg_cat_dj', isSvgPlus: true },
@@ -410,6 +429,7 @@ export const NAME_STYLES: NameStyleDef[] = [
   { id: 'fire_lava', requiresKey: 'cos_name_fire_lava', name: 'Fuego Infernal', icon: '🔥', className: 'name-style-fire_lava' },
   { id: 'matrix_glitch', requiresKey: 'cos_name_matrix_glitch', name: 'Glitch Matrix', icon: '💚', className: 'name-style-matrix_glitch' },
   { id: 'rainbow_flow', requiresKey: 'cos_name_rainbow_flow', name: 'Arcoíris Neón', icon: '🌈', className: 'name-style-rainbow_flow' },
+  { id: 'supernova_mythic', requiresKey: 'cos_name_supernova_mythic', name: 'Supernova Mítico', icon: '💫', className: 'name-style-supernova_mythic' },
 ];
 
 export function getNameStyleClass(styleId?: string | null): string {

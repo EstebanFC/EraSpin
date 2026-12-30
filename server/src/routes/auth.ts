@@ -413,6 +413,7 @@ const ALLOWED_FRAMES_SET = new Set([
   'matrix_code',
   'sunset_80s',
   'diamond_royal',
+  'void_mythic',
 ]);
 const ALLOWED_AVATAR_EFFECTS = new Set([
   'spin',
@@ -427,6 +428,7 @@ const ALLOWED_AVATAR_EFFECTS = new Set([
   'svg_skull_disco',
   'svg_boombox',
   'svg_crown_plus',
+  'svg_dragon_mythic',
 ]);
 const ALLOWED_VINYLS_SET = new Set(['vinyl_gold', 'vinyl_crystal', 'vinyl_sakura', 'vinyl_holo']);
 const ALLOWED_NAME_STYLES_SET = new Set([
@@ -436,6 +438,7 @@ const ALLOWED_NAME_STYLES_SET = new Set([
   'fire_lava',
   'matrix_glitch',
   'rainbow_flow',
+  'supernova_mythic',
 ]);
 const ALLOWED_CONFETTI_SET = new Set([
   'neon_cyber',

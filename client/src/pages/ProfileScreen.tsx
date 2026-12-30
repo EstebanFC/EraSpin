@@ -357,10 +357,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
         {/* Level & XP Bar + SpinCoins */}
         <div className="mt-5">
           <div className="flex items-center justify-between text-xs mb-1.5 gap-2 flex-wrap">
-            <span className="font-black text-amber-300 flex items-center gap-1.5">
+            <span className="font-black text-amber-300 flex items-center gap-1.5 flex-wrap">
               <Sparkles className="w-3.5 h-3.5" /> Nivel {user.level}
               <span className="text-[11px] font-mono bg-amber-500/15 border border-amber-400/40 text-amber-200 px-2 py-0.5 rounded-full">
-                🪙 {user.coins ?? 0} SpinCoins
+                🪙 {user.coins ?? 0}
+              </span>
+              <span className="text-[11px] font-mono bg-cyan-500/15 border border-cyan-400/45 text-cyan-200 px-2 py-0.5 rounded-full">
+                💎 {user.gems ?? 0}
               </span>
             </span>
             <span className="text-slate-400 font-mono text-[11px]">

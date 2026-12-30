@@ -300,6 +300,60 @@ export const AvatarVisual: React.FC<AvatarVisualProps> = ({
     );
   }
 
+  // 7) Dragón Cyber Mítico (Box-Exclusive Mythic SVG)
+  if (effect === 'svg_dragon_mythic') {
+    const scaleId = `dragScale_${uid}`;
+    const flameId = `dragFlame_${uid}`;
+    return (
+      <span className={wrapClass} aria-label="Dragón Cyber Mítico">
+        <svg viewBox="0 0 64 64" className={`${svgSizeClass} overflow-visible`} fill="none">
+          <defs>
+            <linearGradient id={scaleId} x1="12" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#fde047" />
+              <stop offset="48%" stopColor="#ec4899" />
+              <stop offset="100%" stopColor="#6366f1" />
+            </linearGradient>
+            <linearGradient id={flameId} x1="32" y1="42" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#38bdf8" />
+              <stop offset="55%" stopColor="#c084fc" />
+              <stop offset="100%" stopColor="#f472b6" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {/* Cosmic energy halo */}
+          <circle cx="32" cy="32" r="26" stroke="#22d3ee" strokeWidth="1.5" strokeDasharray="5 4" opacity="0.7" className={disabled ? '' : 'svg-gem-twinkle'} />
+          {/* Plasma breath glow */}
+          <path d="M22 47 Q32 62 42 47 Z" fill={`url(#${flameId})`} className={disabled ? '' : 'ufo-beam-pulse'} />
+          <g className={disabled ? '' : 'ufo-hover-tilt'}>
+            {/* Swept cyber horns */}
+            <path d="M22 20 L11 8 L26 16 Z" fill="#fef08a" stroke="#f59e0b" strokeWidth="1.3" />
+            <path d="M42 20 L53 8 L38 16 Z" fill="#fef08a" stroke="#f59e0b" strokeWidth="1.3" />
+            {/* Side fins */}
+            <path d="M15 30 L7 25 L14 38 Z" fill="#22d3ee" />
+            <path d="M49 30 L57 25 L50 38 Z" fill="#22d3ee" />
+            {/* Dragon head */}
+            <path
+              d="M32 14 L46 24 L43 42 L32 49 L21 42 L18 24 Z"
+              fill={`url(#${scaleId})`}
+              stroke="#fef9c3"
+              strokeWidth="1.7"
+              strokeLinejoin="round"
+            />
+            {/* Forehead mythic crystal */}
+            <polygon points="32,18 35.5,24 32,29 28.5,24" fill="#22d3ee" stroke="#ffffff" strokeWidth="1" className={disabled ? '' : 'svg-gem-twinkle'} />
+            {/* Glowing fierce plasma eyes */}
+            <polygon points="22,30 29,33 23,35.5" fill="#fef08a" className={disabled ? '' : 'ufo-light-a'} />
+            <polygon points="42,30 35,33 41,35.5" fill="#fef08a" className={disabled ? '' : 'ufo-light-a'} />
+            {/* Snout nostrils & fangs */}
+            <circle cx="29" cy="40" r="1.3" fill="#0f172a" />
+            <circle cx="35" cy="40" r="1.3" fill="#0f172a" />
+            <polygon points="26,44 28,48.5 30,44.5" fill="#ffffff" />
+            <polygon points="38,44 36,48.5 34,44.5" fill="#ffffff" />
+          </g>
+        </svg>
+      </span>
+    );
+  }
+
   return (
     <span className={`${disabled ? 'grayscale opacity-70' : getAvatarEffectClass(effect)} ${className}`}>
       {avatar}

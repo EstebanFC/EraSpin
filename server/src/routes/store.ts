@@ -130,18 +130,20 @@ export const ALLOWED_LOBBY_FRAMES = new Set([
   'matrix_code',
   'sunset_80s',
   'diamond_royal',
+  'void_mythic',
 ]);
 
-// --- SpinCoins Cosmetic Catalog ---
+// --- SpinCoins & EraGems Cosmetic Catalog ---
 export interface CosmeticStoreItem {
   key: string;
   type: 'avatar' | 'frame' | 'vinyl' | 'title' | 'name_style' | 'confetti' | 'sfx_pack' | 'card_skin';
   name: string;
   icon: string;
   priceCoins: number;
-  rarity: 'comun' | 'epico' | 'legendario';
+  rarity: 'comun' | 'epico' | 'legendario' | 'mitico';
   description: string;
   isSvgPlus?: boolean;
+  boxOnly?: boolean;
   avatarChar?: string;
   avatarEffect?:
     | 'spin'
@@ -155,7 +157,8 @@ export interface CosmeticStoreItem {
     | 'svg_astronaut'
     | 'svg_skull_disco'
     | 'svg_boombox'
-    | 'svg_crown_plus';
+    | 'svg_crown_plus'
+    | 'svg_dragon_mythic';
   frameId?: string;
   vinylId?: string;
   titleLabel?: string;
@@ -164,6 +167,126 @@ export interface CosmeticStoreItem {
   sfxPackId?: string;
   cardSkinId?: string;
 }
+
+export interface EraGemPack {
+  sku: string;
+  name: string;
+  gems: number;
+  bonusGems: number;
+  bonusLabel?: string;
+  priceMxn: number;
+  priceUsd: string;
+  badge?: string;
+  icon: string;
+  recommended?: boolean;
+}
+
+export const ERA_GEM_PACKS: EraGemPack[] = [
+  {
+    sku: 'gems_50',
+    name: 'Puñado de EraGems',
+    gems: 50,
+    bonusGems: 0,
+    priceMxn: 19,
+    priceUsd: '0.99',
+    icon: '💎',
+  },
+  {
+    sku: 'gems_150',
+    name: 'Bolsa de EraGems',
+    gems: 150,
+    bonusGems: 20,
+    bonusLabel: '+20 gratis',
+    priceMxn: 49,
+    priceUsd: '2.49',
+    icon: '💠',
+  },
+  {
+    sku: 'gems_350',
+    name: 'Cofre Estelar',
+    gems: 350,
+    bonusGems: 75,
+    bonusLabel: '+75 gratis',
+    priceMxn: 99,
+    priceUsd: '4.99',
+    badge: 'Más popular',
+    icon: '✨',
+    recommended: true,
+  },
+  {
+    sku: 'gems_850',
+    name: 'Bóveda Mítica',
+    gems: 850,
+    bonusGems: 250,
+    bonusLabel: '+250 gratis',
+    priceMxn: 189,
+    priceUsd: '9.99',
+    badge: 'Mejor valor',
+    icon: '👑',
+  },
+];
+
+export interface GemToCoinOffer {
+  id: string;
+  gemsCost: number;
+  coinsReward: number;
+  bonusLabel?: string;
+  icon: string;
+}
+
+export const GEM_TO_COIN_OFFERS: GemToCoinOffer[] = [
+  { id: 'ex_400', gemsCost: 10, coinsReward: 400, icon: '🪙' },
+  { id: 'ex_1150', gemsCost: 25, coinsReward: 1150, bonusLabel: '+15% extra', icon: '💰' },
+  { id: 'ex_3000', gemsCost: 60, coinsReward: 3000, bonusLabel: '+25% extra', icon: '🏆' },
+  { id: 'ex_6800', gemsCost: 120, coinsReward: 6800, bonusLabel: '+40% extra', icon: '👑' },
+];
+
+export interface BlindBoxDef {
+  key: 'box_neon' | 'box_legendary';
+  name: string;
+  icon: string;
+  priceGems: number;
+  tagline: string;
+  badge: string;
+  odds: Array<{ rarity: 'comun' | 'epico' | 'legendario' | 'mitico'; label: string; chancePct: number }>;
+}
+
+export const BLIND_BOX_CATALOG: BlindBoxDef[] = [
+  {
+    key: 'box_neon',
+    name: 'Caja Neón Misteriosa',
+    icon: '📦',
+    priceGems: 20,
+    badge: 'Clásica',
+    tagline: 'Cualquier cosmético de la tienda (avatares SVG Plus, marcos, confetti, vinilos y más).',
+    odds: [
+      { rarity: 'comun', label: 'Común', chancePct: 58 },
+      { rarity: 'epico', label: 'Épico', chancePct: 33 },
+      { rarity: 'legendario', label: 'Legendario', chancePct: 8 },
+      { rarity: 'mitico', label: 'Mítico Exclusivo', chancePct: 1 },
+    ],
+  },
+  {
+    key: 'box_legendary',
+    name: 'Caja Mítica VIP',
+    icon: '🎁',
+    priceGems: 50,
+    badge: 'Épico o superior garantizado',
+    tagline: '0% Comunes • Máxima probabilidad de Legendarios y los 3 Míticos exclusivos de caja.',
+    odds: [
+      { rarity: 'epico', label: 'Épico', chancePct: 62 },
+      { rarity: 'legendario', label: 'Legendario', chancePct: 30 },
+      { rarity: 'mitico', label: 'Mítico Exclusivo', chancePct: 8 },
+    ],
+  },
+];
+
+const DUPLICATE_REFUND_COINS: Record<'comun' | 'epico' | 'legendario' | 'mitico', number> = {
+  comun: 200,
+  epico: 450,
+  legendario: 950,
+  mitico: 1800,
+};
 
 export interface SpinCoinPack {
   sku: string;
@@ -224,6 +347,42 @@ export const SPINCOIN_PACKS: SpinCoinPack[] = [
 ];
 
 export const COSMETIC_CATALOG: CosmeticStoreItem[] = [
+  // --- Exclusivos MÍTICOS (Solo en Cajas Misteriosas 💎) ---
+  {
+    key: 'cos_avatar_dragon_mythic',
+    type: 'avatar',
+    isSvgPlus: true,
+    boxOnly: true,
+    name: 'Dragón Cyber Mítico',
+    icon: '🐉',
+    priceCoins: 0,
+    rarity: 'mitico',
+    description: 'Exclusivo de Cajas Misteriosas: dragón cyber animado con aliento plasma neón.',
+    avatarChar: '🐉',
+    avatarEffect: 'svg_dragon_mythic',
+  },
+  {
+    key: 'cos_frame_void_mythic',
+    type: 'frame',
+    boxOnly: true,
+    name: 'Marco Agujero Negro',
+    icon: '🌌',
+    priceCoins: 0,
+    rarity: 'mitico',
+    description: 'Exclusivo de Cajas Misteriosas: aura cósmica púrpura-cian con pulso gravitacional.',
+    frameId: 'void_mythic',
+  },
+  {
+    key: 'cos_name_supernova_mythic',
+    type: 'name_style',
+    boxOnly: true,
+    name: 'Nombre Supernova',
+    icon: '💫',
+    priceCoins: 0,
+    rarity: 'mitico',
+    description: 'Exclusivo de Cajas Misteriosas: brillo prismático estelar animado.',
+    nameStyleId: 'supernova_mythic',
+  },
   // --- Avatares SVG Animados "Plus" (Exclusivos) ---
   {
     key: 'cos_avatar_alien_ufo',
@@ -1122,6 +1281,7 @@ storeRouter.get('/cosmetics', async (req: Request, res: Response) => {
   try {
     let ownedKeys: string[] = [];
     let coins = 0;
+    let gems = 0;
 
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
@@ -1130,6 +1290,7 @@ storeRouter.get('/cosmetics', async (req: Request, res: Response) => {
       if (verified?.user) {
         ownedKeys = verified.user.entitlements || (await getUserEntitlements(verified.user.id));
         coins = verified.user.coins || 0;
+        gems = verified.user.gems || 0;
       }
     }
 
@@ -1137,9 +1298,14 @@ storeRouter.get('/cosmetics', async (req: Request, res: Response) => {
     return res.json({
       success: true,
       coins,
+      gems,
       isAlphaPhase: !STORE_PAYMENTS_LIVE,
       alphaBonusClaimed: ownedSet.has('alpha_coins_bonus_1000'),
+      alphaGemsClaimed: ownedSet.has('alpha_gems_bonus_100'),
       coinPacks: SPINCOIN_PACKS,
+      gemPacks: ERA_GEM_PACKS,
+      gemToCoinOffers: GEM_TO_COIN_OFFERS,
+      blindBoxes: BLIND_BOX_CATALOG,
       items: COSMETIC_CATALOG.map((item) => ({
         ...item,
         owned: ownedSet.has(item.key),
@@ -1256,26 +1422,32 @@ storeRouter.post('/daily-bonus/claim', requireAuth, async (req: AuthenticatedReq
     const nextStreak = prevStreak + 1;
     const dayIndex = (nextStreak - 1) % DAILY_LOGIN_REWARDS.length;
     const rewardCoins = DAILY_LOGIN_REWARDS[dayIndex];
+    const bonusGems = dayIndex === DAILY_LOGIN_REWARDS.length - 1 ? 5 : 0;
 
     const [upd]: any = await pool.query(
       `UPDATE users
-       SET coins = coins + ?, login_streak = ?, last_daily_claim_date = ?
+       SET coins = coins + ?, gems = gems + ?, login_streak = ?, last_daily_claim_date = ?
        WHERE id = ? AND (last_daily_claim_date IS NULL OR last_daily_claim_date != ?)`,
-      [rewardCoins, nextStreak, today, userId, today]
+      [rewardCoins, bonusGems, nextStreak, today, userId, today]
     );
 
     if (!upd || upd.affectedRows === 0) {
       return res.status(409).json({ success: false, error: 'Ya reclamaste tu recompensa diaria de hoy.' });
     }
 
-    const [[updated]]: any = await pool.query('SELECT coins FROM users WHERE id = ?', [userId]);
+    const [[updated]]: any = await pool.query('SELECT coins, gems FROM users WHERE id = ?', [userId]);
     return res.status(201).json({
       success: true,
       rewardCoins,
+      bonusGems,
       dayNumber: dayIndex + 1,
       currentStreak: nextStreak,
       coins: Number(updated?.coins || 0),
-      message: `¡Día ${dayIndex + 1} reclamado! +${rewardCoins} SpinCoins 🪙`,
+      gems: Number(updated?.gems || 0),
+      message:
+        bonusGems > 0
+          ? `¡Día 7 completado! +${rewardCoins} 🪙 y +${bonusGems} 💎 EraGems!`
+          : `¡Día ${dayIndex + 1} reclamado! +${rewardCoins} SpinCoins 🪙`,
     });
   } catch (err: any) {
     console.error('[store/daily-bonus/claim error]:', err.message);
@@ -1335,12 +1507,13 @@ storeRouter.post('/wheel/spin', requireAuth, async (req: AuthenticatedRequest, r
     const today = getMexicoDateString(0);
     const segmentIndex = rollWheelSegment();
     const segment = WHEEL_SEGMENTS[segmentIndex];
+    const jackpotGems = segment.coins >= 500 ? 10 : segment.coins >= 350 ? 5 : 0;
 
     const [upd]: any = await pool.query(
       `UPDATE users
-       SET coins = coins + ?, last_wheel_spin_date = ?
+       SET coins = coins + ?, gems = gems + ?, last_wheel_spin_date = ?
        WHERE id = ? AND (last_wheel_spin_date IS NULL OR last_wheel_spin_date != ?)`,
-      [segment.coins, today, userId, today]
+      [segment.coins, jackpotGems, today, userId, today]
     );
 
     if (!upd || upd.affectedRows === 0) {
@@ -1350,22 +1523,170 @@ storeRouter.post('/wheel/spin', requireAuth, async (req: AuthenticatedRequest, r
       });
     }
 
-    const [[updated]]: any = await pool.query('SELECT coins FROM users WHERE id = ?', [userId]);
+    const [[updated]]: any = await pool.query('SELECT coins, gems FROM users WHERE id = ?', [userId]);
     return res.status(201).json({
       success: true,
       segmentIndex,
       rewardCoins: segment.coins,
+      bonusGems: jackpotGems,
       label: segment.label,
       isJackpot: segment.coins >= 350,
       coins: Number(updated?.coins || 0),
+      gems: Number(updated?.gems || 0),
       message:
-        segment.coins >= 500
-          ? `👑 ¡JACKPOT! Ganaste +${segment.coins} SpinCoins! 🪙`
+        jackpotGems > 0
+          ? `👑 ¡JACKPOT! Ganaste +${segment.coins} 🪙 y +${jackpotGems} 💎 EraGems!`
           : `🎡 ¡Ganaste +${segment.coins} SpinCoins en la ruleta! 🪙`,
     });
   } catch (err: any) {
     console.error('[store/wheel/spin error]:', err.message);
     return res.status(500).json({ success: false, error: 'No se pudo girar la ruleta.' });
+  }
+});
+
+// POST /api/store/claim-alpha-gems — One-time +100 EraGems gift for Alpha testers to try Blind Boxes & exchange
+storeRouter.post('/claim-alpha-gems', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const isEligible = !STORE_PAYMENTS_LIVE || req.user!.isAlphaFounder !== false;
+    if (!isEligible) {
+      return res.status(403).json({ success: false, error: 'Regalo exclusivo de la fase Alpha.' });
+    }
+
+    const [ins]: any = await pool.query(
+      `INSERT IGNORE INTO user_entitlements (user_id, item_key, source, price_mxn)
+       VALUES (?, 'alpha_gems_bonus_100', 'alpha_free', 0)`,
+      [userId]
+    );
+    if (!ins || ins.affectedRows === 0) {
+      return res.status(409).json({ success: false, error: 'Ya reclamaste tu regalo de +100 EraGems Alpha.' });
+    }
+
+    await pool.query('UPDATE users SET gems = gems + 100 WHERE id = ?', [userId]);
+    const [[row]]: any = await pool.query('SELECT coins, gems FROM users WHERE id = ?', [userId]);
+
+    return res.status(201).json({
+      success: true,
+      coins: Number(row?.coins || 0),
+      gems: Number(row?.gems || 0),
+      message: '¡Recibiste +100 EraGems 💎 de regalo Alpha para abrir Cajas Misteriosas!',
+    });
+  } catch (err: any) {
+    console.error('[store/claim-alpha-gems error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo reclamar el bono de EraGems.' });
+  }
+});
+
+// POST /api/store/exchange-gems — Convert EraGems (💎) into SpinCoins (🪙) like Clash of Clans Gems -> Gold
+storeRouter.post('/exchange-gems', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const offerId = sanitizeString(req.body?.offerId, 32);
+    const offer = GEM_TO_COIN_OFFERS.find((o) => o.id === offerId);
+    if (!offer) {
+      return res.status(400).json({ success: false, error: 'Oferta de canje no encontrada.' });
+    }
+
+    const [upd]: any = await pool.query(
+      'UPDATE users SET gems = gems - ?, coins = coins + ? WHERE id = ? AND gems >= ?',
+      [offer.gemsCost, offer.coinsReward, userId, offer.gemsCost]
+    );
+    if (!upd || upd.affectedRows === 0) {
+      return res.status(400).json({
+        success: false,
+        error: `Necesitas ${offer.gemsCost} 💎 EraGems para este canje.`,
+      });
+    }
+
+    const [[row]]: any = await pool.query('SELECT coins, gems FROM users WHERE id = ?', [userId]);
+    return res.status(200).json({
+      success: true,
+      coins: Number(row?.coins || 0),
+      gems: Number(row?.gems || 0),
+      coinsAdded: offer.coinsReward,
+      gemsSpent: offer.gemsCost,
+      message: `¡Canjeaste ${offer.gemsCost} 💎 por +${offer.coinsReward.toLocaleString('es-MX')} SpinCoins 🪙!`,
+    });
+  } catch (err: any) {
+    console.error('[store/exchange-gems error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo completar el canje.' });
+  }
+});
+
+// POST /api/store/open-box — Blind Box / Crate opening with CSPRNG disclosed probabilities & duplicate coin refund
+storeRouter.post('/open-box', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const boxKey = sanitizeString(req.body?.boxKey, 32);
+    const box = BLIND_BOX_CATALOG.find((b) => b.key === boxKey);
+    if (!box) {
+      return res.status(400).json({ success: false, error: 'Caja misteriosa no encontrada.' });
+    }
+
+    // Atomic EraGems deduction
+    const [upd]: any = await pool.query(
+      'UPDATE users SET gems = gems - ? WHERE id = ? AND gems >= ?',
+      [box.priceGems, userId, box.priceGems]
+    );
+    if (!upd || upd.affectedRows === 0) {
+      return res.status(400).json({
+        success: false,
+        error: `Te faltan EraGems. Esta caja cuesta ${box.priceGems} 💎.`,
+      });
+    }
+
+    // Roll rarity via CSPRNG according to exact disclosed percentages (0..99)
+    const roll = crypto.randomInt(0, 100);
+    let acc = 0;
+    let rolledRarity: 'comun' | 'epico' | 'legendario' | 'mitico' = box.odds[0].rarity;
+    for (const tier of box.odds) {
+      acc += tier.chancePct;
+      if (roll < acc) {
+        rolledRarity = tier.rarity;
+        break;
+      }
+    }
+
+    const ownedKeys = await getUserEntitlements(userId);
+    const ownedSet = new Set(ownedKeys);
+
+    const poolAll = COSMETIC_CATALOG.filter((c) => c.rarity === rolledRarity);
+    const poolUnowned = poolAll.filter((c) => !ownedSet.has(c.key));
+
+    // Prefer an unowned cosmetic of the rolled rarity (duplicate protection); if all owned -> duplicate SpinCoins refund
+    const candidates = poolUnowned.length > 0 ? poolUnowned : poolAll;
+    const picked = candidates[crypto.randomInt(0, candidates.length)];
+    const isDuplicate = ownedSet.has(picked.key);
+    let refundCoins = 0;
+
+    if (isDuplicate) {
+      refundCoins = DUPLICATE_REFUND_COINS[rolledRarity];
+      await pool.query('UPDATE users SET coins = coins + ? WHERE id = ?', [refundCoins, userId]);
+    } else {
+      await pool.query(
+        `INSERT IGNORE INTO user_entitlements (user_id, item_key, source, price_mxn)
+         VALUES (?, ?, 'blind_box', 0)`,
+        [userId, picked.key]
+      );
+    }
+
+    const [[row]]: any = await pool.query('SELECT coins, gems FROM users WHERE id = ?', [userId]);
+    return res.status(201).json({
+      success: true,
+      boxKey: box.key,
+      rolledRarity,
+      isDuplicate,
+      refundCoins,
+      item: picked,
+      coins: Number(row?.coins || 0),
+      gems: Number(row?.gems || 0),
+      message: isDuplicate
+        ? `¡Ya tenías ${picked.name}! Recibiste +${refundCoins} SpinCoins 🪙 de reembolso.`
+        : `🎉 ¡Desbloqueaste ${picked.name} (${rolledRarity.toUpperCase()})!`,
+    });
+  } catch (err: any) {
+    console.error('[store/open-box error]:', err.message);
+    return res.status(500).json({ success: false, error: 'No se pudo abrir la caja.' });
   }
 });
 
@@ -1377,6 +1698,12 @@ storeRouter.post('/buy-cosmetic', requireAuth, async (req: AuthenticatedRequest,
     const item = COSMETIC_CATALOG.find((c) => c.key === itemKey);
     if (!item) {
       return res.status(400).json({ success: false, error: 'Cosmético no encontrado.' });
+    }
+    if (item.boxOnly || item.priceCoins <= 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'Este objeto Mítico es exclusivo de las Cajas Misteriosas (💎 EraGems).',
+      });
     }
 
     const [already]: any = await pool.query(

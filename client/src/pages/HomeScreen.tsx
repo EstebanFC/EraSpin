@@ -183,6 +183,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               <span className="hidden sm:inline-flex items-center gap-0.5 text-[9px] font-mono font-black text-yellow-200 bg-yellow-500/15 border border-yellow-500/30 px-1.5 py-0.5 rounded-full">
                 🪙{user.coins ?? 0}
               </span>
+              <span className="hidden sm:inline-flex items-center gap-0.5 text-[9px] font-mono font-black text-cyan-200 bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.5 rounded-full">
+                💎{user.gems ?? 0}
+              </span>
             </button>
           ) : (
             <button

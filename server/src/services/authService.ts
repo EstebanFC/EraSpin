@@ -44,6 +44,7 @@ export interface PublicUserProfile {
   avatarEffect?: string | null;
   isAlphaFounder?: boolean;
   coins: number;
+  gems: number;
   loginStreak?: number;
   lastDailyClaimDate?: string | null;
   lastWheelSpinDate?: string | null;
@@ -212,6 +213,7 @@ export function mapUserRow(row: any, includeEmail = false): PublicUserProfile {
     avatarEffect: row.avatar_effect ? String(row.avatar_effect) : null,
     isAlphaFounder: row.is_alpha_founder === undefined ? true : Boolean(row.is_alpha_founder),
     coins: row.coins === undefined ? 150 : Number(row.coins || 0),
+    gems: row.gems === undefined ? 10 : Number(row.gems || 0),
     loginStreak: Number(row.login_streak || 0),
     lastDailyClaimDate: row.last_daily_claim_date ? String(row.last_daily_claim_date) : null,
     lastWheelSpinDate: row.last_wheel_spin_date ? String(row.last_wheel_spin_date) : null,
