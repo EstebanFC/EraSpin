@@ -579,11 +579,35 @@ apiRouter.post('/daily/complete', requireAuth, async (req: AuthenticatedRequest,
       });
     }
 
-    await pool.query(
-      `INSERT INTO daily_challenge_results (user_id, challenge_date, score, total, results_json, xp_awarded)
+    const [insRes]: any = await pool.query(
+      `INSERT IGNORE INTO daily_challenge_results (user_id, challenge_date, score, total, results_json, xp_awarded)
        VALUES (?, ?, ?, 5, ?, ?)`,
       [userId, dateKey, score, JSON.stringify(cleanResults), xpAwarded]
     );
+
+    if (!insRes || insRes.affectedRows === 0) {
+      const [[saved]]: any = await pool.query(
+        'SELECT score, total, results_json, xp_awarded FROM daily_challenge_results WHERE user_id = ? AND challenge_date = ? LIMIT 1',
+        [userId, dateKey]
+      );
+      const dailyStreak = await computeDailyStreak(userId, dateKey);
+      const [[userRow]]: any = await pool.query('SELECT * FROM users WHERE id = ?', [userId]);
+      return res.json({
+        success: true,
+        alreadyCompleted: true,
+        date: dateKey,
+        challengeNumber,
+        score: saved?.score ?? score,
+        total: saved?.total ?? 5,
+        results:
+          saved && typeof saved.results_json === 'string'
+            ? JSON.parse(saved.results_json)
+            : saved?.results_json ?? cleanResults,
+        xpAwarded: saved?.xp_awarded ?? 0,
+        dailyStreak,
+        user: mapUserRow(userRow, true),
+      });
+    }
 
     await pool.query(
       `UPDATE users
