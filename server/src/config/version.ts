@@ -11,7 +11,7 @@ export interface AppVersionPayload {
   };
 }
 
-const DEFAULT_VERSION = '1.1.0';
+const DEFAULT_VERSION = '1.1.6';
 const GITHUB_REPO = 'EstebanFC/EraSpin';
 
 export function getLatestAppVersion(): string {
@@ -25,7 +25,7 @@ export function getMinSupportedVersion(): string {
 export function getReleaseNotes(): string {
   return (
     process.env.UPDATE_RELEASE_NOTES ||
-    'Nueva interfaz web optimizada, modo Live Party multidispositivo con opción de audio en todos los dispositivos y mejoras de estabilidad.'
+    'Notificaciones push de invitaciones y actualizaciones, actualizador directo en la app, EraGems y Cajas Misteriosas, Quiz Relámpago, Ruleta Diaria, Live Party mejorado y avatares SVG unificados.'
   );
 }
 
