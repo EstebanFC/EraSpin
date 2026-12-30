@@ -1,5 +1,6 @@
 import React from 'react';
 import { Disc3, ShoppingBag, Users, UserCircle2 } from 'lucide-react';
+import { AvatarVisual } from './AvatarVisual';
 
 export type HubTab = 'home' | 'store' | 'friends' | 'profile';
 
@@ -8,6 +9,7 @@ interface BottomNavBarProps {
   onSelectTab: (tab: HubTab) => void;
   incomingRequestsCount?: number;
   userAvatar?: string;
+  userAvatarEffect?: string | null;
 }
 
 export const BottomNavBar: React.FC<BottomNavBarProps> = ({
@@ -15,6 +17,7 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
   onSelectTab,
   incomingRequestsCount = 0,
   userAvatar,
+  userAvatarEffect,
 }) => {
   const tabs: Array<{ id: HubTab; label: string }> = [
     { id: 'home', label: 'Inicio' },
@@ -44,7 +47,11 @@ export const BottomNavBar: React.FC<BottomNavBarProps> = ({
                 {tab.id === 'friends' && <Users className="w-5 h-5" />}
                 {tab.id === 'profile' &&
                   (userAvatar ? (
-                    <span className="text-lg leading-none block">{userAvatar}</span>
+                    <AvatarVisual
+                      avatar={userAvatar}
+                      effect={userAvatarEffect}
+                      svgSizeClass="w-5 h-5"
+                    />
                   ) : (
                     <UserCircle2 className="w-5 h-5" />
                   ))}

@@ -117,33 +117,38 @@ export const TimelineTrack: React.FC<TimelineTrackProps> = ({
         {/* Timeline with cards and slots */}
         {timeline.map((card, idx) => {
           const isSlotBeforeSelected = selectedIndex === idx;
+          // Hide redundant slot between two adjacent cards from the exact same year (e.g. 2015 ↔ 2015)
+          const isRedundantSameYearSlot =
+            !hideYears && idx > 0 && timeline[idx - 1].year === card.year;
 
           return (
             <React.Fragment key={`card_${card.song_id}_${idx}`}>
-              {/* Insertion Slot BEFORE this card */}
-              <button
-                type="button"
-                data-slot-index={idx}
-                disabled={disabled}
-                onClick={() => handleSlotPick(idx)}
-                className={`flex-shrink-0 h-44 landscape:h-48 rounded-2xl transition-all duration-200 flex flex-col items-center justify-center p-2 shadow-lg ${
-                  isSlotBeforeSelected
-                    ? 'w-28 border-2 border-cyan-400 bg-cyan-950/70 glow-cyan ring-2 ring-cyan-400 scale-105'
-                    : 'w-16 border-2 border-dashed border-cyan-500/40 bg-slate-900/50 hover:border-cyan-400 hover:w-24 hover:bg-cyan-950/30 active:scale-95'
-                }`}
-                title={idx === 0 ? `Antes de ${card.year}` : `Entre ${timeline[idx - 1].year} y ${card.year}`}
-              >
-                <div className={`rounded-full flex items-center justify-center transition-all ${
-                  isSlotBeforeSelected ? 'w-9 h-9 bg-cyan-400 text-slate-950' : 'w-7 h-7 bg-cyan-500/20 text-cyan-400'
-                }`}>
-                  <Plus className="w-5 h-5 font-black" />
-                </div>
-                <span className="text-[11px] font-extrabold text-cyan-100 mt-2 uppercase tracking-tight text-center leading-tight line-clamp-2 px-0.5">
-                  {hideYears
-                    ? (idx === 0 ? 'Al Inicio' : `Entre ${idx} y ${idx + 1}`)
-                    : (idx === 0 ? `Antes ${card.year}` : `${timeline[idx - 1].year} ↔ ${card.year}`)}
-                </span>
-              </button>
+              {/* Insertion Slot BEFORE this card (skipped when adjacent cards share the exact same year) */}
+              {!isRedundantSameYearSlot && (
+                <button
+                  type="button"
+                  data-slot-index={idx}
+                  disabled={disabled}
+                  onClick={() => handleSlotPick(idx)}
+                  className={`flex-shrink-0 h-44 landscape:h-48 rounded-2xl transition-all duration-200 flex flex-col items-center justify-center p-2 shadow-lg ${
+                    isSlotBeforeSelected
+                      ? 'w-28 border-2 border-cyan-400 bg-cyan-950/70 glow-cyan ring-2 ring-cyan-400 scale-105'
+                      : 'w-16 border-2 border-dashed border-cyan-500/40 bg-slate-900/50 hover:border-cyan-400 hover:w-24 hover:bg-cyan-950/30 active:scale-95'
+                  }`}
+                  title={idx === 0 ? `Antes de ${card.year}` : `Entre ${timeline[idx - 1].year} y ${card.year}`}
+                >
+                  <div className={`rounded-full flex items-center justify-center transition-all ${
+                    isSlotBeforeSelected ? 'w-9 h-9 bg-cyan-400 text-slate-950' : 'w-7 h-7 bg-cyan-500/20 text-cyan-400'
+                  }`}>
+                    <Plus className="w-5 h-5 font-black" />
+                  </div>
+                  <span className="text-[11px] font-extrabold text-cyan-100 mt-2 uppercase tracking-tight text-center leading-tight line-clamp-2 px-0.5">
+                    {hideYears
+                      ? (idx === 0 ? 'Al Inicio' : `Entre ${idx} y ${idx + 1}`)
+                      : (idx === 0 ? `Antes ${card.year}` : `${timeline[idx - 1].year} ↔ ${card.year}`)}
+                  </span>
+                </button>
+              )}
 
               {/* Revealed Card */}
               <div className="flex-shrink-0" style={{ scrollSnapAlign: 'center' }}>

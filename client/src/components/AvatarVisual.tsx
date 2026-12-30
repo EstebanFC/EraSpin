@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { getAvatarEffectClass } from '../lib/lobbyFrames';
+import { renderStandardAvatarSvg } from './StandardAvatarSvgs';
 
 interface AvatarVisualProps {
   avatar: string;
@@ -350,6 +351,20 @@ export const AvatarVisual: React.FC<AvatarVisualProps> = ({
             <polygon points="38,44 36,48.5 34,44.5" fill="#ffffff" />
           </g>
         </svg>
+      </span>
+    );
+  }
+
+  const standardSvg = renderStandardAvatarSvg(avatar, svgSizeClass);
+  if (standardSvg) {
+    return (
+      <span
+        className={`inline-flex items-center justify-center align-middle select-none ${
+          disabled ? 'grayscale opacity-70' : getAvatarEffectClass(effect)
+        } ${className}`}
+        aria-label={avatar}
+      >
+        {standardSvg}
       </span>
     );
   }

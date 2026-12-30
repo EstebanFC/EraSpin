@@ -663,6 +663,7 @@ const AppContent: React.FC<{ socket: Socket | null; isSocketConnected: boolean }
           onSelectTab={(tab) => setScreen(tab)}
           incomingRequestsCount={incomingFriendsCount}
           userAvatar={user?.avatar}
+          userAvatarEffect={user?.avatarEffect}
         />
       )}
 

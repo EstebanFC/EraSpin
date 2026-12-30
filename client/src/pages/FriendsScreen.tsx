@@ -569,7 +569,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
                 className="flex items-center justify-between bg-slate-950/70 rounded-xl px-3 py-2 border border-slate-800/80"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="text-xl">{u.avatar}</span>
+                  <AvatarVisual avatar={u.avatar} effect={u.avatarEffect} svgSizeClass="w-7 h-7" />
                   <div className="truncate">
                     <div className="text-xs font-bold text-white truncate">{u.displayName}</div>
                     <div className="text-[10px] text-slate-400 font-mono truncate">
@@ -616,7 +616,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
               className="bg-slate-900 border border-pink-500/30 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="text-2xl">{req.avatar}</span>
+                <AvatarVisual avatar={req.avatar} effect={req.avatarEffect} svgSizeClass="w-8 h-8" />
                 <div className="truncate">
                   <div className="text-sm font-bold text-white truncate">{req.displayName}</div>
                   <div className="text-[10px] font-mono text-slate-400 truncate">{req.friendTag}</div>
@@ -998,7 +998,7 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
               className="bg-slate-900/50 border border-slate-800/70 rounded-xl px-3 py-2 flex items-center justify-between text-xs"
             >
               <div className="flex items-center gap-2">
-                <span>{req.avatar}</span>
+                <AvatarVisual avatar={req.avatar} effect={req.avatarEffect} svgSizeClass="w-5 h-5" />
                 <span className="text-slate-300 font-semibold">{req.displayName}</span>
                 <span className="text-slate-500 font-mono text-[10px]">{req.friendTag}</span>
               </div>

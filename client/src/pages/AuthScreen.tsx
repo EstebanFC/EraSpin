@@ -21,6 +21,7 @@ import { Capacitor } from '@capacitor/core';
 import { MobileContainer } from '../components/MobileContainer';
 import { AlphaTesterModal } from '../components/AlphaTesterModal';
 import { useAuth, USER_AVATARS } from '../context/AuthContext';
+import { AvatarVisual } from '../components/AvatarVisual';
 import { getPendingReferralTag } from '../lib/referral';
 
 export interface InitialResetParams {
@@ -489,7 +490,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                           : 'hover:bg-slate-800 border border-transparent'
                       }`}
                     >
-                      {emo}
+                      <AvatarVisual avatar={emo} svgSizeClass="w-6 h-6" />
                     </button>
                   ))}
                 </div>

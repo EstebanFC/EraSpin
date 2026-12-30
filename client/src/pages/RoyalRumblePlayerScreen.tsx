@@ -530,7 +530,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
                       : 'bg-slate-900 border border-slate-800 text-slate-400 hover:border-slate-700'
                   }`}
                 >
-                  {av}
+                  <AvatarVisual avatar={av} svgSizeClass="w-7 h-7" />
                 </button>
               ))}
             </div>

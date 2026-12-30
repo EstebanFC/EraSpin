@@ -495,7 +495,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
                     : 'hover:bg-slate-800 border border-transparent'
                 }`}
               >
-                {emo}
+                <AvatarVisual avatar={emo} svgSizeClass="w-6 h-6" />
               </button>
             ))}
           </div>
