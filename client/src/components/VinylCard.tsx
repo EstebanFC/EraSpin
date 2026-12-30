@@ -52,10 +52,19 @@ export const VinylCard: React.FC<VinylCardProps> = ({
         initial={false}
         animate={{ rotateY: isRevealed ? 180 : 0 }}
         transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-        style={{ willChange: 'transform' }}
+        style={{ willChange: 'transform', transformStyle: 'preserve-3d' }}
       >
         {/* FRONT: Mystery Card (Vinyl Record Face with Equipped Skin) */}
-        <div
+        <motion.div
+          initial={false}
+          animate={{ opacity: isRevealed ? 0 : 1 }}
+          transition={{ duration: 0.01, delay: 0.22 }}
+          style={{
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+            transform: 'rotateY(0deg) translateZ(1px)',
+            pointerEvents: isRevealed ? 'none' : 'auto',
+          }}
           className={`absolute inset-0 backface-hidden rounded-2xl p-2.5 flex flex-col items-center justify-between border ${
             isSelected
               ? 'border-cyan-400 glow-cyan ring-2 ring-cyan-400'
@@ -111,10 +120,19 @@ export const VinylCard: React.FC<VinylCardProps> = ({
             </div>
             <div className="text-[11px] text-slate-400">Ubícala en el timeline</div>
           </div>
-        </div>
+        </motion.div>
 
         {/* BACK: Revealed Card (Artwork, Title, Artist & Year with Equipped Card Skin) */}
-        <div
+        <motion.div
+          initial={false}
+          animate={{ opacity: isRevealed ? 1 : 0 }}
+          transition={{ duration: 0.01, delay: 0.22 }}
+          style={{
+            backfaceVisibility: 'hidden',
+            WebkitBackfaceVisibility: 'hidden',
+            transform: 'rotateY(180deg) translateZ(1px)',
+            pointerEvents: isRevealed ? 'auto' : 'none',
+          }}
           className={`absolute inset-0 backface-hidden rotate-y-180 rounded-2xl p-2 flex flex-col justify-between border shadow-2xl overflow-hidden ${cardSkin.backCardClass}`}
         >
           {/* Top Year Badge */}
@@ -163,7 +181,7 @@ export const VinylCard: React.FC<VinylCardProps> = ({
               {artist}
             </p>
           </div>
-        </div>
+        </motion.div>
       </motion.div>
     </div>
   );

@@ -111,7 +111,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   const [rematchGenreId, setRematchGenreId] = useState<number | null>(null);
 
   // Host Audio Player
-  const { isPlaying, progress, currentTime, playSong, stop } = useAudioPlayer();
+  const { isPlaying, autoplayBlocked, progress, currentTime, unlockAudio, playSong, stop, toggle } = useAudioPlayer();
 
   // Fullscreen & Landscape hook
   const {
@@ -326,15 +326,23 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     onBackToHome();
   };
 
-  // Host starts game
+  // Host starts game — unlocks audio immediately inside the click gesture & auto-starts Round 1!
   const handleStartGame = () => {
     if (!socket || !room) return;
-    socket.emit('start_game', { code: room.code });
+    unlockAudio();
+    socket.emit('start_game', { code: room.code }, (res: any) => {
+      if (res?.success) {
+        setHostSlotIndex(null);
+        setHostLockedIn(false);
+        socket.emit('host_play_round', { code: room.code });
+      }
+    });
   };
 
   // Host plays round (Unlocks audio on this device and starts 25s timer)
   const handlePlayRound = () => {
     if (!socket || !room) return;
+    unlockAudio();
     setHostSlotIndex(null);
     setHostLockedIn(false);
     socket.emit('host_play_round', { code: room.code });
@@ -797,20 +805,28 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
 
       {/* Top Header */}
       <header className="w-full flex items-center justify-between px-2 pt-1 pb-2 border-b border-slate-800/80">
-        <div className="flex items-center gap-2">
-          <div className="w-7 h-7 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
-            <Crown className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 shrink-0">
+            <Crown className="w-4 h-4" />
           </div>
-          <div>
-            <h3 className="font-bold text-xs text-slate-100 leading-none">
-              Anfitrión (Audio Master)
+          <div className="min-w-0">
+            <h3 className="font-bold text-xs text-slate-100 leading-none truncate">
+              {hostPlayer?.nickname || 'Anfitrión'} (Tú juegas)
             </h3>
-            <span className="text-[10px] text-cyan-400 font-mono">Sala: {roomCode}</span>
+            <span className="text-[10px] text-cyan-400 font-mono">
+              Sala: {roomCode} • Cartas: {hostPlayer?.timeline?.length || 0}
+            </span>
           </div>
         </div>
 
-        {/* Round number, Instructions, Rematch & Fullscreen Horizontal */}
-        <div className="flex items-center gap-1.5">
+        {/* Host Lives/Cards, Round number, Instructions, Rematch & Fullscreen Horizontal */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {hostPlayer && (room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb') && (
+            <div className="bg-pink-950/70 border border-pink-500/40 px-2 py-1 rounded-full text-xs font-mono font-bold text-pink-300 flex items-center gap-1">
+              <Heart className="w-3 h-3 fill-pink-500 text-pink-500" />
+              {hostPlayer.lives}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setShowInstructionsModal(true)}
@@ -825,7 +841,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
             title="Volver a jugar o cambiar modo con toda la sala"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Revancha</span>
+            <span className="hidden sm:inline">Revancha</span>
           </button>
           <div className="bg-slate-900 border border-slate-800 px-2.5 py-1 rounded-full text-xs font-mono font-bold text-pink-400">
             R{room?.currentRound}
@@ -855,14 +871,57 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       )}
 
       {/* Synchronized Countdown & Audio Progress Bar */}
-      <div className="w-full px-1 my-1">
+      <div className="w-full px-1 my-1 flex flex-col gap-1.5">
         <AudioBar
           isPlaying={isPlaying}
           progress={progress}
           currentTime={currentTime}
           duration={room?.rumbleVariant === 'bomb' ? 10 : 30}
-          showPlayButton={false}
+          showPlayButton={autoplayBlocked || isRoundActive}
+          onTogglePlay={toggle}
         />
+
+        {autoplayBlocked && isRoundActive && (
+          <button
+            type="button"
+            onClick={toggle}
+            className="w-full py-2 rounded-xl bg-amber-500/20 border border-amber-400/60 text-amber-200 text-xs font-black flex items-center justify-center gap-1.5 animate-pulse"
+          >
+            <Volume2 className="w-4 h-4" />
+            Toca aquí para escuchar el audio de la ronda
+          </button>
+        )}
+
+        {/* Prominent Top Host Round Controls — always visible without scrolling! */}
+        {room?.status === 'playing' && (
+          <button
+            onClick={handlePlayRound}
+            className="w-full py-3 rounded-2xl text-xs font-black bg-gradient-to-r from-pink-600 to-purple-600 hover:from-pink-500 hover:to-purple-500 text-white shadow-xl glow-pink active:scale-[0.98] flex items-center justify-center gap-2 animate-pulse"
+          >
+            <Play className="w-4 h-4 fill-white" />
+            ▶ Reproducir Ronda 1 (Iniciar Audio & Temporizador)
+          </button>
+        )}
+
+        {isRoundResult && !isFinished && (
+          <button
+            onClick={handlePlayRound}
+            className="w-full py-3 rounded-2xl text-xs font-black bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 shadow-xl glow-cyan active:scale-[0.98] flex items-center justify-center gap-2"
+          >
+            <RotateCcw className="w-4 h-4" />
+            Siguiente Ronda →
+          </button>
+        )}
+
+        {isTriviaExtra && (
+          <button
+            onClick={handleSkipToEvaluate}
+            className="w-full py-2.5 rounded-2xl text-xs font-black bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 shadow-lg active:scale-[0.98] flex items-center justify-center gap-2"
+          >
+            <FastForward className="w-4 h-4 fill-slate-950" />
+            Terminar Trivia Extra & Revelar Resultados Ahora
+          </button>
+        )}
       </div>
 
       {/* Mode Badge / Cursed Decade Banner / Bomb Ticker */}
@@ -991,28 +1050,35 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         )}
       </div>
 
-      {/* Live Player Status Board */}
+      {/* Live Player Status Board (includes Host + all joined players) */}
       <div className="w-full bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 max-h-36 overflow-y-auto no-scrollbar">
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-          <span>Jugadores ({joinedClients.length}/16) • {getRumbleModeMeta(room?.rumbleVariant).shortLabel}</span>
+          <span>Jugadores ({playersList.length}/17) • {getRumbleModeMeta(room?.rumbleVariant).shortLabel}</span>
           <span>{room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb' ? 'Vidas' : 'Cartas'}</span>
         </div>
 
         <div className="space-y-1">
-          {joinedClients.map((p) => (
+          {playersList.map((p) => (
             <div
               key={p.socketId}
               className={`flex items-center justify-between px-2 py-1 rounded-xl text-xs ${
                 p.isEliminated
                   ? 'bg-rose-950/20 text-slate-600 line-through'
-                  : 'bg-slate-800/60 text-slate-200'
+                  : p.isHost
+                    ? 'bg-amber-950/35 border border-amber-500/30 text-amber-100'
+                    : 'bg-slate-800/60 text-slate-200'
               }`}
             >
               <div className="flex items-center gap-1.5 min-w-0">
                 <AvatarVisual avatar={p.avatar} effect={p.avatarEffect} svgSizeClass="w-5 h-5" />
-                <span className={`font-semibold truncate max-w-[100px] ${getNameStyleClass(p.nameStyle)}`}>
+                <span className={`font-semibold truncate max-w-[110px] ${getNameStyleClass(p.nameStyle)}`}>
                   {p.nickname}
                 </span>
+                {p.isHost && (
+                  <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40 font-bold shrink-0">
+                    👑 Tú
+                  </span>
+                )}
                 {p.teamName && (
                   <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/50 font-bold shrink-0">
                     {p.teamName}
