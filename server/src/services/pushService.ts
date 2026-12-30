@@ -20,13 +20,24 @@ let cachedGoogleAuth: GoogleAuth | null = null;
 function loadServiceAccount(): FirebaseServiceAccount | null {
   if (cachedServiceAccount !== undefined) return cachedServiceAccount;
   try {
-    const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-    const rawB64 = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64?.trim();
-    const jsonStr = rawJson || (rawB64 ? Buffer.from(rawB64, 'base64').toString('utf8') : '');
-    if (!jsonStr) {
+    const rawCandidate = (
+      process.env.FIREBASE_SERVICE_ACCOUNT_JSON ||
+      process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 ||
+      ''
+    )
+      .trim()
+      .replace(/^["']|["']$/g, '');
+
+    if (!rawCandidate) {
       cachedServiceAccount = null;
       return null;
     }
+
+    // Auto-detect raw JSON vs Base64 regardless of which env var name was used
+    const jsonStr = rawCandidate.startsWith('{')
+      ? rawCandidate
+      : Buffer.from(rawCandidate.replace(/\s+/g, ''), 'base64').toString('utf8');
+
     const parsed = JSON.parse(jsonStr);
     if (parsed?.project_id && parsed?.client_email && parsed?.private_key) {
       cachedServiceAccount = {
@@ -34,10 +45,12 @@ function loadServiceAccount(): FirebaseServiceAccount | null {
         client_email: String(parsed.client_email),
         private_key: String(parsed.private_key).replace(/\\n/g, '\n'),
       };
+      console.log(`[pushService] ✅ FCM configured for project: ${cachedServiceAccount.project_id}`);
       return cachedServiceAccount;
     }
+    console.warn('[pushService] Firebase JSON missing project_id/client_email/private_key.');
   } catch (err: any) {
-    console.warn('[pushService] Invalid FIREBASE_SERVICE_ACCOUNT_JSON:', err?.message);
+    console.warn('[pushService] Invalid Firebase service account env var:', err?.message);
   }
   cachedServiceAccount = null;
   return null;

@@ -255,6 +255,22 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     };
   }, [socket, playSong, stop]);
 
+  // Auto-rebind Host socket on brief network/tab reconnect so timeline & controls never disappear!
+  useEffect(() => {
+    if (!socket || !roomCode) return;
+    const handleReconnect = () => {
+      socket.emit('rejoin_host', { code: roomCode }, (res: any) => {
+        if (res?.success && res.room) {
+          setRoom({ ...res.room });
+        }
+      });
+    };
+    socket.on('connect', handleReconnect);
+    return () => {
+      socket.off('connect', handleReconnect);
+    };
+  }, [socket, roomCode]);
+
   // Auto-submit host position if entered trivia extra phase and not yet locked in
   // (Must live above all early returns to satisfy React Rules of Hooks!)
   const isTriviaExtra = room?.status === 'round_trivia_extra';
@@ -745,7 +761,11 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   const isRoundResult = (room?.status === 'round_result') || !!revealedSong;
   const isRoundActive = !isRoundResult && (room?.status === 'round_active' || isTriviaExtra || (room?.status === 'playing' && roundTimeLeft < 25));
   const isFinished = room?.status === 'finished';
-  const hostPlayer = socket?.id && room?.players ? room.players[socket.id] : null;
+  const hostPlayer = room?.players
+    ? (socket?.id && room.players[socket.id]) ||
+      Object.values(room.players).find((p) => p.isHost) ||
+      null
+    : null;
 
   const handleHostConfirmPlacement = () => {
     if (hostSlotIndex !== null && socket && room) {

@@ -642,6 +642,44 @@ export function setupGameSockets(io: Server) {
       }
     });
 
+    // HOST: Rebind host socket seamlessly after a brief network/tab reconnect
+    socket.on('rejoin_host', (payload: { code?: string }, callback) => {
+      try {
+        const code = (payload?.code || '').trim().toUpperCase();
+        const room = activeRooms.get(code);
+        if (!room) {
+          return callback && callback({ success: false, error: 'Sala no encontrada' });
+        }
+
+        const existingHost =
+          (room.hostSocketId && room.players[room.hostSocketId]) ||
+          Object.values(room.players).find((p) => p.isHost);
+
+        if (existingHost) {
+          const oldId = existingHost.socketId || room.hostSocketId || '';
+          if (oldId && oldId !== socket.id) {
+            delete room.players[oldId];
+          }
+          existingHost.socketId = socket.id;
+          existingHost.id = socket.id;
+          room.players[socket.id] = existingHost;
+        }
+
+        room.hostSocketId = socket.id;
+        socket.join(code);
+        io.to(code).emit('room_updated', room);
+        console.log(`[Host Reconnected] Rebound host to ${socket.id} in room ${code}`);
+
+        if (typeof callback === 'function') {
+          callback({ success: true, room });
+        }
+      } catch (err: any) {
+        if (typeof callback === 'function') {
+          callback({ success: false, error: err?.message || 'Error reconectando anfitrión' });
+        }
+      }
+    });
+
     // HOST: Start game
     socket.on('start_game', async (payload: { code: string }, callback) => {
       try {
