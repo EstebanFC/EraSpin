@@ -328,6 +328,41 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     );
   }, [autoJoin, initialCode, code, isJoined, socket, user, nickname, selectedAvatar]);
 
+  // Auto-rejoin room seamlessly if player's socket briefly reconnects mid-match
+  useEffect(() => {
+    if (!socket || !isJoined || !room?.code) return;
+    const targetCode = room.code;
+    const targetNick = (player?.nickname || nickname || user?.displayName || '').trim();
+    if (!targetNick) return;
+
+    const handleReconnect = () => {
+      socket.emit(
+        'join_room',
+        {
+          code: targetCode,
+          nickname: targetNick,
+          avatar: player?.avatar || selectedAvatar,
+          avatarEffect: user?.avatarEffect || null,
+          nameStyle: user?.equippedNameStyle || null,
+          title: user?.equippedTitle || null,
+          frame: user?.equippedFrame || null,
+          isAlphaFounder: user?.isAlphaFounder !== false,
+        },
+        (res: any) => {
+          if (res?.success && res.room) {
+            setRoom({ ...res.room });
+            if (res.player) setPlayer({ ...res.player });
+          }
+        }
+      );
+    };
+
+    socket.on('connect', handleReconnect);
+    return () => {
+      socket.off('connect', handleReconnect);
+    };
+  }, [socket, isJoined, room?.code, player?.nickname, player?.avatar, nickname, selectedAvatar, user]);
+
   // Ensure leaving room resets in-game presence cleanly
   useEffect(() => {
     return () => {
@@ -386,17 +421,20 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     setHasLockedIn(true);
   };
 
-  // Auto-submit selected slot when round transitions to trivia extra or round ends
+  // Auto-submit selected slot when round enters trivia extra OR hits final second (for Bomb mode)
   useEffect(() => {
     if (!socket || !room || hasLockedIn || isEliminated || selectedSlotIndex === null) return;
-    if (room.status === ('round_trivia_extra' as any)) {
+    const shouldAutoLock =
+      room.status === ('round_trivia_extra' as any) ||
+      (room.status === 'round_active' && roundTimeLeft <= 1);
+    if (shouldAutoLock) {
       socket.emit('submit_guess', {
         code: room.code,
         targetIndex: selectedSlotIndex,
       });
       setHasLockedIn(true);
     }
-  }, [socket, room?.status, hasLockedIn, selectedSlotIndex, isEliminated]);
+  }, [socket, room?.status, roundTimeLeft, hasLockedIn, selectedSlotIndex, isEliminated]);
 
   // Check BOTH Title AND Artist together (95% each — ALL OR NOTHING for 1 instrument!)
   const handleGuessBoth = (e: React.FormEvent) => {

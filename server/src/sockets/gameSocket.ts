@@ -572,17 +572,35 @@ export function setupGameSockets(io: Server) {
           activeRooms.set(code, roomState);
         }
 
-        if (roomState.status === 'playing' || roomState.status === 'round_active') {
-          // If already playing, allow reconnecting if nickname matches
-          const existingPlayer = Object.values(roomState.players).find(p => p.nickname.toLowerCase() === payload.nickname.toLowerCase());
-          if (existingPlayer) {
-            delete roomState.players[existingPlayer.socketId || ''];
-            existingPlayer.socketId = socket.id;
-            roomState.players[socket.id] = existingPlayer;
-            socket.join(code);
-            io.to(code).emit('room_updated', roomState);
-            return callback && callback({ success: true, room: roomState, player: existingPlayer });
+        const joinedUserId = presenceStore.getUserIdBySocket(socket.id);
+        const normNick = payload.nickname.trim().toLowerCase();
+
+        // Always rebind existing player on reconnect (by userId or nickname) in any non-finished status
+        const existingPlayer = Object.values(roomState.players).find(
+          (p) =>
+            !p.isHost &&
+            ((joinedUserId && p.userId && p.userId === joinedUserId) ||
+              p.nickname.trim().toLowerCase() === normNick)
+        );
+        if (existingPlayer && roomState.status !== 'finished') {
+          const oldId = existingPlayer.socketId || '';
+          if (oldId && oldId !== socket.id) {
+            delete roomState.players[oldId];
           }
+          existingPlayer.socketId = socket.id;
+          existingPlayer.id = socket.id;
+          roomState.players[socket.id] = existingPlayer;
+          socket.join(code);
+          if (joinedUserId) {
+            presenceStore.setUserGameStatus(joinedUserId, 'in_game', code);
+            notifyFriendsPresence(joinedUserId, 'in_game', code);
+          }
+          io.to(code).emit('room_updated', roomState);
+          console.log(`[Player Reconnected] ${existingPlayer.nickname} (${socket.id}) to ${code}`);
+          return callback && callback({ success: true, room: roomState, player: existingPlayer });
+        }
+
+        if (roomState.status !== 'waiting') {
           return callback && callback({ success: false, error: 'La partida ya comenzó' });
         }
 
@@ -593,7 +611,6 @@ export function setupGameSockets(io: Server) {
         }
 
         // Add player
-        const joinedUserId = presenceStore.getUserIdBySocket(socket.id);
         const playerAvatarEffect = typeof payload.avatarEffect === 'string' ? payload.avatarEffect.trim().slice(0, 24) || null : null;
         const playerNameStyle = typeof payload.nameStyle === 'string' ? payload.nameStyle.trim().slice(0, 24) || null : null;
         const playerTitle = typeof payload.title === 'string' ? payload.title.trim().slice(0, 38) || null : null;

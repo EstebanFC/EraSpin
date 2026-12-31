@@ -292,18 +292,19 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     };
   }, [socket, roomCode]);
 
-  // Auto-submit host position if entered trivia extra phase and not yet locked in
-  // (Must live above all early returns to satisfy React Rules of Hooks!)
+  // Auto-submit host position if entered trivia extra phase OR final second (for Bomb mode)
   const isTriviaExtra = room?.status === 'round_trivia_extra';
   useEffect(() => {
-    if (isTriviaExtra && hostSlotIndex !== null && !hostLockedIn && socket && room) {
+    const shouldAutoLock =
+      isTriviaExtra || (room?.status === 'round_active' && roundTimeLeft <= 1);
+    if (shouldAutoLock && hostSlotIndex !== null && !hostLockedIn && socket && room) {
       socket.emit('submit_guess', {
         code: room.code,
         targetIndex: hostSlotIndex,
       });
       setHostLockedIn(true);
     }
-  }, [isTriviaExtra, hostSlotIndex, hostLockedIn, socket, room]);
+  }, [isTriviaExtra, room?.status, roundTimeLeft, hostSlotIndex, hostLockedIn, socket, room]);
 
   // Create room
   const handleCreateRoom = () => {
