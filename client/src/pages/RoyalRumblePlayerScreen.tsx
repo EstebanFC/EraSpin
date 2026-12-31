@@ -1299,11 +1299,13 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
           selectedIndex={selectedSlotIndex}
           hideYears={room?.rumbleVariant === 'quantum_jump' && !isYearsIlluminated}
           onSelectSlot={(idx) => {
-            if (isRoundActive && !hasLockedIn && !isEliminated) {
-              handleSelectSlot(idx);
+            if (!isRoundActive || isEliminated || isTriviaExtra) return;
+            setSelectedSlotIndex(idx);
+            if (hasLockedIn && socket && room) {
+              socket.emit('submit_guess', { code: room.code, targetIndex: idx });
             }
           }}
-          disabled={!isRoundActive || hasLockedIn || isEliminated}
+          disabled={!isRoundActive || isEliminated || isTriviaExtra}
         />
 
         {/* Action Button / Feedback */}

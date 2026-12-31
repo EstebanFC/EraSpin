@@ -25,6 +25,9 @@ import {
   Headphones,
   HelpCircle,
   Share2,
+  Sparkles,
+  Music2,
+  Lightbulb,
 } from 'lucide-react';
 import { MobileContainer } from '../components/MobileContainer';
 import { VinylCard } from '../components/VinylCard';
@@ -103,6 +106,12 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   const [roundResults, setRoundResults] = useState<any[]>([]);
   const [hostSlotIndex, setHostSlotIndex] = useState<number | null>(null);
   const [hostLockedIn, setHostLockedIn] = useState(false);
+  const [triviaOpen, setTriviaOpen] = useState(false);
+  const [guessTitle, setGuessTitle] = useState('');
+  const [guessArtist, setGuessArtist] = useState('');
+  const [hasWonInstrument, setHasWonInstrument] = useState(false);
+  const [triviaMsg, setTriviaMsg] = useState<{ success: boolean; text: string } | null>(null);
+  const [activeHint, setActiveHint] = useState<string | null>(null);
   const [awardNotification, setAwardNotification] = useState<TriviaAwardNotification | null>(null);
   const [isStealModalOpen, setIsStealModalOpen] = useState(false);
   const [isYearsIlluminated, setIsYearsIlluminated] = useState(false);
@@ -166,6 +175,12 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       setRoundResults([]);
       setHostSlotIndex(null);
       setHostLockedIn(false);
+      setTriviaOpen(false);
+      setGuessTitle('');
+      setGuessArtist('');
+      setHasWonInstrument(false);
+      setTriviaMsg(null);
+      setActiveHint(null);
     });
 
     socket.on('trivia_extra_started', (payload: any) => {
@@ -235,6 +250,12 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       setRoundResults([]);
       setHostSlotIndex(null);
       setHostLockedIn(false);
+      setTriviaOpen(false);
+      setGuessTitle('');
+      setGuessArtist('');
+      setHasWonInstrument(false);
+      setTriviaMsg(null);
+      setActiveHint(null);
       setRoundTimeLeft(restartedRoom.rumbleVariant === 'bomb' ? 10 : 25);
       setShowRematchModal(false);
     });
@@ -777,6 +798,47 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
     }
   };
 
+  const handleHostGuessTrivia = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!socket || !room || hasWonInstrument) return;
+    if (!guessTitle.trim() || !guessArtist.trim()) {
+      setTriviaMsg({
+        success: false,
+        text: 'Escribe tanto el nombre de la canción como el del artista (los 2 o nada).',
+      });
+      return;
+    }
+    socket.emit(
+      'guess_trivia',
+      { code: room.code, title: guessTitle.trim(), artist: guessArtist.trim() },
+      (res: any) => {
+        if (res?.matched) {
+          setHasWonInstrument(true);
+          setTriviaMsg({ success: true, text: res.message });
+        } else {
+          setTriviaMsg({ success: false, text: res?.message || res?.error || 'No coincide' });
+        }
+      }
+    );
+  };
+
+  const handleHostUseClue = () => {
+    if (!socket || !room) return;
+    socket.emit('use_clue', { code: room.code }, (res: any) => {
+      if (res?.success && res.hint) setActiveHint(res.hint);
+    });
+  };
+
+  const handleHostUseWildcard = () => {
+    if (!socket || !room) return;
+    socket.emit('use_wildcard', { code: room.code }, (res: any) => {
+      if (res?.success) {
+        setHostLockedIn(true);
+        setActiveHint('🌟 ¡Comodín usado! Tu carta se colocará automáticamente en el año correcto.');
+      }
+    });
+  };
+
   const handleSkipToEvaluate = () => {
     if (socket && room) {
       socket.emit('skip_to_evaluate', { code: room.code });
@@ -1164,9 +1226,129 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         />
       )}
 
-      {/* Host's Own Interactive Timeline Track */}
+      {/* Host's Own Interactive Timeline Track + Instruments & Trivia */}
       {hostPlayer && (
-        <div className="w-full bg-slate-900/80 border-t border-slate-800 rounded-t-2xl pt-1 backdrop-blur-md">
+        <div className="w-full bg-slate-900/80 border-t border-slate-800 rounded-t-2xl pt-2 backdrop-blur-md flex flex-col gap-1.5">
+          {/* Host Instruments & "¿Te la sabes?" Trivia Bar */}
+          {!hostPlayer.isEliminated && isRoundActive && (
+            <div className="px-3 flex flex-col gap-1.5">
+              <div className="w-full bg-slate-950/80 border border-slate-800 rounded-2xl px-3 py-1.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-300 flex items-center gap-1">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                    Instrumentos:
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {!hostPlayer.instruments || hostPlayer.instruments.length === 0 ? (
+                      <span className="text-[11px] text-slate-500 italic">0/3</span>
+                    ) : (
+                      hostPlayer.instruments.map((inst, i) => (
+                        <span key={i} className="text-sm">{inst}</span>
+                      ))
+                    )}
+                  </div>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    ({hostPlayer.instruments?.length || 0}/3)
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setTriviaOpen((v) => !v)}
+                  className={`px-2.5 py-1 rounded-xl border text-[10px] font-bold flex items-center gap-1 transition-all ${
+                    triviaOpen
+                      ? 'bg-amber-500/30 border-amber-400 text-amber-200'
+                      : 'bg-amber-500/20 border-amber-500/40 text-amber-300 hover:bg-amber-500/30 active:scale-95'
+                  }`}
+                >
+                  <Music2 className="w-3 h-3" />
+                  {triviaOpen ? 'Ocultar Trivia' : '¿Te la sabes? (+1 🎸)'}
+                </button>
+              </div>
+
+              {activeHint && (
+                <div className="w-full bg-indigo-950/90 border border-indigo-500/60 p-2 rounded-xl flex items-start justify-between text-xs text-indigo-200">
+                  <div className="flex items-start gap-1.5">
+                    <Lightbulb className="w-3.5 h-3.5 text-yellow-400 shrink-0 mt-0.5" />
+                    <span>{activeHint}</span>
+                  </div>
+                  <button onClick={() => setActiveHint(null)} className="text-indigo-400 hover:text-white ml-2 text-xs">
+                    ✕
+                  </button>
+                </div>
+              )}
+
+              {hostPlayer.instruments && hostPlayer.instruments.length >= 3 && !hostLockedIn && (
+                <div className="w-full bg-gradient-to-r from-amber-950/60 to-purple-950/60 border border-amber-500/60 rounded-xl p-2 flex items-center justify-between">
+                  <span className="text-[10px] font-bold text-amber-300 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-amber-400" />
+                    ¡Comodines listos!
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleHostUseClue}
+                      className="px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-500/50 text-[10px] font-bold text-amber-300"
+                    >
+                      Pista
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleHostUseWildcard}
+                      className="px-2 py-0.5 rounded-md bg-amber-500 text-slate-950 text-[10px] font-black glow-amber"
+                    >
+                      Comodín
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {triviaOpen && (
+                <form
+                  onSubmit={handleHostGuessTrivia}
+                  className="bg-slate-950/90 border border-amber-500/40 rounded-2xl p-2.5 flex flex-col gap-2"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={guessTitle}
+                      onChange={(e) => setGuessTitle(e.target.value)}
+                      disabled={hasWonInstrument}
+                      placeholder="Nombre de la canción..."
+                      className="bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-1.5 text-xs text-white outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={guessArtist}
+                      onChange={(e) => setGuessArtist(e.target.value)}
+                      disabled={hasWonInstrument}
+                      placeholder="Artista o banda..."
+                      className="bg-slate-900 border border-slate-700 focus:border-amber-400 rounded-xl px-3 py-1.5 text-xs text-white outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    {triviaMsg ? (
+                      <span className={`text-[11px] font-semibold ${triviaMsg.success ? 'text-emerald-300' : 'text-amber-300'}`}>
+                        {triviaMsg.text}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">
+                        Acierta canción y artista (≥95%) para ganar 1 instrumento
+                      </span>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={hasWonInstrument}
+                      className="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-xs"
+                    >
+                      {hasWonInstrument ? '¡Ganado!' : 'Probar'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
           {room?.rumbleVariant === 'quantum_jump' && (
             <div className="px-3 pt-1 flex justify-end">
               <button
@@ -1201,11 +1383,13 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
             selectedIndex={hostSlotIndex}
             hideYears={room?.rumbleVariant === 'quantum_jump' && !isYearsIlluminated}
             onSelectSlot={(idx) => {
-              if (isRoundActive && !hostLockedIn) {
-                setHostSlotIndex(idx);
+              if (!isRoundActive || hostPlayer.isEliminated || isTriviaExtra) return;
+              setHostSlotIndex(idx);
+              if (hostLockedIn && socket && room) {
+                socket.emit('submit_guess', { code: room.code, targetIndex: idx });
               }
             }}
-            disabled={!isRoundActive || hostLockedIn}
+            disabled={!isRoundActive || hostPlayer.isEliminated || isTriviaExtra}
           />
 
           {isRoundActive && !hostLockedIn && (
@@ -1228,8 +1412,14 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
           )}
 
           {isRoundActive && hostLockedIn && (
-            <div className="text-[11px] text-emerald-400 font-bold text-center pb-2 flex items-center justify-center gap-1">
-              <Check className="w-3.5 h-3.5" /> ¡Tu posición como Anfitrión está guardada!
+            <div className="text-[11px] text-emerald-400 font-bold text-center pb-2 flex items-center justify-center gap-1.5 flex-wrap px-3">
+              <Check className="w-3.5 h-3.5" />
+              <span>
+                ¡Tu posición está guardada!{' '}
+                {!isTriviaExtra
+                  ? `Puedes tocar otro (+) para cambiarla antes de que termine el tiempo (${roundTimeLeft}s).`
+                  : 'Esperando evaluación...'}
+              </span>
             </div>
           )}
         </div>
