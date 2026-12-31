@@ -11,9 +11,9 @@ interface MobileContainerProps {
 }
 
 const VARIANT_WIDTHS: Record<ContainerVariant, string> = {
-  narrow: 'max-w-[460px] sm:max-w-[500px]',
-  hub: 'max-w-[480px] sm:max-w-[680px] lg:max-w-[980px]',
-  game: 'max-w-[480px] sm:max-w-[680px] md:max-w-[1100px] landscape:max-w-full lg:landscape:max-w-[1280px]',
+  narrow: 'max-w-[460px] sm:max-w-[540px]',
+  hub: 'max-w-[480px] sm:max-w-[720px] lg:max-w-[1180px] xl:max-w-[1360px]',
+  game: 'max-w-[480px] sm:max-w-[720px] md:max-w-[1180px] xl:max-w-[1440px] landscape:max-w-full xl:landscape:max-w-[1440px]',
 };
 
 export const MobileContainer: React.FC<MobileContainerProps> = ({

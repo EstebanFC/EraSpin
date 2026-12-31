@@ -697,7 +697,7 @@ export const StoreScreen: React.FC = () => {
                     <Sparkles className="w-3.5 h-3.5 text-pink-400" />
                     Avatares Animados ({cosmetics.filter((c) => c.type === 'avatar').length})
                   </h2>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                     {cosmetics
                       .filter((c) => c.type === 'avatar')
                       .map((item) => {
@@ -790,7 +790,7 @@ export const StoreScreen: React.FC = () => {
                     <Crown className="w-3.5 h-3.5 text-amber-400" />
                     Marcos Animados ({cosmetics.filter((c) => c.type === 'frame').length})
                   </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {cosmetics
                       .filter((c) => c.type === 'frame')
                       .map((item) => {
@@ -869,7 +869,7 @@ export const StoreScreen: React.FC = () => {
                     <Type className="w-3.5 h-3.5 text-pink-400" />
                     Estilos de Nombre Animados ({cosmetics.filter((c) => c.type === 'name_style').length})
                   </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {cosmetics
                       .filter((c) => c.type === 'name_style')
                       .map((item) => {
@@ -951,7 +951,7 @@ export const StoreScreen: React.FC = () => {
                     <PartyPopper className="w-3.5 h-3.5 text-amber-400" />
                     Efectos de Confetti ({cosmetics.filter((c) => c.type === 'confetti').length})
                   </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {cosmetics
                       .filter((c) => c.type === 'confetti')
                       .map((item) => {
@@ -1045,7 +1045,7 @@ export const StoreScreen: React.FC = () => {
                     <Volume2 className="w-3.5 h-3.5 text-cyan-400" />
                     Packs de Sonidos SFX ({cosmetics.filter((c) => c.type === 'sfx_pack').length})
                   </h2>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                     {cosmetics
                       .filter((c) => c.type === 'sfx_pack')
                       .map((item) => {
@@ -1123,7 +1123,7 @@ export const StoreScreen: React.FC = () => {
                     <Layers className="w-3.5 h-3.5 text-amber-400" />
                     Skins de Tarjetas del Timeline ({cosmetics.filter((c) => c.type === 'card_skin').length})
                   </h2>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                     {cosmetics
                       .filter((c) => c.type === 'card_skin')
                       .map((item) => {
@@ -1200,7 +1200,7 @@ export const StoreScreen: React.FC = () => {
                     <Disc3 className="w-3.5 h-3.5 text-cyan-400" />
                     Skins de Vinilo en Partida ({cosmetics.filter((c) => c.type === 'vinyl').length})
                   </h2>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                     {cosmetics
                       .filter((c) => c.type === 'vinyl')
                       .map((item) => {
@@ -1405,7 +1405,7 @@ export const StoreScreen: React.FC = () => {
               </div>
 
               {/* Blind Boxes Grid with Disclosed Probabilities (Store Policy Compliant) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                 {blindBoxes.map((box) => {
                   const isVip = box.key === 'box_legendary';
                   const canAfford = gems >= box.priceGems;
@@ -1542,7 +1542,7 @@ export const StoreScreen: React.FC = () => {
 
                   {/* Alpha Tester Free Gems + Coins Gifts */}
                   {isAlphaPhase && (!alphaGemsClaimed || !alphaBonusClaimed) && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {!alphaGemsClaimed && (
                         <button
                           type="button"
@@ -1583,7 +1583,7 @@ export const StoreScreen: React.FC = () => {
                     <h3 className="text-xs font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5 px-1">
                       <span>💎</span> Packs de EraGems (Moneda Premium)
                     </h3>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                       {gemPacks.map((pack) => {
                         const total = pack.gems + pack.bonusGems;
                         return (
@@ -1666,7 +1666,7 @@ export const StoreScreen: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                     {gemToCoinOffers.map((offer) => (
                       <div
                         key={offer.id}
@@ -1754,7 +1754,7 @@ export const StoreScreen: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                     {items.map((item) => (
                       <div
                         key={item.key}

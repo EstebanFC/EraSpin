@@ -814,7 +814,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
   };
 
   return (
-    <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
+    <MobileContainer className="justify-between lg:justify-start px-3 sm:px-6 pt-3 pb-12 gap-2 lg:gap-4">
       {/* Live Floating Emoji Reactions */}
       <LiveReactionsOverlay reactions={reactions} />
 
@@ -1016,8 +1016,10 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
         </div>
       )}
 
+      {/* Desktop Stage: Vinyl Card + Live Player Status Board side-by-side on lg+ */}
+      <div className="w-full flex flex-col lg:grid lg:grid-cols-[280px_1fr] lg:items-center gap-3 lg:gap-5 my-auto lg:my-0">
       {/* Center Display: Waiting for Trigger OR Revealed Song Card */}
-      <div className="w-full flex flex-col items-center justify-center my-auto py-1">
+      <div className="w-full flex flex-col items-center justify-center py-1">
         {isRoundResult && revealedSong ? (
           <motion.div
             initial={{ scale: 0.8, opacity: 0 }}
@@ -1072,7 +1074,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
       </div>
 
       {/* Live Player Status Board (includes Host + all joined players) */}
-      <div className="w-full bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 max-h-36 overflow-y-auto no-scrollbar">
+      <div className="w-full bg-slate-900/80 border border-slate-800 rounded-2xl p-2.5 lg:p-4 max-h-36 lg:max-h-64 overflow-y-auto no-scrollbar">
         <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5 flex items-center justify-between">
           <span>Jugadores ({playersList.length}/17) • {getRumbleModeMeta(room?.rumbleVariant).shortLabel}</span>
           <span>{room?.rumbleVariant === 'survival' || room?.rumbleVariant === 'bomb' ? 'Vidas' : 'Cartas'}</span>
@@ -1130,6 +1132,7 @@ export const RoyalRumbleHostScreen: React.FC<RoyalRumbleHostScreenProps> = ({
             </div>
           ))}
         </div>
+      </div>
       </div>
 
       {/* Host Steal Card Modal */}

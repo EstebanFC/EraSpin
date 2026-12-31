@@ -208,7 +208,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </header>
 
       {/* Hero Visual */}
-      <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-5 sm:gap-9 my-auto py-5 sm:py-7">
+      <div className="relative z-10 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8 my-auto py-4 lg:py-3">
         {/* Vinyl Showcase */}
         <motion.div
           initial={{ scale: 0.9, opacity: 0 }}
@@ -243,7 +243,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </motion.span>
         </motion.div>
 
-        <div className="text-center sm:text-left max-w-[380px]">
+        <div className="text-center sm:text-left max-w-[480px]">
           <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-cyan-300 bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-1 rounded-full mb-2.5">
             <Sparkles className="w-3 h-3" /> Elige tu formato de partida
           </span>
@@ -258,60 +258,64 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       {/* Main Play Options: 7-Day Login Streak Bonus + Daily Challenge + 2 Primary Cards */}
       <div className="relative z-10 flex flex-col gap-3.5 w-full">
-        {isAuthenticated && <DailyLoginBonusCard />}
-        {isAuthenticated && onSelectDailyChallenge && (
-          dailyStatus?.completedToday ? (
-            <div
-              aria-disabled="true"
-              className="w-full bg-slate-900/80 border border-emerald-500/35 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 opacity-80 cursor-not-allowed select-none"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
-                  <Lock className="w-5 h-5" />
-                </div>
-                <div className="text-left min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-black text-slate-200">EraSpin Diario</span>
-                    <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300">
-                      Completado ({dailyStatus.score}/{dailyStatus.total}) ✓
-                    </span>
-                    {dailyStatus.dailyStreak > 0 && (
-                      <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300">
-                        🔥 {dailyStatus.dailyStreak}d
-                      </span>
-                    )}
+        {isAuthenticated && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
+            <DailyLoginBonusCard />
+            {onSelectDailyChallenge && (
+              dailyStatus?.completedToday ? (
+                <div
+                  aria-disabled="true"
+                  className="w-full h-full bg-slate-900/80 border border-emerald-500/35 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 opacity-80 cursor-not-allowed select-none"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center text-emerald-300 shrink-0">
+                      <Lock className="w-5 h-5" />
+                    </div>
+                    <div className="text-left min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-black text-slate-200">EraSpin Diario</span>
+                        <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/45 text-emerald-300">
+                          Completado ({dailyStatus.score}/{dailyStatus.total}) ✓
+                        </span>
+                        {dailyStatus.dailyStreak > 0 && (
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300">
+                            🔥 {dailyStatus.dailyStreak}d
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                        Bloqueado hasta mañana • Próximo reto en {formatUntilReset(dailyStatus.nextResetAtMs)}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                    Bloqueado hasta mañana • Próximo reto en {formatUntilReset(dailyStatus.nextResetAtMs)}
-                  </p>
+                  <Lock className="w-4 h-4 text-slate-500 shrink-0" />
                 </div>
-              </div>
-              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
-            </div>
-          ) : (
-            <button
-              onClick={onSelectDailyChallenge}
-              className="w-full bg-gradient-to-r from-amber-500/20 via-pink-600/20 to-purple-600/25 hover:from-amber-500/30 hover:to-purple-600/35 border border-amber-400/50 hover:border-amber-300 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 shadow-xl transition-all active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-slate-950 shadow-lg shrink-0">
-                  <Calendar className="w-5 h-5" />
-                </div>
-                <div className="text-left min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-black text-white">EraSpin Diario</span>
-                    <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 flex items-center gap-0.5">
-                      <Flame className="w-2.5 h-2.5 text-amber-400" /> 5 Canciones Hoy
-                    </span>
+              ) : (
+                <button
+                  onClick={onSelectDailyChallenge}
+                  className="w-full h-full bg-gradient-to-r from-amber-500/20 via-pink-600/20 to-purple-600/25 hover:from-amber-500/30 hover:to-purple-600/35 border border-amber-400/50 hover:border-amber-300 rounded-2xl px-4 py-3.5 flex items-center justify-between gap-3 shadow-xl transition-all active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-amber-400 to-pink-500 flex items-center justify-center text-slate-950 shadow-lg shrink-0">
+                      <Calendar className="w-5 h-5" />
+                    </div>
+                    <div className="text-left min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-black text-white">EraSpin Diario</span>
+                        <span className="text-[9px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-200 flex items-center gap-0.5">
+                          <Flame className="w-2.5 h-2.5 text-amber-400" /> 5 Canciones Hoy
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-amber-100/80 truncate mt-0.5">
+                        Reto del día • Gana XP + 40 🪙 SpinCoins y comparte tu racha
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-amber-100/80 truncate mt-0.5">
-                    Reto del día • Gana XP + 40 🪙 SpinCoins y comparte tu racha
-                  </p>
-                </div>
-              </div>
-              <ChevronRight className="w-5 h-5 text-amber-300 shrink-0" />
-            </button>
-          )
+                  <ChevronRight className="w-5 h-5 text-amber-300 shrink-0" />
+                </button>
+              )
+            )}
+          </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 w-full">

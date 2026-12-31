@@ -449,6 +449,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
         </div>
       )}
 
+      {/* Responsive 2-Column Desktop Layout: Left = Showcase & Favorites, Right = Wardrobe Editor & Security */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="lg:col-span-5 flex flex-col gap-4">
       {/* Achievements / Equippable Titles Showcase */}
       <AchievementsShowcase
         user={user}
@@ -458,7 +461,9 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
 
       {/* Saved Favorite Songs ("Mis Rolones Guardados") */}
       <FavoriteSongsCard />
+      </div>
 
+      <div className="lg:col-span-7 flex flex-col gap-4">
       {/* Edit Profile Card */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-4 flex flex-col gap-3">
         <h2 className="text-xs font-black uppercase tracking-wider text-slate-300">
@@ -1081,6 +1086,8 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ onOpenPrivacyPolic
           <Trash2 className="w-4 h-4" />
           Eliminar mi cuenta permanentemente
         </button>
+      </div>
+      </div>
       </div>
 
       {/* Delete Account Confirmation Modal */}

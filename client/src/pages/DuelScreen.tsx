@@ -1040,7 +1040,7 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
 
   // 4. ACTIVE 5-ROUND GAMEPLAY
   return (
-    <MobileContainer variant="narrow" className="px-4 py-4 justify-between gap-3">
+    <MobileContainer variant="game" className="px-4 sm:px-6 lg:px-8 py-4 justify-between lg:justify-start gap-3 lg:gap-4">
       <header className="flex items-center justify-between border-b border-slate-800 pb-2.5">
         <button
           onClick={() => {
@@ -1097,7 +1097,7 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
       )}
 
       {currentSong && (
-        <div className="flex-1 flex flex-col justify-between gap-3">
+        <div className="flex-1 flex flex-col justify-between lg:justify-center gap-3 lg:gap-5">
           <AudioBar
             isPlaying={isPlaying}
             progress={progress}
@@ -1106,91 +1106,95 @@ export const DuelScreen: React.FC<DuelScreenProps> = ({ initialCode = '', onBack
             showPlayButton={!isRevealed}
           />
 
-          <div className="flex flex-col items-center justify-center gap-2 my-auto">
-            <VinylCard
-              title={currentSong.title}
-              artist={currentSong.artist}
-              year={currentSong.release_year}
-              coverUrl={currentSong.cover_url}
-              isRevealed={isRevealed}
-            />
+          <div className="flex-1 flex flex-col lg:grid lg:grid-cols-[260px_1fr] lg:items-center gap-3 lg:gap-6">
+            <div className="flex flex-col items-center justify-center gap-2 my-auto lg:my-0">
+              <VinylCard
+                title={currentSong.title}
+                artist={currentSong.artist}
+                year={currentSong.release_year}
+                coverUrl={currentSong.cover_url}
+                isRevealed={isRevealed}
+              />
 
-            {isRevealed && (
-              <div className="flex flex-col items-center gap-1.5 w-full">
-                <div
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border ${
-                    lastCorrect
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                      : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
-                  }`}
+              {isRevealed && (
+                <div className="flex flex-col items-center gap-1.5 w-full">
+                  <div
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border ${
+                      lastCorrect
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                        : 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                    }`}
+                  >
+                    {lastCorrect ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        ¡Acertaste! ({currentSong.release_year})
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="w-4 h-4" />
+                        Era de {currentSong.release_year}
+                      </>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-center gap-2 flex-wrap">
+                    <FavoriteSongButton
+                      songId={currentSong.id}
+                      songTitle={currentSong.title}
+                      songArtist={currentSong.artist}
+                      songYear={currentSong.release_year}
+                      coverUrl={currentSong.cover_url}
+                      compact
+                    />
+                    <ReportSongButton
+                      songId={currentSong.id}
+                      songTitle={currentSong.title}
+                      songArtist={currentSong.artist}
+                      songYear={currentSong.release_year}
+                      compact
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="min-w-0 flex flex-col gap-3 lg:bg-slate-900/50 lg:border lg:border-slate-800/80 lg:rounded-3xl lg:p-4">
+              <TimelineTrack
+                timeline={timeline}
+                selectedIndex={selectedSlot}
+                onSelectSlot={(idx) => {
+                  if (isRevealed) return;
+                  playTap();
+                  setSelectedSlot(idx);
+                }}
+                disabled={isRevealed}
+              />
+
+              {!isRevealed ? (
+                <button
+                  disabled={selectedSlot === null}
+                  onClick={handleConfirm}
+                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 disabled:opacity-40 text-white font-black text-sm shadow-xl glow-pink transition active:scale-[0.98]"
                 >
-                  {lastCorrect ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      ¡Acertaste! ({currentSong.release_year})
-                    </>
-                  ) : (
-                    <>
-                      <XCircle className="w-4 h-4" />
-                      Era de {currentSong.release_year}
-                    </>
-                  )}
-                </div>
-                <div className="flex items-center justify-center gap-2 flex-wrap">
-                  <FavoriteSongButton
-                    songId={currentSong.id}
-                    songTitle={currentSong.title}
-                    songArtist={currentSong.artist}
-                    songYear={currentSong.release_year}
-                    coverUrl={currentSong.cover_url}
-                    compact
-                  />
-                  <ReportSongButton
-                    songId={currentSong.id}
-                    songTitle={currentSong.title}
-                    songArtist={currentSong.artist}
-                    songYear={currentSong.release_year}
-                    compact
-                  />
-                </div>
-              </div>
-            )}
+                  {selectedSlot === null ? 'Toca un espacio en tu timeline' : 'Confirmar Posición'}
+                </button>
+              ) : (
+                <button
+                  disabled={loading}
+                  onClick={handleNext}
+                  className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-pink-500 disabled:opacity-50 text-slate-950 font-black text-sm shadow-xl transition active:scale-[0.98]"
+                >
+                  {loading
+                    ? 'Guardando resultado...'
+                    : roundIdx + 1 < songs.length
+                      ? `Siguiente Canción (${roundIdx + 2}/5)`
+                      : isAcceptMode
+                        ? 'Ver Ganador del Duelo'
+                        : 'Generar Link del Reto'}
+                </button>
+              )}
+            </div>
           </div>
-
-          <TimelineTrack
-            timeline={timeline}
-            selectedIndex={selectedSlot}
-            onSelectSlot={(idx) => {
-              if (isRevealed) return;
-              playTap();
-              setSelectedSlot(idx);
-            }}
-            disabled={isRevealed}
-          />
-
-          {!isRevealed ? (
-            <button
-              disabled={selectedSlot === null}
-              onClick={handleConfirm}
-              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-pink-600 via-purple-600 to-cyan-500 disabled:opacity-40 text-white font-black text-sm shadow-xl glow-pink transition active:scale-[0.98]"
-            >
-              {selectedSlot === null ? 'Toca un espacio en tu timeline' : 'Confirmar Posición'}
-            </button>
-          ) : (
-            <button
-              disabled={loading}
-              onClick={handleNext}
-              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-pink-500 disabled:opacity-50 text-slate-950 font-black text-sm shadow-xl transition active:scale-[0.98]"
-            >
-              {loading
-                ? 'Guardando resultado...'
-                : roundIdx + 1 < songs.length
-                  ? `Siguiente Canción (${roundIdx + 2}/5)`
-                  : isAcceptMode
-                    ? 'Ver Ganador del Duelo'
-                    : 'Generar Link del Reto'}
-            </button>
-          )}
         </div>
       )}
     </MobileContainer>

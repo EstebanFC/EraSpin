@@ -399,8 +399,10 @@ export const AdminScreen: React.FC = () => {
                   </div>
                 </div>
 
+                {/* Push Update Broadcast + User Roster — 2 columns on PC */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* Push Update Broadcast & Scheduler Card */}
-                <div className="bg-slate-900/90 border border-cyan-500/35 rounded-2xl p-3.5 space-y-2.5">
+                <div className="lg:col-span-5 lg:sticky lg:top-4 bg-slate-900/90 border border-cyan-500/35 rounded-2xl p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="text-xs font-black text-cyan-200 flex items-center gap-1.5">
                       <Bell className="w-4 h-4 text-cyan-400" />
@@ -505,7 +507,7 @@ export const AdminScreen: React.FC = () => {
                 </div>
 
                 {/* User Roster with Platform Filter */}
-                <div className="space-y-2">
+                <div className="lg:col-span-7 space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       Jugadores ({filteredUsers.length})
@@ -623,6 +625,7 @@ export const AdminScreen: React.FC = () => {
                       </div>
                     ))
                   )}
+                </div>
                 </div>
               </>
             )}

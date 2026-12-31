@@ -740,7 +740,7 @@ export const RoyalRumblePlayerScreen: React.FC<RoyalRumblePlayerScreenProps> = (
     : [];
 
   return (
-    <MobileContainer className="justify-between px-3 pt-3 pb-12 gap-1.5">
+    <MobileContainer className="justify-between lg:justify-start px-3 sm:px-6 pt-3 pb-12 gap-2 lg:gap-4">
       {/* Live Floating Emoji Reactions */}
       <LiveReactionsOverlay reactions={reactions} />
 

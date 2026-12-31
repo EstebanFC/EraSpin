@@ -356,6 +356,9 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
         </button>
       </div>
 
+      {/* Main Responsive Desktop 2-Column Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div className="lg:col-span-7 flex flex-col gap-4">
       {/* Shareable Friend Tag Card with 1-Tap Link, QR & Copy */}
       <div className="w-full bg-gradient-to-r from-slate-900 via-purple-950/40 to-slate-900 border border-purple-500/30 rounded-2xl p-3.5 flex flex-col gap-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -786,7 +789,10 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
           })
         )}
       </section>
+      </div>
 
+      {/* Right Column on PC: Global Top 20 + Friends Ranking Leaderboard */}
+      <div className="lg:col-span-5 lg:sticky lg:top-4 flex flex-col gap-4">
       {/* Global Top 20 + Friends Ranking Leaderboard */}
       <section className="bg-slate-900/80 border border-amber-500/25 rounded-3xl p-4 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -985,6 +991,8 @@ export const FriendsScreen: React.FC<FriendsScreenProps> = ({
           )}
         </div>
       </section>
+      </div>
+      </div>
 
       {/* Outgoing Requests */}
       {outgoing.length > 0 && (
